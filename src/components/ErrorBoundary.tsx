@@ -1,6 +1,7 @@
 import { Component } from 'react';
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import type { ThemeColors } from '../theme/tokens';
 import { fontSize, space } from '../theme/tokens';
 import { useThemedStyles } from '../theme/theme-context';

@@ -1,6 +1,6 @@
+import { ContentEdgeMask } from '../components/ContentEdgeMask';
 import { useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { BlurTargetView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientBackground } from '../components/AmbientBackground';
@@ -9,13 +9,14 @@ import { BackgroundPills } from '../components/BackgroundPills';
 import { Composer } from '../components/Composer';
 import type { ComposerProps } from '../components/Composer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { HEADER_HEIGHT, Header } from '../components/Header';
-import { Glass } from '../components/Glass';
+import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
 import { MessageList } from '../components/MessageList';
 import type { BackgroundAgent, BackgroundShell, PendingAsk } from '../protocol/types';
 import type { DisplayMessage } from '../session/messages';
 import { makeCommonStyles } from '../theme/commonStyles';
-import { useTheme, useThemedStyles } from '../theme/theme-context';
+import { tabBarHeight } from '../theme/layout';
+import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
+import { MistNeutralScope, useThemedStyles } from '../theme/theme-context';
 import type { AskAnswer, ConnectionStatus } from '../types';
 
 type ChatScreenProps = {
@@ -38,14 +39,23 @@ type ChatScreenProps = {
   onStopShell: (shellId: string) => void;
   /** 停止单个子 Agent */
   onStopAgent: (delegationId: string, taskIndex: number) => void;
+  bottomInset?: number;
+  onOpenSettings?: () => void;
   onBack: () => void;
 };
 
 /** 聊天页：标题栏 + 消息流（尾部含提问卡与状态行）+ 后台任务条 + 输入卡 */
 export function ChatScreen(props: ChatScreenProps) {
+  return <MistNeutralScope><ChatScreenBody {...props} /></MistNeutralScope>;
+}
+
+function ChatScreenBody(props: ChatScreenProps) {
   const commonStyles = useThemedStyles(makeCommonStyles);
-  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
+  // 键盘收起时让开底栏；弹起时 Android 的 KAV 已收缩内容，iOS 的浮层要自己抬
+  // 两平台都取 0：KAV 已把内容收缩到键盘上方，再抬一次会多出一个键盘高
+  const floaterBottom = keyboardHeight > 0 ? 0 : props.bottomInset ?? tabBarHeight;
   // 输入卡的玻璃要模糊「卡片背后的消息」，Android 必须显式给 BlurView 一个目标视图
   const blurTarget = useRef<View>(null);
   // 输入卡是浮在消息列表上方的：量出它的实际高度，给列表留出等量的底部内边距
@@ -68,37 +78,16 @@ export function ChatScreen(props: ChatScreenProps) {
         {/* iOS captures the real backdrop itself: keep only the full-window background in App.
             A second gradient here would resize with KeyboardAvoidingView and expose a seam. */}
         {Platform.OS === 'android' && <AmbientBackground style={{ bottom: -insets.bottom }} />}
-        <ErrorBoundary label="消息区渲染出错"><MessageList messages={props.messages} running={props.running}
-          askId={props.pendingAsk?.requestId} tail={tail} bottomInset={floatingHeight} topInset={HEADER_HEIGHT + insets.top}
-          // 状态文案只在运行中给；具体渲不渲染由 MessageList 判断（有 live 过程时由回合行承担）
-          statusText={props.running ? props.mintStatus : ''} statusIcon={props.mintIcon} /></ErrorBoundary>
-        {/* 底部渐隐：只发生在**屏幕底端**那条窄带（输入卡下方的留白），
-            让滚到边缘的消息融进底色而不是被屏幕切一刀。
-            高度写死不跟输入卡高度联动——之前按「卡片高度 + 96」铺，等于在卡片上方又压了一条
-            半透明色带：卡片本身是透明玻璃，背后被这条带子盖住，看起来就是「卡片是白色的」，
-            而且色带是矩形，卡片圆角外侧会露出直角边。 */}
-        {/* Android's capture owns this fade. On iOS it would tint only the keyboard-resized
-            content area, leaving a hard edge above the unchanged bottom safe area. */}
-        {Platform.OS === 'android' && <View pointerEvents="none" style={styles.fade}>
-          <Svg style={StyleSheet.absoluteFill}>
-            <Defs>
-              <LinearGradient id="chat-bottom-fade" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor={colors.ambientBase} stopOpacity="0" />
-                <Stop offset="30%" stopColor={colors.ambientBase} stopOpacity="0.05" />
-                <Stop offset="100%" stopColor={colors.ambientBase} stopOpacity="0.95" />
-              </LinearGradient>
-            </Defs>
-            <Rect width="100%" height="100%" fill="url(#chat-bottom-fade)" />
-          </Svg>
-        </View>}
+        <ContentEdgeMask topInset={insets.top + HEADER_HEIGHT} bottomInset={floaterBottom}>
+          <ErrorBoundary label="消息区渲染出错"><MessageList messages={props.messages} running={props.running}
+            askId={props.pendingAsk?.requestId} tail={tail} bottomInset={floatingHeight + floaterBottom} topInset={HEADER_HEIGHT + insets.top}
+            // 状态文案只在运行中给；具体渲不渲染由 MessageList 判断（有 live 过程时由回合行承担）
+            statusText={props.running ? props.mintStatus : ''} statusIcon={props.mintIcon} /></ErrorBoundary>
+        </ContentEdgeMask>
       </BlurTargetView>
-      <View pointerEvents="box-none" style={[styles.topBar, { paddingTop: insets.top }]}>
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Glass blur blurTarget={blurTarget} radius={0} intensity={42} elevated={false} rim="none" style={commonStyles.fill} />
-        </View>
-        <Header title={props.title} onBack={props.onBack} />
-      </View>
-      <View style={styles.floating} pointerEvents="box-none"
+      <FloatingHeader chatTint topInset={insets.top} blurTarget={blurTarget} title={props.title}
+        onBack={props.onBack} onOpenSettings={props.onOpenSettings} />
+      <View style={[styles.floating, { bottom: floaterBottom }]} pointerEvents="box-none"
         onLayout={(event) => setFloatingHeight(event.nativeEvent.layout.height)}>
         <BackgroundPills shells={props.backgroundShells} agents={props.backgroundAgents}
           onOpenShellOutput={props.onOpenShellOutput} onStopShell={props.onStopShell} onStopAgent={props.onStopAgent} />
@@ -115,11 +104,6 @@ const styles = StyleSheet.create({
    */
   blurTarget: { overflow: 'hidden' },
   // 浮层只按内容占位，空白处（卡片两侧）让触摸穿透到列表
-  topBar: { position: 'absolute', top: 0, left: 0, right: 0 },
-  floating: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  /**
-   * 高度 = 输入卡下边距(26) + 6：只盖住屏幕最底下那条带。
-   * 再多就会伸到卡片背后，透过透明玻璃看到一条矩形色带的边（就是「圆角外还有直角」的来源）。
-   */
-  fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 48 },
+  // bottom 由 floaterBottom 动态给
+  floating: { position: 'absolute', left: 0, right: 0 },
 });

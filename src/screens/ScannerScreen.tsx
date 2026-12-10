@@ -1,6 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
 import { makeCommonStyles } from '../theme/commonStyles';
@@ -24,7 +25,7 @@ export function ScannerScreen({ onCancel, onScanned }: ScannerScreenProps) {
   if (!permission.granted) {
     return (
       <View style={commonStyles.center}>
-        <Text style={commonStyles.help}>需要相机权限来扫描电脑端二维码。</Text>
+        <Text style={commonStyles.help}>需要相机权限来扫描电脑端二维码</Text>
         <Button label="允许相机" onPress={() => void requestPermission()} />
         <Button label="取消" secondary onPress={onCancel} />
       </View>

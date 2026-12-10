@@ -2,10 +2,14 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Alert, BackHandler, Platform, View } from 'react-native';
+import { Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { BlurTargetView } from 'expo-blur';
 import { AmbientBackground } from './src/components/AmbientBackground';
+import { BottomTabs } from './src/components/BottomTabs';
+import type { TabKey } from './src/components/BottomTabs';
 import { LoadingView } from './src/components/LoadingView';
+import { MobileTypography } from './src/components/Typography';
 import type { ComposerProps } from './src/components/Composer';
 import { parsePairingUri } from './src/connection/pairing-uri';
 import { pairWithPc, RemoteClient } from './src/connection/remote-client';
@@ -14,14 +18,15 @@ import type {
   BackgroundAgent, BackgroundShell, ModelCapabilities, OpenProject, PendingAsk, PermissionMode,
   SessionListItem, SessionSnapshot,
 } from './src/protocol/types';
-import { ArchiveSheet } from './src/screens/ArchiveSheet';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ProjectsScreen } from './src/screens/ProjectsScreen';
 import { ScannerScreen } from './src/screens/ScannerScreen';
 import { SessionMenuModal } from './src/screens/SessionMenuModal';
 import { SessionsScreen } from './src/screens/SessionsScreen';
-import { SettingsScreen } from './src/screens/SettingsScreen';
+import { SettingsScreen, type SettingsSection } from './src/screens/SettingsScreen';
+import { MiBoSettings } from './src/screens/MiBoSettings';
+import { tabBarHeight } from './src/theme/layout';
 import { ShellOutputSheet } from './src/screens/ShellOutputSheet';
 import {
   loadDevices, markDeviceConnected, removeDevice, renameSelf, saveDevice, setActiveDevice,
@@ -38,6 +43,11 @@ import { THINKING_ORDER, resolveThinkingLevel } from './src/session/thinking';
 import { useRemoteEvents } from './src/session/useRemoteEvents';
 import type { RemoteEventsStore } from './src/session/useRemoteEvents';
 import { useSessionActions } from './src/session/useSessionActions';
+import { listRemoteProjects } from './src/session/project-access';
+import { pairMiBoFromPc } from './src/mibo/pairing';
+import { consumeShare, readSharedImages } from './src/share/share-intent';
+import { useMiBo } from './src/mibo/useMiBo';
+import { MiBoScreen } from './src/screens/MiBoScreen';
 import type { SessionActionsStore } from './src/session/useSessionActions';
 import { makeCommonStyles } from './src/theme/commonStyles';
 import { ThemeProvider, useTheme, useThemedStyles } from './src/theme/theme-context';
@@ -47,7 +57,7 @@ void SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ duration: 220, fade: true });
 
 export default function App() {
-  return <ThemeProvider><AppContent /></ThemeProvider>;
+  return <MobileTypography><ThemeProvider><AppContent /></ThemeProvider></MobileTypography>;
 }
 
 function AppContent() {
@@ -55,6 +65,11 @@ function AppContent() {
   const { effectiveMode, ready: themeReady } = useTheme();
   const commonStyles = useThemedStyles(makeCommonStyles);
   const [page, setPage] = useState<Page>('home');
+  /** 底部两 tab：项目侧沿用原有页面栈，MiBo 侧是独立的三段页 */
+  // 默认落在 MiBo：手机端的主用途就是跟它对话，项目侧是偶尔才进
+  const [tab, setTab] = useState<TabKey>('mibo');
+  /** 底部栏玻璃的模糊目标（页面内容） */
+  const shellBlur = useRef<View>(null);
   const [devices, setDevices] = useState<StoredDevice[]>([]);
   /** 本机名字：设置页可改，配对与重连都上报它 */
   const [selfName, setSelfName] = useState('');
@@ -70,24 +85,69 @@ function AppContent() {
   /** 下拉刷新的转圈只由用户手势触发；连接后的自动刷新不共用这个标记，否则一进首页就自己转 */
   const [pulling, setPulling] = useState(false);
   const [reloading, setReloading] = useState(false);
-  const [archiveOpen, setArchiveOpen] = useState(false);
   const [pairCode, setPairCode] = useState('');
   const [error, setError] = useState('');
   const [projects, setProjects] = useState<OpenProject[]>([]);
   const [project, setProject] = useState<OpenProject | null>(null);
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
   const [session, setSession] = useState<SessionListItem | null>(null);
+  const viewerId = useRef(`app-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const viewCapabilityClient = useRef<RemoteClient | null>(null);
+  const [viewSupported, setViewSupported] = useState(false);
   const [chatOrigin, setChatOrigin] = useState<'home' | 'sessions'>('home');
   const [draft, setDraft] = useState('');
   const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
   const [models, setModels] = useState<ModelCapabilities | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  const [bottomNavHeight, setBottomNavHeight] = useState(tabBarHeight);
+  const scanReturnPage = useRef<Page | null>(null);
+  const openGeneralSettings = useCallback(() => { Keyboard.dismiss(); setSettingsSection('general'); }, []);
+  const openMiBoSettings = useCallback(() => { Keyboard.dismiss(); setSettingsSection('mibo'); }, []);
+  const openSettingsScanner = useCallback(() => { scanReturnPage.current = page; setPage('scanner'); }, [page]);
   const [composerControl, setComposerControl] = useState<ComposerControl>(null);
   const [renameTitle, setRenameTitle] = useState('');
   const sessionBackdrop = useRef<View>(null);
   const [menuSession, setMenuSession] = useState<SessionListItem | null>(null);
   /** 正在查看输出的后台命令（只存打开时的 id/命令：命令结束后从运行态清单里消失，弹层仍要保留内容） */
   const [viewingShell, setViewingShell] = useState<{ id: string; command: string } | null>(null);
+  useEffect(() => {
+    viewCapabilityClient.current = null;
+    setViewSupported(false);
+    if (!client || connection !== 'connected') return;
+    let cancelled = false;
+    let pending = false;
+    const probe = () => {
+      if (pending) return;
+      pending = true;
+      void client.command<ModelCapabilities>('capability.models').then((capabilities) => {
+        if (!cancelled) {
+          clearInterval(timer);
+          if (capabilities.features?.sessionView) { viewCapabilityClient.current = client; setViewSupported(true); }
+        }
+      }).catch(() => {}).finally(() => { pending = false; });
+    };
+    const timer = setInterval(probe, 20_000);
+    probe();
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [client, connection]);
+  useEffect(() => {
+    if (!client || connection !== 'connected' || !viewSupported || viewCapabilityClient.current !== client) return;
+    const announce = () => {
+      const visible = page === 'chat' && AppState.currentState === 'active' && session?.sessionId && session.sessionId !== DRAFT_SESSION_ID && project?.id;
+      void client.command('session.view', visible
+        ? { projectId: project.id, sessionId: session.sessionId, data: { viewerId: viewerId.current } }
+        : { data: { viewerId: viewerId.current } }).catch(() => {});
+    };
+    announce();
+    const timer = page === 'chat' ? setInterval(announce, 20_000) : undefined;
+    const subscription = AppState.addEventListener('change', announce);
+    return () => {
+      if (timer !== undefined) clearInterval(timer);
+      subscription.remove();
+      void client.command('session.view', { data: { viewerId: viewerId.current } }).catch(() => {});
+    };
+  }, [client, connection, viewSupported, page, project?.id, session?.sessionId]);
 
   // ── 会话级运行态：按会话 id 各存一份（与 PC 的 messagesBySession 同构，见 session/runtime.ts）──
   // 写入一律按**事件自己的会话 id** 落格，显示哪份由当前会话决定 → 串会话在结构上不可能发生。
@@ -213,23 +273,36 @@ function AppContent() {
     return () => { off(); offRevoked(); next.close(); };
   }, [credential]);
 
+  const openingProjectRef = useRef(false);
+
   const refreshProjects = useCallback(async () => {
     if (!client) return;
+    // 开窗 inflight 时 project:open-windows-changed 也会触发本刷新：只更新列表，
+    // 不切页、不抢 busy，否则会把正在进入会话页的流程拽回项目列表。
+    const opening = openingProjectRef.current;
     try {
-      setBusy(true);
-      setProjects(await client.command<OpenProject[]>('project.listOpen'));
-      setPage('projects');
-    } catch (e) { fail(e); } finally { setBusy(false); }
+      if (!opening) setBusy(true);
+      setProjects(await listRemoteProjects(client));
+      if (!opening) setPage('projects');
+    } catch (e) { fail(e); } finally { if (!opening) setBusy(false); }
   }, [client, fail]);
 
   const refreshSessions = useCallback(async (selected: OpenProject | null = project) => {
     if (!client || !selected) return;
     try {
       setBusy(true);
-      setSessions(await client.command<SessionListItem[]>('session.list', { projectId: selected.id }));
-      setProject(selected);
+      let target = selected;
+      // 未打开的项目先让桌面端开窗口；project.open 会等窗口登记完成才返回
+      if (!target.open) {
+        openingProjectRef.current = true;
+        await client.command('project.open', { projectId: target.id });
+        target = { ...target, open: true };
+        setProjects((prev) => prev.map((item) => (item.id === target.id ? target : item)));
+      }
+      setSessions(await client.command<SessionListItem[]>('session.list', { projectId: target.id }));
+      setProject(target);
       setPage('sessions');
-    } catch (e) { fail(e); } finally { setBusy(false); }
+    } catch (e) { fail(e); } finally { openingProjectRef.current = false; setBusy(false); }
   }, [client, fail, project]);
 
   // 项目 id 走 ref：refreshHomeSessions 的身份要稳定，否则 project 一变、连接 effect 就重跑一次
@@ -237,14 +310,18 @@ function AppContent() {
   projectIdRef.current = project?.id ?? null;
 
   /** 拉「当前项目 + 它的会话」。连上之后、设备页下拉刷新都走它；不负责跳页面 */
-  const refreshHomeSessions = useCallback(async () => {
+  const refreshHomeSessions = useCallback(async (revealProjects = false) => {
     if (!client) return;
     try {
-      const openProjects = await client.command<OpenProject[]>('project.listOpen');
-      const selected = openProjects.find((item) => item.id === projectIdRef.current) ?? openProjects[0] ?? null;
-      setProjects(openProjects);
+      const projects = await listRemoteProjects(client);
+      // 首页只拉已打开项目的会话；未打开的从项目列表点进去时会先开窗
+      const selected = projects.find((item) => item.id === projectIdRef.current && item.open)
+        ?? projects.find((item) => item.open) ?? null;
+      setProjects(projects);
       setProject(selected);
       setSessions(selected ? await client.command<SessionListItem[]>('session.list', { projectId: selected.id }) : []);
+      // 桌面端没有任何已打开项目时，别把用户丢在空白会话页
+      if (revealProjects && !selected) setPage('projects');
     } catch (e) { fail(e); }
   }, [client, fail]);
 
@@ -258,7 +335,7 @@ function AppContent() {
 
   useEffect(() => {
     if (connection !== 'connected' || !credential) return;
-    void refreshHomeSessions();
+    void refreshHomeSessions(true);
     // 只落盘、不回写 devices：回写会换掉 credential 的引用，连接 effect 会误以为换了设备而重连
     void markDeviceConnected(credential.pcId).catch(() => undefined);
   }, [connection, credential, refreshHomeSessions]);
@@ -306,9 +383,9 @@ function AppContent() {
   const sessionStore = useMemo<SessionActionsStore>(() => ({
     patchRuntime, migrateRuntime, setMintStatus: updateMintStatus, activeTurn,
     setPage, setProject, setBusy, setChatOrigin, setComposerControl, setSession, setSessions, setDraft, setAttachments,
-    setModels, setSettingsOpen, setMenuSession, setRenameTitle,
+    setModels, setMenuSession, setRenameTitle,
   }), [activeTurn, migrateRuntime, patchRuntime, setAttachments, setBusy, setChatOrigin, setComposerControl, setDraft,
-    setMenuSession, setModels, setPage, setProject, setRenameTitle, setSession, setSessions, setSettingsOpen, updateMintStatus]);
+    setMenuSession, setModels, setPage, setProject, setRenameTitle, setSession, setSessions, updateMintStatus]);
 
   const remoteStore = useMemo<RemoteEventsStore>(() => ({
     patchRuntime, setMintStatus: updateMintStatus, syncBackground, emitShellChunk,
@@ -316,7 +393,7 @@ function AppContent() {
 
   const actions = useSessionActions({
     client, project, session, page, running, draft, attachments, permission, thinking, model,
-    menuSession, renameTitle, pendingAsk, fail, applySnapshot, refreshSessions, store: sessionStore,
+    menuSession, renameTitle, pendingAsk, fail, applySnapshot, store: sessionStore,
   });
 
   // 提交提问卡：答案由提问卡自己收集（PC 同款），这里只转交；回调保持稳定，卡上的 memo 才有效
@@ -327,12 +404,56 @@ function AppContent() {
     refreshProjects, refreshSessions, store: remoteStore,
   });
 
+  // MiBo 侧与项目侧互不依赖：它只跟自己的主机说话，切 tab 不会重建连接
+  const mibo = useMiBo();
+  /** MiBo 页内部的返回处理（任务详情）：App 的返回键先问它 */
+  const miBoBackRef = useRef<(() => boolean) | null>(null);
+  const registerMiBoBack = useCallback((handler: (() => boolean) | null) => { miBoBackRef.current = handler; }, []);
+  /** MiBo 草稿放这里：切到底部另一个 tab 时 MiBoScreen 会被卸载 */
+  const [miBoDraft, setMiBoDraft] = useState('');
+  /** 别的 App 分享进来的文字：交给 MiBo 输入卡追加到草稿 */
+  const [sharedText, setSharedText] = useState<{ text: string; nonce: number }>();
+
+  // 分享进来：启动时读一次，之后每次回到前台再读一次（singleTask 下新意图会写回 activity.intent）
+  useEffect(() => {
+    const handle = async (): Promise<void> => {
+      const share = await consumeShare();
+      if (!share || (!share.text && !share.images.length)) return;
+      if (mibo.phase === 'unpaired') { Alert.alert('还没有连接 MiBo', '分享的内容没有导入'); return; }
+      setTab('mibo');
+      if (share.text) setSharedText({ text: share.text, nonce: Date.now() });
+      if (!share.images.length) return;
+      try { await mibo.addAttachments(await readSharedImages(share.images)); }
+      catch (reason) { Alert.alert('导入图片失败', reason instanceof Error ? reason.message : String(reason)); }
+    };
+    void handle();
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void handle(); });
+    return () => subscription.remove();
+  }, [mibo.phase, mibo.addAttachments]);
+  /** 扫码等待期间给用户看的一句话（MiBo 配对要等电脑点「允许」，光转圈没人知道在等什么） */
+  const [busyHint, setBusyHint] = useState('');
+
   const handleScan = useCallback(async (uri: string) => {
+    const previousPage = scanReturnPage.current;
+    scanReturnPage.current = null;
     try {
-      setPage('home'); setBusy(true);
+      setPage(previousPage ?? 'home'); setBusy(true);
       const target = parsePairingUri(uri);
       // 上报设备名：用户自定义优先，其次是型号（iOS 拿不到系统里的设备名）
       const reportedName = await loadSelfName();
+      if (target.kind === 'mibo') {
+        // MiBo 码只带电脑地址：必须已经配过这台电脑，否则没有加密通道可用来取配对信息。
+        // 只比对端口，不比对地址：MiBo 码里的 host 来自主机的局域网地址表，与配对凭证里的地址列表
+        // 在多网卡/地址顺序不同时会对不上——那会把「已经配对好」误判成没配对。端口足以确认是这条路。
+        if (!client || connection !== 'connected' || !credential || credential.port !== target.port) {
+          throw new Error('请先在电脑的「手机访问」里完成配对并连上这台电脑');
+        }
+        setBusyHint('等待电脑确认');
+        await pairMiBoFromPc({ client, deviceName: reportedName });
+        await mibo.reload();
+        setTab('mibo');
+        return;
+      }
       const stored = await pairWithPc(target, reportedName, (code) => {
         setPairCode(code);
         setBusy(false);
@@ -340,8 +461,8 @@ function AppContent() {
       const book = await saveDevice(stored);
       setDevices(book.devices); setActivePcId(book.activePcId);
       setPairCode(''); setPage('home');
-    } catch (e) { setPairCode(''); fail(e); } finally { setBusy(false); }
-  }, [fail]);
+    } catch (e) { setPairCode(''); fail(e); } finally { setBusy(false); setBusyHint(''); }
+  }, [fail, client, connection, credential, mibo.reload]);
 
   const openSessionMenu = useCallback((item: SessionListItem) => {
     setMenuSession(item); setRenameTitle(item.title); setSettingsOpen(true);
@@ -396,7 +517,7 @@ function AppContent() {
 
   const forgetPc = useCallback(() => {
     if (!credential) return;
-    Alert.alert('移除此电脑？', `将删除与「${credential.pcName}」的配对凭证。会话数据从未保存在手机上。`, [
+    Alert.alert('移除此电脑？', `将删除与「${credential.pcName}」的配对凭证；会话数据从未保存在手机上`, [
       { text: '取消', style: 'cancel' },
       { text: '移除', style: 'destructive', onPress: () => void removeDevice(credential.pcId).then((book) => {
         setDevices(book.devices);
@@ -404,37 +525,31 @@ function AppContent() {
         resetDeviceState();
         setConnection(book.activePcId ? 'connecting' : 'disconnected');
         setPage('home');
-        setArchiveOpen(false);
         // 一台都不剩：把连接彻底收掉（否则会留着一条指向已删设备的 socket）
         if (!book.activePcId) { client?.close(); setClient(null); setConnection('disconnected'); }
       }).catch(fail) },
     ]);
   }, [client, credential, fail, resetDeviceState]);
 
-  /** 归档列表里的「恢复」：取消归档标记后刷新会话列表 */
-  const restoreArchived = useCallback(async (item: SessionListItem): Promise<boolean> => {
-    if (!client || !project) return false;
-    try {
-      await client.command('session.archive', {
-        projectId: project.id, sessionId: item.sessionId, data: { archived: false },
-      });
-      await reloadSessions();
-      return true;
-    } catch (e) { fail(e); return false; }
-  }, [client, fail, project, reloadSessions]);
-
   const goBack = useCallback(() => {
     if (settingsOpen) { setSettingsOpen(false); setMenuSession(null); return true; }
-    if (page === 'scanner') { setPage('home'); return true; }
+    if (page === 'scanner') {
+      setPage(scanReturnPage.current ?? 'home');
+      scanReturnPage.current = null;
+      return true;
+    }
+    if (settingsSection) { setSettingsSection(null); return true; }
+    // MiBo 侧先让它自己处理（任务详情开着就先关详情），处理不了才回到项目侧
+    if (tab === 'mibo') { if (miBoBackRef.current?.()) return true; setTab('project'); return true; }
     if (page === 'chat') {
       if (chatOrigin === 'sessions') { setPage('sessions'); void refreshSessions(project); }
       else { setPage('home'); void refreshHomeSessions(); }
       return true;
     }
     // 二级页一律回设备列表：项目列表是从会话页标题进的，因此它也只回设备列表
-    if (page === 'sessions' || page === 'projects' || page === 'settings') { setPage('home'); return true; }
+    if (page === 'sessions' || page === 'projects') { setPage('home'); return true; }
     return false;
-  }, [chatOrigin, page, project, refreshHomeSessions, refreshSessions, settingsOpen]);
+  }, [chatOrigin, page, project, refreshHomeSessions, refreshSessions, settingsOpen, settingsSection, tab]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -495,7 +610,10 @@ function AppContent() {
   </SafeAreaProvider>;
 
   let content: ReactNode;
-  if (busy) content = <LoadingView spinner title="正在加载 EasyMint" />;
+  if (busy) content = <LoadingView spinner title={busyHint || '正在加载 EasyMint'} subtitle={busyHint ? '请在电脑弹出的窗口里点「允许」' : undefined} />;
+  else if (tab === 'mibo') content = <MiBoScreen mibo={mibo} onScan={() => setPage('scanner')} bottomInset={bottomNavHeight} registerBack={registerMiBoBack} onOpenSettings={openGeneralSettings} onOpenMiBoSettings={openMiBoSettings} coveredBySettings={settingsSection !== null}
+          sharedText={sharedText} draft={miBoDraft} onDraftChange={setMiBoDraft}
+          onSharedTextConsumed={() => setSharedText(undefined)} />;
   else if (page === 'home') content = <HomeScreen
     devices={devices} activePcId={activePcId} connection={connection} refreshing={pulling}
     pairCode={pairCode} error={error}
@@ -507,28 +625,15 @@ function AppContent() {
     }}
     onOpenDevice={(device) => void openDevice(device)}
     onAddDevice={() => setPage('scanner')}
-    onOpenSettings={() => setPage('settings')} />;
-  else if (page === 'settings') content = <SettingsScreen device={credential} connection={connection}
-    selfName={selfName}
-    onRenameSelf={(name) => {
-      void (async () => {
-        const next = await saveSelfName(name);
-        setSelfName(next);
-        // 已配对凭证里的名字一起改：重连时 hello 带的是它，电脑端会立刻刷新
-        const book = await renameSelf(next);
-        setDevices(book.devices);
-      })().catch(fail);
-    }}
-    onBack={() => setPage('home')} onRepair={() => setPage('scanner')} onForget={forgetPc} />;
-  else if (page === 'projects') content = <ProjectsScreen projects={projects} statusLabel={statusLabel}
+    onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} />;
+  else if (page === 'projects') content = <ProjectsScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} projects={projects} statusLabel={statusLabel}
     onBack={() => setPage('home')} onOpenProject={(item) => void refreshSessions(item)} />;
-  else if (page === 'sessions') content = <SessionsScreen blurTarget={sessionBackdrop} project={project} connection={connection} sessions={sessions}
+  else if (page === 'sessions') content = <SessionsScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} blurTarget={sessionBackdrop} project={project} connection={connection} sessions={sessions}
     refreshing={reloading}
     onRefresh={() => { setReloading(true); void reloadSessions().finally(() => setReloading(false)); }}
-    onOpenArchive={() => setArchiveOpen(true)}
     onBack={goBack} onSwitchProject={() => void refreshProjects()} onOpenSession={(item) => void actions.openSession(item)}
     onLongPressSession={openSessionMenu} onNewSession={() => void actions.startNewSession()} />;
-  else content = <ChatScreen title={session?.title ?? '新会话'} connection={connection} messages={messages}
+  else content = <ChatScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} title={session?.title ?? '新会话'} connection={connection} messages={messages}
     pendingAsk={pendingAsk}
     onAnswerSubmit={submitAsk}
     backgroundShells={backgroundShells} backgroundAgents={backgroundAgents}
@@ -538,24 +643,56 @@ function AppContent() {
     running={running} mintStatus={mintStatus} mintIcon={mintIcon} composer={composer} onBack={goBack} />;
 
   // 状态栏图标明暗跟主题走：深色主题上用浅色图标（PC 亦然）
+  // 各业务页的玻璃页头统一延伸到系统状态栏，页头在内部避开顶端安全区。
+  const safeEdges = ['bottom', 'left', 'right'] as const;
+  const showsSettings = settingsSection !== null && !busy;
   return <SafeAreaProvider>
     <AmbientBackground />
-    <SafeAreaView style={commonStyles.safe} edges={page === 'chat' ? ['bottom', 'left', 'right'] : ['top', 'bottom']}><StatusBar style={effectiveMode === 'dark' ? 'light' : 'dark'} />{content}
+    <SafeAreaView style={commonStyles.safe} edges={safeEdges}>
+      <StatusBar style={effectiveMode === 'dark' ? 'light' : 'dark'} />
+      {/* 内容铺满整页、底栏绝对定位浮在它上面：列表能滚到栏下面，栏的玻璃才有东西可模糊 */}
+      <View style={commonStyles.fill} pointerEvents={showsSettings ? 'none' : 'auto'}
+        accessibilityElementsHidden={showsSettings}
+        importantForAccessibility={showsSettings ? 'no-hide-descendants' : 'auto'}>
+        <BlurTargetView ref={shellBlur} style={commonStyles.fill}>{content}</BlurTargetView>
+        <BottomTabs onHeightChange={setBottomNavHeight} active={tab} onChange={setTab} badges={{ mibo: mibo.unread }} blurTarget={shellBlur} />
+      </View>
+    </SafeAreaView>
+    {showsSettings && settingsSection !== null && (
+      <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
+        <AmbientBackground />
+        <SafeAreaView style={commonStyles.safe} edges={safeEdges}>
+          <KeyboardAvoidingView style={commonStyles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <SettingsScreen section={settingsSection} onSectionChange={setSettingsSection}
+            device={credential} connection={connection} selfName={selfName}
+            onRenameSelf={(name) => {
+              void (async () => {
+                const next = await saveSelfName(name);
+                setSelfName(next);
+                const book = await renameSelf(next);
+                setDevices(book.devices);
+              })().catch(fail);
+            }}
+            onBack={() => setSettingsSection(null)} onRepair={openSettingsScanner} onForget={forgetPc}
+            miboContent={<MiBoSettings embedded key={mibo.active?.instanceId} rpc={mibo.rpc} rpcForHost={mibo.rpcForHost} revision={mibo.revision}
+              hosts={mibo.links} activeHostId={mibo.active?.instanceId} hostStatus={mibo.hostStatus}
+              onScanHost={openSettingsScanner}
+              onSwitchHost={(id) => { void mibo.switchTo(id).catch(fail); }}
+              onRemoveHost={(id) => { void mibo.remove(id).catch(fail); }}
+              connectionError={mibo.error} />} />
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </View>
+    )}
     <SessionMenuModal blurTarget={sessionBackdrop} visible={settingsOpen} session={menuSession} renameTitle={renameTitle}
       onRenameTitleChange={setRenameTitle}
       onDismiss={() => { setSettingsOpen(false); setMenuSession(null); }}
       onRequestClose={() => setSettingsOpen(false)}
       onRename={() => void actions.renameSession()}
-      onTogglePin={() => { if (menuSession) void actions.setPinned(!menuSession.pinnedAt); }}
-      onToggleArchive={() => { if (menuSession) actions.archiveCurrent(!menuSession.archivedAt); }} />
+      onTogglePin={() => { if (menuSession) void actions.setPinned(!menuSession.pinnedAt); }} />
     <ShellOutputSheet visible={!!viewingShell}
       shell={viewingShell ? { id: viewingShell.id, command: viewingShell.command, running: backgroundShells.some((item) => item.id === viewingShell.id) } : null}
       loadLog={actions.readShellLog} subscribeChunks={subscribeShellChunks}
       onStop={(shellId) => void actions.stopShell(shellId)} onClose={() => setViewingShell(null)} />
-    <ArchiveSheet visible={archiveOpen}
-      sessions={sessions.filter((item) => item.archivedAt)}
-      onClose={() => setArchiveOpen(false)}
-      onRestore={(item) => { void restoreArchived(item).then((ok) => { if (ok) setArchiveOpen(false); }); }} />
-  </SafeAreaView>
   </SafeAreaProvider>;
 }

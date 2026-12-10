@@ -4,6 +4,8 @@ import type { ProcessItem } from './turns';
 /** 流式期间的进度文案（工具名 → 中文动作词） */
 export function toolStatus(name: string): string {
   const normalized = name.toLowerCase();
+  if (normalized === 'create_scheduled_task') return '准备定时任务';
+  if (knowledgeToolLabel(name) || normalized === 'offer_domain_guidance') return toolActivity(name, {}, 'running').text;
   if (normalized === 'read' || normalized === 'glob') return '正在读取文件';
   if (normalized === 'write') return '正在写入文件';
   if (normalized === 'edit') return '正在编辑文件';
@@ -29,6 +31,7 @@ export function toolStatus(name: string): string {
  * 手机端只补 PC 表里还没有、但实际会话会出现的那几个——两边用词不一致时以 PC 为准。
  */
 const TOOL_LABELS: Record<string, string> = {
+  memory: '记忆', experience: '经验', offer_domain_guidance: '建议领域引导',
   bash: '命令', edit: '编辑', read: '查看', write: '编写', grep: '搜索文件',
   find: '查找文件', ls: '列出目录', powershell: 'PowerShell',
   task: '派遣 Agent', create_agent_template: '创建模板', list_agents: '查看 Agent',
@@ -45,6 +48,10 @@ const TOOL_LABELS: Record<string, string> = {
   // 2026-11 对齐桌面端 ChatBlocks.TOOL_LABELS（用词取自 zh-CN.json），缺了会退回「工具」
   generate_image: '生成图像', codemode: '运行脚本', tool_search: '查找工具',
   list_mcp_resources: '列出资源', list_mcp_resource_templates: '列出资源模板', read_mcp_resource: '读取资源',
+  // 1.8.0 本机定时任务：`create_scheduled_task` 桌面端已有词（zh-CN 的 scheduledTasks.toolLabel），
+  // 其余三个 PC 表未收录、用词取自工具自带 label
+  create_scheduled_task: '准备定时任务',
+  update_scheduled_task: '修改定时计划', read_scheduled_tasks: '查看定时任务', mark_important_update: '标记重要更新',
   // 以下为手机端补充（PC 表尚未收录，删掉会退回「工具」）
   stop_shell: '停止命令', install_dependency: '安装依赖',
 };
@@ -53,6 +60,10 @@ const TOOL_LABELS: Record<string, string> = {
 export function toolDisplay(tool: DisplayToolBlock): string {
   const label = toolLabel(tool.name);
   const input = tool.input ?? {};
+  if (['memory', 'experience'].includes(tool.name.toLowerCase())) {
+    const knowledge = knowledgeToolLabel(tool.name, input);
+    return [label, knowledge !== label ? knowledge : '', typeof input.query === 'string' ? input.query : ''].filter(Boolean).join(' · ');
+  }
   if (tool.name === 'call_mcp_tool') {
     // 与桌面端 app/renderer/src/components/ChatBlocks.tsx:912 同款：filter(Boolean) 去掉空段，
     // 否则 name 里连续 __ 会拼出「srv /  / tool」
@@ -88,6 +99,18 @@ export function toolDisplay(tool: DisplayToolBlock): string {
 export function toolLabel(name: string): string {
   const normalized = name.toLowerCase();
   return TOOL_LABELS[normalized] ?? (normalized.startsWith('mcp__') ? 'MCP' : '工具');
+}
+
+/** 保留旧工具名的活动语义；两种现行知识工具按各自 action 显示。 */
+export function knowledgeToolLabel(name: string, input: Record<string, unknown> = {}): string | null {
+  const family = name.toLowerCase();
+  if (!['memory', 'experience', 'learn', 'search_experiences'].includes(family)) return null;
+  const experience = family !== 'memory';
+  const action = family === 'learn' ? 'save' : family === 'search_experiences' ? 'search' : String(input.action ?? '');
+  const labels: Record<string, string> = experience
+    ? { save: '保存经验', search: '搜索经验', read: '查看经验', update: '更正经验', forget: '忘记经验', archive: '标记经验失效', invalidate: '标记经验失效', restore: '恢复经验' }
+    : { save: '添加记忆', search: '搜索记忆', read: '查看', update: '编辑记忆', forget: '忘记', edit: '编辑记忆', archive: '收进历史', restore: '恢复当前', accept: '接受', reject: '拒绝', merge: '合并记忆', cancel: '取消计划更正', read_summary: '查看记忆摘要', write_summary: '整理记忆摘要' };
+  return labels[action] ?? (experience ? '经验' : '记忆');
 }
 
 /** 命令类工具（bash / powershell 等）：这些工具在 PC 上走「命令块 + 输出」的展开区，不把命令塞进标题 */
@@ -182,6 +205,25 @@ export function toolActivity(name: string, input: Record<string, unknown> | unde
   text: string; fullText: string; action: ToolAction; label: string; icon: string;
 } {
   const args = input ?? {};
+  // 桌面端 tool-activity.ts 的专用分支：定时任务的动作词与通用表不同（准备定时任务 / 定时计划待确认），
+  // 目标取 `title`。
+  if (name === 'create_scheduled_task') {
+    const label = '准备定时任务';
+    const verb = state === 'done' ? '定时计划待确认' : state === 'running' ? label
+      : state === 'failed' ? `${label}失败` : state === 'cancelled' ? `已取消${label}` : `未完成${label}`;
+    const title = typeof args.title === 'string' ? args.title : '';
+    const summary = oneLine([verb, title].filter(Boolean).join(' '));
+    return { text: summary, fullText: summary, action: 'external', label, icon: name };
+  }
+  const knowledge = knowledgeToolLabel(name, args);
+  if (knowledge || name.toLowerCase() === 'offer_domain_guidance') {
+    const label = knowledge ?? '建议领域引导';
+    const verb = state === 'failed' ? `${label}失败` : state === 'cancelled' ? `已取消${label}` : state === 'unfinished' ? `未完成${label}`
+      : knowledge ? `${state === 'running' ? '正在' : '已'}${label}` : label;
+    const target = knowledge ? oneLine(args.query) : '';
+    const description = [verb, target].filter(Boolean).join(' ');
+    return { text: description, fullText: description, action: knowledge ? 'external' : 'ask', label, icon: knowledge ? (name.toLowerCase() === 'memory' ? 'memory' : 'experience') : 'ask_user' };
+  }
   const action = toolAction(name);
   const path = text(args.path ?? args.file_path ?? args.directory);
   const query = text(args.pattern ?? args.query ?? args.search_pattern);
@@ -216,6 +258,9 @@ export function toolActivity(name: string, input: Record<string, unknown> | unde
  * 桌面端 StatusBar 在工具进行中把 Mint 图标换成工具图标（StatusBar.tsx:163-166），手机端同款。
  */
 export function toolActivityIcon(name: string): string {
+  if (name.toLowerCase() === 'create_scheduled_task') return name;
+  if (knowledgeToolLabel(name)) return name.toLowerCase() === 'memory' ? 'memory' : 'experience';
+  if (name.toLowerCase() === 'offer_domain_guidance') return 'ask_user';
   return ACTION_ICONS[toolAction(name)];
 }
 

@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import type { SessionListItem } from '../protocol/types';
 import { formatSessionTime } from '../session/session-time';
 import type { ThemeColors } from '../theme/tokens';

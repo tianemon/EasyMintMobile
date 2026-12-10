@@ -1,6 +1,5 @@
 import { useCallback, useRef } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import { Alert } from 'react-native';
 import type { RemoteClient } from '../connection/remote-client';
 import type {
   ModelCapabilities, OpenProject, PendingAsk, PermissionMode, SessionListItem, SessionSnapshot,
@@ -33,7 +32,6 @@ export type SessionActionsStore = {
   setDraft: (value: string) => void;
   setAttachments: Dispatch<SetStateAction<DraftAttachment[]>>;
   setModels: (value: ModelCapabilities | null) => void;
-  setSettingsOpen: (value: boolean) => void;
   setMenuSession: (value: SessionListItem | null) => void;
   setRenameTitle: (value: string) => void;
 };
@@ -55,7 +53,6 @@ export type SessionActionsOptions = {
   fail: (error: unknown) => void;
   /** 快照落地到**该会话自己的格**（调用方给出会话 id，不做「当前会话」推断） */
   applySnapshot: (sessionId: string, snapshot: SessionSnapshot, duringRequest: unknown[]) => void;
-  refreshSessions: (project: OpenProject) => Promise<void>;
   store: SessionActionsStore;
 };
 
@@ -75,14 +72,13 @@ export type SessionActions = {
   answerAsk: (answers: AskAnswer[] | null) => Promise<void>;
   renameSession: () => Promise<void>;
   setPinned: (pinned: boolean) => Promise<void>;
-  archiveCurrent: (archived: boolean) => void;
 };
 
-/** 会话级命令（打开/新建/发送/中止/设置/问答/重命名/置顶/归档），全部走 RemoteClient.command */
+/** 会话级命令（打开/新建/发送/中止/设置/问答/重命名/置顶），全部走 RemoteClient.command */
 export function useSessionActions(options: SessionActionsOptions): SessionActions {
   const {
     client, project, session, page, running, draft, attachments, permission, thinking, model,
-    menuSession, renameTitle, pendingAsk, fail, applySnapshot, refreshSessions, store,
+    menuSession, renameTitle, pendingAsk, fail, applySnapshot, store,
   } = options;
 
   /** 切换会话的请求序号：只有最新一次切换的快照允许落地（老快照回来晚会把新会话盖掉） */
@@ -309,17 +305,5 @@ export function useSessionActions(options: SessionActionsOptions): SessionAction
     } catch (e) { fail(e); }
   }, [client, fail, menuSession, project, session, store]);
 
-  const archiveCurrent = useCallback((archived: boolean) => {
-    const target = menuSession ?? session;
-    if (!client || !project || !target) return;
-    const perform = () => void client.command('session.archive', {
-      projectId: project.id, sessionId: target.sessionId, data: { archived },
-    }).then(() => { store.setSettingsOpen(false); store.setMenuSession(null); void refreshSessions(project); }).catch(fail);
-    if (!archived) { perform(); return; }
-    Alert.alert('归档会话？', target.title, [{ text: '取消', style: 'cancel' }, {
-      text: '归档', style: 'destructive', onPress: perform,
-    }]);
-  }, [client, fail, menuSession, project, refreshSessions, session, store]);
-
-  return { openSession, startNewSession, send, stop, stopShell, stopAgent, readShellLog, setRemoteSetting, answerAsk, renameSession, setPinned, archiveCurrent };
+  return { openSession, startNewSession, send, stop, stopShell, stopAgent, readShellLog, setRemoteSetting, answerAsk, renameSession, setPinned };
 }

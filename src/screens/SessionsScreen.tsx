@@ -2,19 +2,18 @@ import type { RefObject } from 'react';
 import { BlurTargetView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientBackground } from '../components/AmbientBackground';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { Header } from '../components/Header';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
+import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
 import { Glass } from '../components/Glass';
-import { ClockIcon, iconSize } from '../components/icons';
-import { PressableScale } from '../components/PressableScale';
 import { NewSessionFab } from '../components/NewSessionFab';
 import { ProjectTitle } from '../components/ProjectTitle';
 import { SessionRow } from '../components/SessionRow';
 import type { OpenProject, SessionListItem } from '../protocol/types';
 import { makeCommonStyles } from '../theme/commonStyles';
 import type { ThemeColors } from '../theme/tokens';
-import { chatInset } from '../theme/tokens';
-import { useTheme, useThemedStyles } from '../theme/theme-context';
+import { listBottomPadding, tabBarHeight } from '../theme/layout';
+import { MistNeutralScope, useTheme, useThemedStyles } from '../theme/theme-context';
 import type { ConnectionStatus } from '../types';
 
 type SessionsScreenProps = {
@@ -24,23 +23,28 @@ type SessionsScreenProps = {
   sessions: SessionListItem[];
   refreshing: boolean;
   onRefresh: () => void;
+  bottomInset?: number;
+  onOpenSettings?: () => void;
   onBack: () => void;
   onSwitchProject: () => void;
   onOpenSession: (session: SessionListItem) => void;
   onLongPressSession: (session: SessionListItem) => void;
   onNewSession: () => void;
-  onOpenArchive: () => void;
 };
 
 /**
  * 二级：某个项目的会话列表。
  *
  * 无边框列表：没有卡片底色、描边和圆角，行与行之间只有一条左右内缩的分隔线。
- * 归档会话不混在这里——右上角时钟进归档弹层（主列表只放未归档的）。
+ * 归档会话仍保留在电脑上，不进入手机的会话列表。
  */
 export function SessionsScreen(props: SessionsScreenProps) {
+  return <MistNeutralScope><SessionsScreenBody {...props} /></MistNeutralScope>;
+}
+
+function SessionsScreenBody(props: SessionsScreenProps) {
   const insets = useSafeAreaInsets();
-  const { project, connection, sessions } = props;
+  const { project, connection, sessions, bottomInset = tabBarHeight } = props;
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);
   const { colors } = useTheme();
@@ -48,35 +52,28 @@ export function SessionsScreen(props: SessionsScreenProps) {
 
   return <View style={commonStyles.fill}>
     <BlurTargetView ref={props.blurTarget} style={commonStyles.fill}>
-    {/* Match the full-window background behind the system bars, rather than restarting the gradient inside the safe area. */}
-    <AmbientBackground style={{ top: -insets.top, bottom: -insets.bottom }} />
-    <Header
-      onBack={props.onBack}
-      title={<ProjectTitle name={project?.name ?? '选择项目'} status={connection} onPress={props.onSwitchProject} />}
-      right={<PressableScale accessibilityLabel="归档会话" hitSlop={8} onPress={props.onOpenArchive} style={styles.headerAction}>
-        <View style={styles.headerPillInner}><ClockIcon size={19} color={colors.textSecondary} /></View>
-      </PressableScale>}
-    />
+    <AmbientBackground style={{ bottom: -insets.bottom }} />
     <FlatList
       style={styles.listFlex}
       data={visible}
       keyExtractor={(item) => item.sessionId}
-      contentContainerStyle={styles.list}
-      refreshControl={<RefreshControl refreshing={props.refreshing} onRefresh={props.onRefresh}
+      contentContainerStyle={[styles.list, { paddingTop: insets.top + HEADER_HEIGHT + 4, paddingBottom: listBottomPadding(bottomInset, !!project) }]}
+      refreshControl={<RefreshControl progressViewOffset={insets.top + HEADER_HEIGHT} refreshing={props.refreshing} onRefresh={props.onRefresh}
         tintColor={colors.textMuted} colors={[colors.textMuted]} />}
       ListEmptyComponent={<Text style={commonStyles.empty}>当前项目还没有会话</Text>}
       renderItem={({ item, index }) => <SessionRow session={item} first={index === 0}
         onPress={() => props.onOpenSession(item)} onLongPress={() => props.onLongPressSession(item)} />}
     />
     </BlurTargetView>
-    {!!project && <NewSessionFab onPress={props.onNewSession} blurTarget={props.blurTarget} />}
+    <FloatingHeader topInset={insets.top} blurTarget={props.blurTarget}
+      onBack={props.onBack} onOpenSettings={props.onOpenSettings}
+      title={<ProjectTitle name={project?.name ?? '选择项目'} status={connection} onPress={props.onSwitchProject} />}
+    />
+    {!!project && <NewSessionFab onPress={props.onNewSession} bottomInset={bottomInset} blurTarget={props.blurTarget} />}
   </View>;
 }
 
 const makeStyles = (_colors: ThemeColors) => StyleSheet.create({
-  headerAction: { width: 40, height: 40 },
-  headerPillInner: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   listFlex: { flex: 1 },
-  // 底部留白给悬浮按钮，左右由每行自己的 chatInset 提供（这里不能再加，否则分隔线与文字会错开）
-  list: { paddingTop: 4, paddingBottom: 96, flexGrow: 1 },
+  list: { flexGrow: 1 },
 });

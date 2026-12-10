@@ -3,7 +3,7 @@
     "name": "EasyMint",
     "slug": "easymint-mobile",
     "scheme": "easymint",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "orientation": "portrait",
     "icon": "./assets/brand/appicon.png",
     "userInterfaceStyle": "automatic",
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.easymint.mobile",
-      "versionCode": 4,
+      "versionCode": 5,
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
@@ -31,7 +31,42 @@
         "foregroundImage": "./assets/brand/appicon-light.png"
       },
       "softwareKeyboardLayoutMode": "resize",
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "SEND",
+          "category": [
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "mimeType": "text/plain"
+            }
+          ]
+        },
+        {
+          "action": "SEND",
+          "category": [
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "mimeType": "image/*"
+            }
+          ]
+        },
+        {
+          "action": "SEND_MULTIPLE",
+          "category": [
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "mimeType": "image/*"
+            }
+          ]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -53,8 +88,8 @@
         "expo-camera",
         {
           "cameraPermission": "允许 EasyMint 扫描电脑端的配对二维码",
-          "recordAudioAndroid": false,
-          "microphonePermission": false
+          "recordAudioAndroid": true,
+          "microphonePermission": "允许 EasyMint 录音，把语音转成文字"
         }
       ],
       "expo-secure-store",
@@ -63,7 +98,7 @@
         {
           "photosPermission": "允许 EasyMint 访问相册，把选中的图片发送给电脑端",
           "cameraPermission": "允许 EasyMint 扫描电脑端的配对二维码",
-          "microphonePermission": false
+          "microphonePermission": "允许 EasyMint 录音，把语音转成文字"
         }
       ],
       [
@@ -76,7 +111,15 @@
             "enableSceneSupport": true
           }
         }
-      ]
+      ],
+      "expo-sharing",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "允许 EasyMint 录音，把语音转成文字"
+        }
+      ],
+      "expo-asset"
     ]
   }
 }

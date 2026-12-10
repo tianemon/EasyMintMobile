@@ -1,42 +1,90 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode, RefObject } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import type { ThemeColors } from '../theme/tokens';
-import { chatInset, fontSize, space } from '../theme/tokens';
+import { chatInset, fontSize, miboNeutral } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
-import { ChevronIcon, iconSize } from './icons';
+import { NavigationBarBackdrop } from './NavigationBarBackdrop';
+import { ChevronIcon, GearIcon } from './icons';
+import { PressableScale } from './PressableScale';
 
-/** 标题栏高度。导出是因为聊天页的模糊目标要按它反推环境层的纵向偏移（见 ChatScreen） */
-export const HEADER_HEIGHT = 54;
+/** 标题和操作的内容高度，不含状态栏安全区。 */
+export const HEADER_HEIGHT = 44;
+export const HEADER_ICON_SIZE = 18;
+export const HEADER_ACTION_ICON_SIZE = 20;
 
 type HeaderProps = {
-  title: ReactNode;
+  title?: ReactNode;
   onBack?: () => void;
+  left?: ReactNode;
   right?: ReactNode;
+  onOpenSettings?: () => void;
+  chatTint?: boolean;
 };
 
-/** 页面标题栏：左返回 / 中标题（字符串或自定义节点）/ 右操作 */
-export function Header({ title, onBack, right }: HeaderProps) {
+/** 统一页头：左右固定留位，标题不会因一侧多一个操作而偏移。 */
+export function Header({ title, onBack, left, right, onOpenSettings, chatTint }: HeaderProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeHeaderStyles);
+  const backIcon = (color: string) => <ChevronIcon size={HEADER_ICON_SIZE} direction="left" color={color} />;
+  const settingsIcon = (color: string) => <GearIcon size={HEADER_ACTION_ICON_SIZE} color={color} strokeWidth={2} />;
   return (
-    <View style={styles.header}>
-      <Pressable style={styles.headerSide} onPress={onBack} disabled={!onBack}>
-        {!!onBack && <View style={styles.headerBack}><ChevronIcon size={iconSize.nav} color={colors.accent} direction="left" />
-          <Text style={styles.headerAction}>返回</Text></View>}
-      </Pressable>
-      {typeof title === 'string' ? <Text numberOfLines={1} style={styles.headerTitle}>{title}</Text> : <View style={styles.headerTitle}>{title}</View>}
-      <View style={[styles.headerSide, styles.headerRight]}>{right}</View>
+    <View style={styles.header} pointerEvents="box-none">
+      <View style={styles.headerSide} pointerEvents="box-none">
+        {onBack ? <HeaderAction label="返回" onPress={onBack}
+          chatIcon={chatTint ? backIcon : undefined} lightIconColor={colors.textPrimary}>
+          {!chatTint && backIcon(colors.textPrimary)}
+        </HeaderAction> : left}
+      </View>
+      {typeof title === 'string'
+        ? <Text accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>{title}</Text>
+        : <View style={styles.titleSlot} pointerEvents="box-none">{title}</View>}
+      <View style={[styles.headerSide, styles.headerRight]} pointerEvents="box-none">
+        {right}
+        {onOpenSettings && <HeaderAction label="设置" onPress={onOpenSettings} chatIcon={settingsIcon}
+          lightIconColor={miboNeutral.light.textSecondary} />}
+      </View>
     </View>
   );
 }
 
-/** 标题栏样式：同时供页面自定义右侧操作（如首页「设置」）复用，保证与 Header 同一套值。
- *  取用方式：`const headerStyles = useThemedStyles(makeHeaderStyles)` */
-export const makeHeaderStyles = (colors: ThemeColors) => StyleSheet.create({
-  header: { height: HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center', paddingHorizontal: chatInset, backgroundColor: 'transparent' },
-  headerSide: { width: 88 },
-  headerBack: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  headerRight: { alignItems: 'flex-end' },
-  headerAction: { color: colors.accent, fontSize: fontSize.base, fontWeight: '600' },
-  headerTitle: { flex: 1, textAlign: 'center', fontWeight: '700', fontSize: fontSize.title, color: colors.textPrimary },
+export function HeaderAction({ label, onPress, children, chatIcon, lightIconColor }: {
+  label: string;
+  onPress: () => void;
+  children?: ReactNode;
+  chatIcon?: (color: string) => ReactNode;
+  lightIconColor?: string;
+}) {
+  const { colors, effectiveMode } = useTheme();
+  return <PressableScale accessibilityLabel={label} onPress={onPress} hitSlop={4} style={actionStyles.button}>
+    {chatIcon ? pressed => chatIcon(effectiveMode === 'dark'
+      ? pressed ? colors.chatHeaderIconPressed : colors.chatHeaderIcon
+      : lightIconColor ?? colors.chatHeaderIcon) : children}
+  </PressableScale>;
+}
+
+/** 只有列表从标题下方滚过时才加这一层，避免把标题自身拍进模糊源。 */
+export function FloatingHeader({ topInset, blurTarget, below, ...header }: HeaderProps & {
+  topInset: number;
+  blurTarget: RefObject<View | null>;
+  below?: ReactNode;
+}) {
+  return <View pointerEvents="box-none" style={[actionStyles.floating, { paddingTop: topInset }]}>
+    <NavigationBarBackdrop blurTarget={blurTarget} height={topInset + HEADER_HEIGHT} />
+    <Header {...header} />
+    {below}
+  </View>;
+}
+
+const actionStyles = StyleSheet.create({
+  button: { width: 38, height: HEADER_HEIGHT },
+  floating: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
+});
+
+const makeHeaderStyles = (colors: ThemeColors) => StyleSheet.create({
+  header: { height: HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center', paddingHorizontal: chatInset - 4 },
+  headerSide: { width: 76, flexDirection: 'row', alignItems: 'center' },
+  headerRight: { justifyContent: 'flex-end' },
+  titleSlot: { flex: 1, minWidth: 0, alignItems: 'center' },
+  headerTitle: { flex: 1, minWidth: 0, textAlign: 'center', fontWeight: '600', fontSize: fontSize.base, color: colors.textPrimary },
 });

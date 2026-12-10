@@ -313,6 +313,9 @@ function toolIconShape(name: string): ReactNode | null {
   let n = name.toLowerCase();
   if (n.startsWith('mcp__') || n === 'search_mcp_tools' || n === 'call_mcp_tool') n = 'mcp'; // MCP 工具统一扳手
   switch (n) {
+    // 定时任务（clock）：1.8.0 新增，PC toolIconPaths 同款
+    case 'create_scheduled_task': case 'update_scheduled_task': case 'read_scheduled_tasks':
+      return <><Circle cx={12} cy={12} r={9} /><Path d="M12 7v5l3 2" /></>;
     case 'bash': case 'powershell': return <><Path d="m7 11 2-2-2-2" /><Path d="M11 13h4" /><Rect width={18} height={18} x={3} y={3} rx={2} ry={2} /></>;
     case 'edit': return <><Path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34" /><Path d="M14 2v5a1 1 0 0 0 1 1h5" /><Path d="M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z" /></>;
     case 'read': return <><Path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /><Circle cx={12} cy={12} r={3} /></>;
@@ -326,7 +329,7 @@ function toolIconShape(name: string): ReactNode | null {
     // agent 类（bot）
     case 'task': case 'create_agent_template': case 'list_agents': case 'read_agent_log': case 'stop_agent': return BOT;
     // 知识 / 技能（wrench）
-    case 'use_skill': case 'manage_skill': case 'learn': case 'search_experiences':
+    case 'memory': case 'experience': case 'use_skill': case 'manage_skill': case 'learn': case 'search_experiences':
     case 'import_skill': case 'import_mcp_server':
       return <Path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" />;
     // MCP 工具调用（plug）
@@ -347,7 +350,7 @@ function toolIconShape(name: string): ReactNode | null {
     case 'todo_write': case 'todo_user':
       return <><Path d="M16 13v2.2l1.6 1" /><Path d="M3 12h3.458" /><Path d="M3 19h3.832" /><Path d="M3 5h18" /><Circle cx={16} cy={15} r={6} /></>;
     // 提问（message-circle-question-mark）
-    case 'ask_user':
+    case 'ask_user': case 'offer_domain_guidance':
       return <><Path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /><Path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><Path d="M12 17h.01" /></>;
     // 图片（photo-ai）
     case 'describe_image':
@@ -405,15 +408,14 @@ export function NewChatIcon({ color }: { color?: string } = {}) {
   return <Svg width={24} height={24} viewBox="0 0 24 24" fill="none"><Path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" stroke={color ?? colors.textInverse} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" /><Path d="M8 12h8M12 8v8" stroke={color ?? colors.textInverse} strokeWidth={1.8} strokeLinecap="round" /></Svg>;
 }
 
-// ── 界面级图标：设置齿轮 / 归档时钟 / 外观三档 ────────────────────────────
-// 形状取自桌面端同款（齿轮是 Lucide settings，归档是 SessionBar 的时钟，外观三档对 EasyEdit 的
+// ── 界面级图标：设置齿轮 / 外观三档 ────────────────────────────
+// 形状取自桌面端同款（齿轮是 Lucide settings，外观三档对 EasyEdit 的
 // `_ThemeSlider`）：描边风格与其它图标一致，尺寸由调用方给。
 
 const GEAR: ReactNode = <>
   <Circle cx="12" cy="12" r="3.1" />
   <Path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.7a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.3 9v.01a1.7 1.7 0 0 0 1.56 1.02H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.02z" />
 </>;
-const CLOCK: ReactNode = <><Circle cx="12" cy="12" r="9" /><Path d="M12 7.2V12l3.4 2" /></>;
 const SUN: ReactNode = <>
   <Circle cx="12" cy="12" r="4.2" />
   <Path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4 7 7M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6" />
@@ -421,15 +423,9 @@ const SUN: ReactNode = <>
 const MOON: ReactNode = <Path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.7 8.7 0 1 0 11.1 11.1z" />;
 
 /** 设置齿轮（一级首页右上角） */
-export function GearIcon({ size = 18, color }: { size?: number; color?: string }) {
+export function GearIcon({ size = 18, color, strokeWidth = 1.6 }: { size?: number; color?: string; strokeWidth?: number }) {
   const { colors } = useTheme();
-  return <Glyph size={size} color={color ?? colors.textMuted} strokeWidth={1.6}>{GEAR}</Glyph>;
-}
-
-/** 归档入口（会话列表右上角，与桌面端 SessionBar 的时钟同形） */
-export function ClockIcon({ size = 18, color }: { size?: number; color?: string }) {
-  const { colors } = useTheme();
-  return <Glyph size={size} color={color ?? colors.textMuted} strokeWidth={1.6}>{CLOCK}</Glyph>;
+  return <Glyph size={size} color={color ?? colors.textMuted} strokeWidth={strokeWidth}>{GEAR}</Glyph>;
 }
 
 /** 外观三档：浅色 / 深色 / 自动（半圆填充是「自动」的标准写法） */
@@ -442,6 +438,61 @@ export function AppearanceIcon({ mode, size = 17, color }: { mode: 'light' | 'da
     <Circle cx="12" cy="12" r="8.6" />
     <Path d="M12 3.4a8.6 8.6 0 0 0 0 17.2z" fill={stroke} stroke="none" />
   </Glyph>;
+}
+
+/** 与桌面 Mint 的录音停止图标共用相同的几何比例。 */
+export function DictationStopIcon({ size = 18, color }: { size?: number; color: string }) {
+  return <Svg width={size} height={size} viewBox="0 0 24 24" color={color}>
+    <Rect x={5} y={5} width={14} height={14} rx={2.5} fill="currentColor" />
+  </Svg>;
+}
+
+/** 语音输入（麦克风）；录音中由调用方换成停止键 */
+export function MicIcon({ size = 18, color }: { size?: number; color?: string }) {
+  const { colors } = useTheme();
+  return <Glyph size={size} color={color ?? colors.textMuted} strokeWidth={1.7}>
+    <Path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" />
+    <Path d="M19 11a7 7 0 0 1-14 0M12 18v3" />
+  </Glyph>;
+}
+
+/** 任务图标：与桌面 MiBo 的 list-bot 路径及线宽一致。 */
+export function TasksIcon({ size = 18, color }: { size?: number; color?: string }) {
+  const { colors } = useTheme();
+  return <Glyph size={size} color={color ?? colors.textSecondary} strokeWidth={2}>
+    <Path d="M3 5h18" /><Path d="M3 12h5" /><Path d="M3 19h5" />
+    <G strokeWidth={1.5}>
+      <Path d="M16.5 12V8.5H14" /><Rect x={12} y={12} width={9} height={7.5} rx={1.5} />
+      <Path d="M10.5 15.75H12" /><Path d="M21 15.75h1.5" />
+      <Path d="M15 15v1.5" /><Path d="M18 15v1.5" />
+    </G>
+  </Glyph>;
+}
+
+export function MiBoTodosIcon({ size = 20, color }: { size?: number; color?: string }) {
+  const { colors } = useTheme();
+  return <Glyph size={size} color={color ?? colors.textSecondary} strokeWidth={2}>
+    <Path d="m3 6 2 2 4-4M13 6h8M3 12h6M13 12h8M3 18h6M13 18h8" />
+  </Glyph>;
+}
+
+/** 复制（桌面端 ChatBubbleActions 的 CopyBubbleBtn：16×16 两个矩形一前一后） */
+export function CopyIcon({ size = 13, color }: { size?: number; color?: string }) {
+  const { colors } = useTheme();
+  return <Svg width={size} height={size} viewBox="0 0 16 16" fill="none"
+    stroke={color ?? colors.textSecondary} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
+    <Rect x={5.5} y={5.5} width={8} height={8} rx={1.5} />
+    <Path d="M10.5 5.5v-2a1 1 0 00-1-1h-6a1 1 0 00-1 1v6a1 1 0 001 1h2" />
+  </Svg>;
+}
+
+/** 已复制（同款按钮的成功态） */
+export function CheckIcon({ size = 13, color }: { size?: number; color?: string }) {
+  const { colors } = useTheme();
+  return <Svg width={size} height={size} viewBox="0 0 16 16" fill="none"
+    stroke={color ?? colors.success} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M3 8.5l3.5 3.5L13 5.5" />
+  </Svg>;
 }
 
 /** 加号（设备页的「添加设备」悬浮按钮；与 NewChatIcon 分开：这里不需要气泡底） */

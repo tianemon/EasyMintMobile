@@ -14,10 +14,14 @@ function decodeBase64Url(value: string): string {
  *    公钥/token/pcId 不进二维码——那样模块数要翻一倍，比浏览器二维码密得多。
  *    手机连上电脑后用短码换完整载荷（`mobile-pair-lookup`），通道仍是 47778。
  *  - 长码（旧桌面端）：`easymint://pair?payload=<base64url(数组或对象)>`，老码仍要能扫。
+ *
+ * 另有一种**不是电脑配对**的码：`easymint://mibo?h=<地址>&p=<端口>`，只带电脑的地址与端口。
+ * 手机扫了连上去发 `mibo.pairing`，连接信息由电脑在用户确认后经加密通道下发（见 mibo/pairing.ts）。
  */
 export type PairingTarget =
   | { kind: 'compact'; host: string; port: number; code: string }
-  | { kind: 'offer'; offer: PairingOffer };
+  | { kind: 'offer'; offer: PairingOffer }
+  | { kind: 'mibo'; host: string; port: number };
 
 /**
  * 载荷两种形态都要认：
@@ -50,6 +54,14 @@ export function parsePairingUri(uri: string): PairingTarget {
     const port = Number(short[2]);
     if (!host || !Number.isInteger(port)) throw new Error('配对二维码内容不完整');
     return { kind: 'compact', host, port, code: short[3].toUpperCase() };
+  }
+
+  const mibo = /^easymint:\/\/mibo\?h=([^&]+)&p=(\d{2,5})$/.exec(text);
+  if (mibo) {
+    const host = decodeURIComponent(mibo[1]);
+    const port = Number(mibo[2]);
+    if (!host || !Number.isInteger(port)) throw new Error('配对二维码内容不完整');
+    return { kind: 'mibo', host, port };
   }
 
   const match = /^easymint:\/\/pair\?payload=([^&]+)$/.exec(text);

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import type { DisplayMessage } from '../session/messages';
 import { SYSTEM_LABELS } from '../session/tools';
 import { ALWAYS_EXPANDED_KINDS, authLinkFromRow, RESULT_KINDS, RESULT_ROW_RE, statusTone } from '../session/system-status';

@@ -11,6 +11,14 @@ import type { ViewStyle } from 'react-native';
  * 命名约定：`colors` / `fontSize` 的键名镜像 PC 的 CSS 变量语义
  * （`body/detail/caption/code` 为阅读区字号，`xxs/xs/sm/base/lg` 为 UI 字号）。
  */
+// Mobile neutral fills use smoke blue-grey, with separate shade levels for contrast.
+const smokeBlueGrey = '#253236';
+export const dictationRecording = { background: smokeBlueGrey, foreground: '#ffffff' } as const;
+
+export const callColors = {
+  panel: smokeBlueGrey, idle: '#aaaab0', active: '#ffffff', pressed: '#536268', wave: '#d9d9df',
+};
+
 export const lightColors = {
   // ── 品牌与语义色 ──────────────────────────────
   accent: '#16a34a', // --color-accent
@@ -35,40 +43,54 @@ export const lightColors = {
   // ── 文字 ────────────────────────────────────
   textPrimary: '#1a1a1a', // --color-text-primary
   textSecondary: '#555555', // --color-text-secondary
+  chatHeaderIcon: '#555555',
+  chatHeaderIconPressed: '#555555',
+  chatTurnLine: '#4d787a',
   textMuted: '#999999', // --color-text-muted
   textInverse: '#ffffff', // --color-text-inverse
 
   // ── 面与线 ──────────────────────────────────
-  surface: '#e0e0de', // --color-canvas（= --color-surface）
-  surfaceAlt: '#ededeb', // --color-sidebar（= --color-surface-alt）
-  surfaceHover: '#e5e5e1', // --color-sidebar-hover
-  content: '#f4f4f2', // --color-content（页面底）
+  surface: '#e0e8ea', // --color-canvas（= --color-surface）
+  surfaceAlt: '#eaf0f1', // --color-sidebar（= --color-surface-alt）
+  settingsKeyBg: '#eaf0f1',
+  settingsDeviceName: '#294753',
+  settingsConnected: '#356D5B',
+  settingsActionFill: '#304D5C',
+  settingsActionText: '#F6FAFE',
+  surfaceHover: '#e3ebed', // --color-sidebar-hover
+  content: '#f3f7f8', // --color-content（页面底）
   card: '#fdfdfd', // --color-card
   cardAgent: '#f3f6f3', // --color-card-agent（assistant 气泡）
   elevated: '#ffffff', // --color-elevated
-  inputField: '#f5f5f2', // --color-input-field
-  border: '#e0e0db', // --color-border
-  borderLight: '#e6e6e0', // --color-border-light
-  divider: '#e5e5e0', // --color-divider
+  inputField: '#f4f8f9', // --color-input-field
+  border: '#dce5e7', // --color-border
+  borderLight: '#e1e9eb', // --color-border-light
+  divider: '#dfe8ea', // --color-divider
+  settingsDivider: '#dfe8ea', // 设置页细分割线
   black: '#000000', // 阴影/文字阴影基色
 
   // ── 内容区（代码 / 思考 / 命令 / 工具）────────────
   // 手机阅读区：让环境色自然透过，避免桌面米色/实灰色块打断背景。
   chatPanel: 'rgba(255,255,255,0.28)',
   chatInset: 'rgba(24,46,37,0.055)',
+  inlineCodeBg: 'rgba(26,26,26,0.075)',
   chatCode: 'rgba(255,255,255,0.48)',
   chatDivider: 'rgba(43,68,55,0.14)',
   thinkingBody: '#e9ece9', // --thinking-body
-  cmdBox: '#f3f3f1', // --color-cmd-box
+  cmdBox: '#eef3f4', // --color-cmd-box
   codeBlockBg: '#faf7f1', // --color-code-block-bg
   codeBlockHeader: '#f0ebe3', // --color-code-block-header
-  codeSurface: '#fafaf8', // --color-monaco-bg（工具输出底）
+  codeSurface: '#f5f8f9', // --color-monaco-bg（工具输出底）
   toolTitle: '#8a8a8a', // --color-tool-title
 
   // ── 状态点 ──────────────────────────────────
   dotGray: '#c8ccd4', // --color-dot-gray（未连接灰）
 
   // ── 气泡 ────────────────────────────────────
+  agentBubbleBg: '#f3f6f3', // --color-card-agent（与输入卡同色阶）
+  miboReplyBubbleBg: '#f3f6f3', // MiBo 回复气泡
+  miboUserBubbleBg: '#C8DDE2',
+  miboUserBubbleText: '#243C47',
   userBubbleBg: '#16a34a', // --msg-user-bg = --color-accent
   userBubbleText: '#ffffff', // --msg-user-text = --color-text-inverse
 
@@ -102,11 +124,12 @@ export const lightColors = {
   contextRingTrack: 'rgba(185,193,191,0.62)',
   contextRingProgress: '#16a34a',
   /** 外观分段滑块的轨道与滑块（桌面端无此组件；结构取自 EasyEdit，色值按本app中性灰校准） */
-  segmentBg: '#ededeb',
+  segmentBg: '#eaf0f1',
   segmentThumb: '#ffffff',
   floatingActionIcon: '#247549',
   frostedSheetFill: 'rgba(248,250,248,0.78)',
   frostedSelection: 'rgba(255,255,255,0.62)',
+  reactionPickerFill: 'rgba(248,252,250,0.80)',
   sheetBg: '#f9faf6', // 会话操作底部弹层
   sheetText: '#28322b',
   overlay: 'rgba(24,31,25,0.38)', // 弹层遮罩
@@ -149,33 +172,43 @@ export const darkColors: ThemeColors = {
   // ── 文字 ────────────────────────────────────
   textPrimary: '#d4d4d4', // --color-text-primary
   textSecondary: '#909090', // --color-text-secondary
+  chatHeaderIcon: '#a3babb',
+  chatHeaderIconPressed: '#c6d9d8',
+  chatTurnLine: '#a3babb',
   textMuted: '#6e6e6e', // --color-text-muted
   textInverse: '#1b1b1b', // --color-text-inverse
 
   // ── 面与线（外深内浅四级嵌套）──────────────────
-  surface: '#181818', // --color-canvas
-  surfaceAlt: '#1c1c1c', // --color-sidebar
-  surfaceHover: '#262626', // --color-sidebar-hover
-  content: '#141414', // --color-content（页面底）
-  card: '#222222', // --color-card
-  cardAgent: '#1c1c1c', // --color-card-agent
-  elevated: '#1c1c1c', // --color-elevated（与输入卡片同档）
-  inputField: '#212121', // --color-input-field
-  border: '#414141', // --color-border
-  borderLight: '#363636', // --color-border-light
-  divider: '#2c2c2c', // --color-divider
+  surface: '#172124', // --color-canvas
+  surfaceAlt: '#1b282c', // --color-sidebar
+  settingsKeyBg: smokeBlueGrey,
+  settingsDeviceName: '#CADDE0',
+  settingsConnected: '#9BBEAE',
+  settingsActionFill: '#B0CACB',
+  settingsActionText: '#22383E',
+  surfaceHover: '#29383c', // --color-sidebar-hover
+  content: '#111a1c', // --color-content（页面底）
+  card: '#222f33', // --color-card
+  cardAgent: '#1d2a2e', // --color-card-agent
+  elevated: '#1e2b2f', // --color-elevated（与输入卡片同档）
+  inputField: '#233034', // --color-input-field
+  border: '#39494d', // --color-border
+  borderLight: '#344449', // --color-border-light
+  divider: '#344449', // --color-divider
+  settingsDivider: '#39494d', // 设置页细分割线
   black: '#000000', // 阴影基色
 
   // ── 内容区 ───────────────────────────────────
   chatPanel: 'rgba(255,255,255,0.045)',
   chatInset: 'rgba(0,0,0,0.14)',
+  inlineCodeBg: 'rgba(255,255,255,0.12)',
   chatCode: 'rgba(7,15,20,0.32)',
   chatDivider: 'rgba(223,234,239,0.10)',
-  thinkingBody: '#171717', // --thinking-body（比 card-agent 深一档）
-  cmdBox: '#202020', // --color-cmd-box（比 thinking-body 亮一档）
-  codeBlockBg: '#1d1d23', // --color-code-block-bg
-  codeBlockHeader: '#18181d', // --color-code-block-header
-  codeSurface: '#1b1b1c', // --color-monaco-bg
+  thinkingBody: '#182326', // --thinking-body（比 card-agent 深一档）
+  cmdBox: '#202e32', // --color-cmd-box（比 thinking-body 亮一档）
+  codeBlockBg: '#1e2b2f', // --color-code-block-bg
+  codeBlockHeader: '#19262a', // --color-code-block-header
+  codeSurface: '#1d292d', // --color-monaco-bg
   toolTitle: '#b0b0b0', // --color-tool-title
 
   // ── 状态点 ──────────────────────────────────
@@ -183,6 +216,10 @@ export const darkColors: ThemeColors = {
 
   // ── 气泡：PC 深色段固定蓝 #183e76，不跟随变灰的 accent ──
   // 来源：桌面端 app/renderer/src/index.css:505-506（[data-theme="dark"]，提交 ce1aa477 / 2026-10-25）
+  agentBubbleBg: '#1d2a2e', // --color-card-agent（与输入卡同色）
+  miboReplyBubbleBg: smokeBlueGrey, // MiBo 回复气泡
+  miboUserBubbleBg: '#304D5C',
+  miboUserBubbleText: '#f6fafe',
   userBubbleBg: '#183e76', // --msg-user-bg
   userBubbleText: '#f6fafe', // --msg-user-text
 
@@ -215,12 +252,13 @@ export const darkColors: ThemeColors = {
   composerActive: 'rgba(65,174,145,0.18)',
   contextRingTrack: 'rgba(185,193,191,0.62)',
   contextRingProgress: '#16a34a',
-  segmentBg: '#1f1f1f',
-  segmentThumb: '#333333',
+  segmentBg: '#1e2c30',
+  segmentThumb: '#34454a',
   floatingActionIcon: '#b1d7bf',
   frostedSheetFill: 'rgba(26,29,28,0.83)',
   frostedSelection: 'rgba(255,255,255,0.10)',
-  sheetBg: '#1c1c1c', // 会话操作弹层：与 elevated 同档（弹层靠描边+阴影分层）
+  reactionPickerFill: 'rgba(28,41,45,0.84)',
+  sheetBg: '#1e2b2f', // 会话操作弹层：与 elevated 同档（弹层靠描边+阴影分层）
   sheetText: '#d4d4d4', // 弹层标题文字：与 textPrimary 同值
   overlay: 'rgba(0,0,0,0.6)', // 遮罩：亮色是浅绿灰半透明，深色改为纯黑加压
   selectedRowBg: '#243024', // 选中行底：保留绿调倾向
@@ -279,6 +317,23 @@ export const space = {
 export const chatInset = space.s4;
 
 /** 圆角：全站只有两档——常规面用 lg，圆形/胶囊用 full。 */
+/** Quiet colours for MiBo only. Keep status, body text and glass optics on their own tokens. */
+export const miboNeutral = {
+  light: {
+    textSecondary: '#405C67', textMuted: '#506B76',
+    surfaceAlt: '#E8F0F2', surfaceHover: '#DBE8EB', elevated: '#F4F8F9',
+    inputField: '#EDF4F6', border: '#C7D8DD', borderLight: '#D6E3E7', divider: '#D6E3E7',
+  },
+  dark: {
+    textSecondary: '#AFBEC3', textMuted: '#9BAFB7',
+    surfaceAlt: '#253236', surfaceHover: '#304148', elevated: '#26363C',
+    inputField: '#233338', border: '#465A62', borderLight: '#394C53', divider: '#394C53',
+  },
+} as const;
+
+export const chatParagraph = { fontSize: fontSize.body, lineHeight: 22 } as const;
+export const miboChatParagraph = { fontSize: fontSize.base, lineHeight: 23 } as const;
+
 export const radius = {
   lg: 8,
   full: 9999,

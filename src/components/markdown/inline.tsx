@@ -1,15 +1,17 @@
-import { Linking, Platform, StyleSheet, Text } from 'react-native';
+import { useState } from 'react';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import type { ReactNode } from 'react';
 import type { Token } from 'marked';
 import type { ThemeColors } from '../../theme/tokens';
-import { fontSize } from '../../theme/tokens';
+import { fontSize, radius } from '../../theme/tokens';
 import { useThemedStyles } from '../../theme/theme-context';
 import { decodeEntities, fadeOpacity, htmlToText, safeHref, splitFadeTail } from './parse';
 
 /**
- * 行内内容渲染：把 marked 的行内 token 渲染成嵌套 `<Text>`。
+ * 行内内容渲染：通常使用嵌套 `<Text>`，短行内代码标签用 Fabric 的行内附件。
  *
- * 为什么全部用 Text 而不是 View：行内元素要能跨行折行、与周围文字共享行高，
+ * 为什么正文用 Text 而不是 View：行内元素要能跨行折行、与周围文字共享行高，
  * RN 里只有 `<Text>` 嵌套能做到；换成 View 会把行内内容切成独立块。
  * 返回值统一是 ReactNode 数组而非 Fragment——Fragment 在 Text 内部的展平行为
  * 依赖 RN 版本，数组是 Text 明确支持的子节点形态。
@@ -60,8 +62,14 @@ function renderInline(styles: InlineStyles, token: Token, key: number, fade: boo
       return <Text key={key} style={styles.em}><InlineTokens tokens={childTokens(token)} /></Text>;
     case 'del':
       return <Text key={key} style={styles.del}><InlineTokens tokens={childTokens(token)} /></Text>;
-    case 'codespan':
-      return <Text key={key} style={styles.codespan}>{decodeEntities(token.text)}</Text>;
+    case 'codespan': {
+      const code = decodeEntities(token.text);
+      // RN Android paints nested Text backgrounds as square spans. Short
+      // tokens can use Fabric attachments; long commands keep wrapping as text.
+      return Platform.OS === 'android' && code.length <= 24 && !/[\r\n]/.test(code)
+        ? <InlineCodeChip key={key} code={code} styles={styles} />
+        : <Text key={key} style={[styles.codespan, Platform.OS !== 'android' && styles.codeLegacy]}>{code}</Text>;
+    }
     case 'br':
       return '\n';
     case 'checkbox':
@@ -86,6 +94,21 @@ function renderInline(styles: InlineStyles, token: Token, key: number, fade: boo
   }
 }
 
+const CODE_PADDING_Y = 1;
+
+function InlineCodeChip({ code, styles }: { code: string; styles: InlineStyles }) {
+  const [descent, setDescent] = useState(3);
+  // Android places the attachment's bottom on the paragraph baseline.
+  // Move the chip down by the space below its own text baseline.
+  return <View style={[styles.codeChip, { transform: [{ translateY: descent + CODE_PADDING_Y }] }]}>
+    <Text style={[styles.codespan, styles.chipText]}
+      onTextLayout={({ nativeEvent }) => {
+        const next = nativeEvent.lines[0]?.descender;
+        if (typeof next === 'number' && Number.isFinite(next) && next >= 0) setDescent(next);
+      }}>{code}</Text>
+  </View>;
+}
+
 /**
  * 末尾若干字符逐个降低不透明度——RN 没有 `background-clip: text`，
  * 用等效观感的分字符衰减替代（桌面端 CSS 是一道线性渐变，这里是同样的阶梯）。
@@ -106,8 +129,10 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   strong: { color: colors.textPrimary, fontWeight: '600' },
   em: { fontStyle: 'italic' },
   del: { textDecorationLine: 'line-through' },
-  // 与桌面端 prose 的行内代码一致：等宽 + 600 字重 + 13px；底色是手机端方案指定的 codeBlockBg
-  codespan: { color: colors.textPrimary, backgroundColor: colors.chatInset, fontFamily: monoFont, fontSize: fontSize.detail, fontWeight: '600' },
+  codeChip: { alignSelf: 'flex-start', borderRadius: radius.lg, backgroundColor: colors.inlineCodeBg, paddingHorizontal: 5, paddingVertical: CODE_PADDING_Y },
+  chipText: { includeFontPadding: false },
+  codeLegacy: { backgroundColor: colors.chatInset },
+  codespan: { color: colors.textPrimary, fontFamily: monoFont, fontSize: fontSize.detail, fontWeight: '600' },
   link: { color: colors.accent },
   imageAlt: { color: colors.textMuted },
 });

@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './Typography';
 import type { PendingAsk } from '../protocol/types';
 import type { ThemeColors } from '../theme/tokens';
 import { fontSize, radius, space } from '../theme/tokens';

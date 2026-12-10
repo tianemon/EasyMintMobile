@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import Svg, { Path } from 'react-native-svg';
 import type { ThemeColors } from '../theme/tokens';
 import { fontSize, radius, space } from '../theme/tokens';
@@ -32,7 +33,7 @@ export function ConnectionIndicator({ status }: { status: ConnectionStatus }) {
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   projectTitleButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: '100%' },
-  projectTitleText: { flexShrink: 1, color: colors.textPrimary, fontWeight: '700', fontSize: fontSize.title },
+  projectTitleText: { flexShrink: 1, color: colors.textPrimary, fontWeight: '600', fontSize: fontSize.base },
   titleStatusLight: { width: space.s2, height: space.s2, borderRadius: radius.full },
   connectionIndicator: { minWidth: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   connectionLight: { width: 9, height: 9, borderRadius: radius.full },

@@ -1,0 +1,48 @@
+package em.lens
+
+import android.content.Context
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.views.ExpoView
+
+/** Masks only its children; the background and navigation are sibling layers. */
+class ContentEdgeView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+  var topInset = 0f
+  var bottomInset = 0f
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    updateMask()
+  }
+
+  fun updateMask() {
+    if (Build.VERSION.SDK_INT < 33) return
+    if (height <= 0 || (topInset <= 0f && bottomInset <= 0f)) {
+      setRenderEffect(null)
+      return
+    }
+    val density = resources.displayMetrics.density
+    val shader = RuntimeShader(MATERIAL)
+    shader.setFloatUniform("topEdge", if (topInset > 0f) topInset * density else -32f * density)
+    shader.setFloatUniform("bottomEdge", if (bottomInset > 0f) (height - bottomInset * density).coerceAtLeast(0f) else height + 32f * density)
+    shader.setFloatUniform("fadeWidth", 22f * density)
+    setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
+  }
+
+  private companion object {
+    const val MATERIAL = """
+      uniform shader content;
+      uniform float topEdge;
+      uniform float bottomEdge;
+      uniform float fadeWidth;
+      half4 main(float2 p) {
+        float top = smoothstep(topEdge, topEdge + fadeWidth, p.y);
+        float bottom = 1.0 - smoothstep(bottomEdge - fadeWidth, bottomEdge, p.y);
+        float alpha = min(top, bottom);
+        return content.eval(p) * half(alpha);
+      }
+    """
+  }
+}

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = "expo.modules.mibolink"
+version = "1.0.0"
+
+android {
+  namespace "expo.modules.mibolink"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // 与 react-android 暴露的版本对齐（RN 0.86 gradle/libs.versions.toml 的 okhttp = 4.9.2），避免解析出两份。
+  implementation "com.squareup.okhttp3:okhttp:4.9.2"
+}

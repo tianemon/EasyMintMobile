@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { diffLines, visibleDiffRange } from '../session/diff';
 import type { DisplayPresentation } from '../session/messages';
 import type { ThemeColors } from '../theme/tokens';

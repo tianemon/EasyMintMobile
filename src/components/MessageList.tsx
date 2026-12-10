@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import type { ListRenderItemInfo } from 'react-native';
 import type { DisplayMessage } from '../session/messages';
 import { describeProcessItem } from '../session/tools';
@@ -87,6 +88,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 3, justifyContent: 'flex-end' },
   badge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.full, backgroundColor: colors.surfaceAlt },
   badgeText: { color: colors.textSecondary, fontSize: fontSize.xxs },
+  time: { color: colors.textMuted, fontSize: fontSize.xxs, alignSelf: 'flex-end', marginTop: 2 },
 });
 
 type MessageListProps = {
@@ -185,6 +187,19 @@ export const MessageList = memo(function MessageList({ messages, running, tail, 
 });
 
 /**
+ * 消息时间（`HH:mm`，24 小时制）——桌面端 `ChatBubbleActions.tsx` 的 `MessageTime` 同款。
+ *
+ * 时间取不到就不显示：桌面端 `validMessageTimestamp` 同样拒绝把排序兜底值当展示值。
+ */
+export function MessageTime({ timestamp }: { timestamp?: number }) {
+  const styles = useThemedStyles(makeStyles);
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || !Number.isFinite(new Date(timestamp).getTime())) return null;
+  const date = new Date(timestamp);
+  const text = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  return <Text style={styles.time}>{text}</Text>;
+}
+
+/**
  * 非回合行：系统卡与用户气泡。
  * memo：props 只有该条消息本体，其余消息引用不变 → 浅比较相等 → React 跳过渲染。
  */
@@ -212,5 +227,6 @@ const MessageRow = memo(function MessageRow({ message, onInnerScrollGesture }: {
       {!!message.imageStripped && !message.outOfContext && <View style={styles.badge}><Text style={styles.badgeText}>历史图片已整理</Text></View>}
       {!!message.imagesPathOnly && <View style={styles.badge}><Text style={styles.badgeText}>图片仅传路径</Text></View>}
     </View>}
+    <MessageTime timestamp={message.createdAt} />
   </View>;
 });

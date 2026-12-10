@@ -95,8 +95,12 @@ async function lookupOffer(socket: WebSocket, code: string): Promise<PairingOffe
   });
 }
 
+/**
+ * 电脑配对。`mibo` 码不是配对码（它只带电脑地址，走 `mibo/pairing.ts`），
+ * 用 Exclude 在类型上挡住：扫到那种码时调用方必须先分流。
+ */
 export async function pairWithPc(
-  target: PairingTarget,
+  target: Exclude<PairingTarget, { kind: 'mibo' }>,
   deviceName: string,
   onVerificationCode: (code: string) => void,
 ): Promise<PcCredential> {
@@ -312,7 +316,7 @@ export class RemoteClient {
 
   command<T>(
     command: CommandName,
-    options: { projectId?: string; sessionId?: string; data?: unknown } = {},
+    options: { projectId?: string; sessionId?: string; data?: unknown; timeoutMs?: number } = {},
   ): Promise<T> {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(new Error('电脑尚未连接'));
@@ -337,7 +341,7 @@ export class RemoteClient {
       const timer = setTimeout(() => {
         this.pending.delete(requestId);
         reject(new Error('命令执行超时'));
-      }, 60_000);
+      }, options.timeoutMs ?? 60_000);
       this.pending.set(requestId, { resolve: resolve as (value: unknown) => void, reject, timer });
     });
   }

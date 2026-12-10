@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { formatUsage } from '../session/messages';
 import { describeProcessItem } from '../session/tools';
 import type { ProcessItem, TurnPiece, TurnView as TurnViewData } from '../session/turns';

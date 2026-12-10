@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { diffStats, numberLines } from '../session/diff';
 import type { DisplayNestedCall, DisplayToolBlock } from '../session/messages';
-import { truncateToolOutput } from '../session/messages';
+import { truncateToolOutput, WEB_ACCESS_PROVIDER_NAMES } from '../session/messages';
 import { isCommandTool, toolCommand, toolDescription, toolDisplay, toolLabel } from '../session/tools';
 import type { ThemeColors } from '../theme/tokens';
 import { fontSize, radius, space } from '../theme/tokens';
@@ -73,6 +74,8 @@ export function ToolCard({ tool, onInnerScrollGesture, live = true }: ToolCardPr
   const fileName = filePath ? basename(filePath) : '';
   const permission = tool.presentation?.kind === 'permission_denied' ? tool.presentation : undefined;
   const diff = tool.presentation?.kind === 'edit_diff' ? tool.presentation : undefined;
+  // 联网搜索的来源（1.8.0 新增）：桌面端在标题行标出来源名，结果报错时也据此判断可展开
+  const searchSource = tool.presentation?.kind === 'web_search' ? WEB_ACCESS_PROVIDER_NAMES[tool.presentation.provider] : undefined;
   const stats = diff ? diffStats(diff.diff, diff) : null;
   const writeContent = name === 'write' && typeof input.content === 'string' ? input.content : undefined;
   const writeLines = writeContent ? writeContent.split('\n').length : 0;
@@ -108,6 +111,7 @@ export function ToolCard({ tool, onInnerScrollGesture, live = true }: ToolCardPr
         <Text numberOfLines={1} style={styles.label}>{label}</Text>
         {!!detail && <Text numberOfLines={1} style={styles.detail}>{detail}</Text>}
         {!!permission && <Text style={styles.permission}>· 需要完全访问</Text>}
+        {!!searchSource && <Text style={styles.detail}>· {searchSource}</Text>}
         {!!stats && (stats.added > 0 || stats.removed > 0) && <Text style={styles.stats}>
           <Text style={{ color: colors.success }}>{stats.added > 0 ? `+${stats.added}` : ''}</Text>
           {stats.added > 0 && stats.removed > 0 ? <Text> • </Text> : null}

@@ -1,0 +1,7 @@
+{
+  "name": "voice-recorder",
+  "version": "1.0.0",
+  "description": "语音输入录音：16kHz 单声道 16bit PCM，拼成 WAV 交给 ASR",
+  "main": "index.ts",
+  "private": true
+}

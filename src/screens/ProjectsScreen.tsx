@@ -1,34 +1,48 @@
-import { FlatList, StyleSheet, Text, View } from 'react-native';
-import { Header } from '../components/Header';
+import { useRef } from 'react';
+import { BlurTargetView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AmbientBackground } from '../components/AmbientBackground';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
+import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
 import { ListRow } from '../components/ListRow';
 import type { OpenProject } from '../protocol/types';
 import { makeCommonStyles } from '../theme/commonStyles';
 import type { ThemeColors } from '../theme/tokens';
 import { fontSize } from '../theme/tokens';
+import { tabBarHeight } from '../theme/layout';
 import { useThemedStyles } from '../theme/theme-context';
 
 type ProjectsScreenProps = {
   projects: OpenProject[];
   statusLabel: string;
+  bottomInset?: number;
+  onOpenSettings?: () => void;
   onBack: () => void;
   onOpenProject: (project: OpenProject) => void;
 };
 
-/** 电脑端打开的项目列表 */
-export function ProjectsScreen({ projects, statusLabel, onBack, onOpenProject }: ProjectsScreenProps) {
+/** 电脑端全部项目（未打开的点击后由桌面端开窗口） */
+export function ProjectsScreen({ projects, statusLabel, onBack, onOpenProject, onOpenSettings, bottomInset = tabBarHeight }: ProjectsScreenProps) {
   const styles = useThemedStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const blurTarget = useRef<View>(null);
   const commonStyles = useThemedStyles(makeCommonStyles);
   return <View style={commonStyles.fill}>
-    <Header title="打开的项目" onBack={onBack} right={<Text style={styles.onlineDot}>{statusLabel}</Text>} />
+    <BlurTargetView ref={blurTarget} style={commonStyles.fill}>
+      <AmbientBackground style={{ bottom: -insets.bottom }} />
     {/* 与会话列表同一套：无边框 + 内缩分隔线。项目行不给右端时间——它没有「最后活动」这种语义 */}
-    <FlatList style={styles.listFlex} data={projects} keyExtractor={(item) => item.id} contentContainerStyle={styles.list}
-      ListEmptyComponent={<Text style={commonStyles.empty}>电脑端当前没有打开的项目</Text>}
+    <FlatList style={styles.listFlex} data={projects} keyExtractor={(item) => item.id} contentContainerStyle={{ paddingTop: insets.top + HEADER_HEIGHT + 4, paddingBottom: bottomInset + 20 }}
+      ListEmptyComponent={<Text style={commonStyles.empty}>没有可访问的项目</Text>}
       renderItem={({ item, index }) => <ListRow flat first={index === 0} title={item.name} subtitle={item.status} onPress={() => onOpenProject(item)} />} />
+    </BlurTargetView>
+    <FloatingHeader topInset={insets.top} blurTarget={blurTarget} title={<><Text style={styles.title}>项目</Text><Text numberOfLines={1} style={styles.onlineDot}>{statusLabel}</Text></>}
+      onBack={onBack} onOpenSettings={onOpenSettings} />
   </View>;
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   listFlex: { flex: 1 },
-  list: { paddingTop: 4, paddingBottom: 20 },
+  title: { color: colors.textPrimary, fontSize: fontSize.base, fontWeight: '600' },
   onlineDot: { color: colors.accent, fontSize: fontSize.caption },
 });

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
-import { darkColors, darkShadow, lightColors, lightShadow } from './tokens';
+import { darkColors, darkShadow, lightColors, lightShadow, miboNeutral } from './tokens';
 import type { ThemeColors, ThemeShadow } from './tokens';
 import { loadThemeMode, saveThemeMode } from './theme-preference';
 import type { ThemeMode } from './theme-preference';
@@ -65,6 +65,21 @@ export function useTheme(): ThemeValue {
   const value = useContext(ThemeContext);
   if (!value) throw new Error('useTheme 必须在 ThemeProvider 内使用');
   return value;
+}
+
+const mistColors = {
+  light: { ...lightColors, ...miboNeutral.light, toolTitle: miboNeutral.light.textMuted,
+    systemLabel: miboNeutral.light.textSecondary, logText: miboNeutral.light.textSecondary,
+    projectChevron: miboNeutral.light.textSecondary },
+  dark: { ...darkColors, ...miboNeutral.dark, toolTitle: miboNeutral.dark.textMuted,
+    systemLabel: miboNeutral.dark.textSecondary, logText: miboNeutral.dark.textSecondary,
+    projectChevron: miboNeutral.dark.textSecondary },
+};
+
+export function MistNeutralScope({ children }: { children: ReactNode }) {
+  const base = useTheme();
+  const value = useMemo(() => ({ ...base, colors: mistColors[base.effectiveMode] }), [base]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 /**

@@ -1,0 +1,7 @@
+{
+  "name": "mibo-link",
+  "version": "1.0.0",
+  "description": "MiBo 直连传输层：按配对指纹 pin 证书的 HTTPS 与 WebSocket",
+  "main": "index.ts",
+  "private": true
+}

@@ -1,0 +1,194 @@
+import * as FileSystem from 'expo-file-system/legacy';
+import { singleFlight } from './delivery-card';
+import MiBoLinkNative from '../../modules/mibo-link';
+import type { MiBoCredential } from './credential-store';
+import type { MiBoEvent, MiBoStatus } from './types';
+import { MiBoError, normalizeMiBoUrl } from './url';
+
+export { MiBoError, normalizeMiBoUrl };
+
+function parseResult(status: number, body: string): unknown {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body || '{}');
+  } catch {
+    throw new MiBoError(status >= 400 ? `MiBo 连接请求失败（${status}）。` : 'MiBo 返回了无法解析的响应。', status);
+  }
+  const row = parsed as { result?: unknown; error?: unknown };
+  if (status >= 400 || typeof row.error === 'string') {
+    throw new MiBoError(typeof row.error === 'string' ? row.error : `MiBo 连接请求失败（${status}）。`, status);
+  }
+  return row.result;
+}
+
+/**
+ * 用一次性邀请换本机凭证。无需已有凭证——这是整条链路的入口。
+ *
+ * `instanceId` 传了就必须与回执一致（桌面端 `connectMiBoInvitation` 同款）：邀请被别的实例消费时能立刻发现。
+ */
+export async function pairWithMiBo(input: {
+  url: string; invite: string; label: string; fingerprint: string; instanceId?: string;
+}): Promise<MiBoCredential> {
+  const url = normalizeMiBoUrl(input.url);
+  const response = await MiBoLinkNative.request(url + '/pair', 'POST', { 'content-type': 'application/json' },
+    JSON.stringify({ invite: input.invite, label: input.label }), input.fingerprint);
+  const result = parseResult(response.status, response.body) as {
+    instanceId?: unknown; deviceId?: unknown; credential?: unknown; deviceCredential?: unknown;
+  };
+  if (typeof result.instanceId !== 'string' || typeof result.deviceId !== 'string' || typeof result.credential !== 'string') {
+    throw new MiBoError('MiBo 配对回执不完整。');
+  }
+  if (input.instanceId && result.instanceId !== input.instanceId) {
+    throw new MiBoError('配对回执与预期的 MiBo 实例不符。');
+  }
+  return {
+    version: 1, url, instanceId: result.instanceId, deviceId: result.deviceId,
+    credential: result.credential, fingerprint: input.fingerprint, pairedAt: Date.now(),
+  };
+}
+
+export type MiBoEventHandlers = {
+  onEvent: (event: MiBoEvent) => void;
+  /** `open` 变化用于界面上的连接态；重连由这里自己排程，调用方不用管。 */
+  onState: (open: boolean) => void;
+  onFailure: (message: string) => void;
+};
+
+/** 重连退避：主机不在当前网络（换了 Wi-Fi、蜂窝、离家）时，别每 2.5 秒去撞一次 12 秒超时。 */
+const RECONNECT_DELAYS_MS = [2_500, 5_000, 10_000, 30_000];
+
+/**
+ * 一台已配对 MiBo 主机的协议客户端。
+ *
+ * 事件通道的游标（`after`）在这里维护：主机的事件日志只留约 512 条，断档时由调用方重拉 `view`。
+ */
+export class MiBoLink {
+  private after = 0;
+  private stopped = true;
+  /** 设备完全断网时为 true：只停重连排程，连接本身仍由对端 close / 网络失败来结束。 */
+  private suspended = false;
+  private attempt = 0;
+  private retry: ReturnType<typeof setTimeout> | undefined;
+  private open: (() => void) | undefined;
+
+  constructor(private readonly link: MiBoCredential) {}
+  matchesInstance(id:string):boolean { return this.link.instanceId===id; }
+
+  private headers(): Record<string, string> {
+    // 不带 `x-easymint-platform`：主机只认 darwin/win32/linux，手机传什么都会落成 null（不影响认证）。
+    return { authorization: `Bearer ${this.link.credential}` };
+  }
+
+  private readonly downloading = singleFlight<string>();
+  private readonly cachedDeliveries = new Map<string,string>();
+
+  async openDelivery(id:string):Promise<{name:string;uri?:string;base64?:string}> {
+    let file:{id:string;name:string;size:number;sha256:string};
+    try { file=await this.rpc('delivery-info',[id]); }
+    catch { return this.rpc('open-delivery',[id],60_000); } // legacy text-file receipts
+    // Validate the receipt with this paired host even on a cache hit.
+    const key = JSON.stringify([file.id,file.sha256,file.name,file.size]);
+    const uri = await this.downloading(key, async () => {
+      const cached = this.cachedDeliveries.get(key);
+      if (cached && (await FileSystem.getInfoAsync(cached)).exists) return cached;
+      const path = await MiBoLinkNative.download(`${this.link.url}/files/${encodeURIComponent(file.id)}`,this.headers(),this.link.fingerprint,file.name,file.size,file.sha256);
+      this.cachedDeliveries.set(key,path);
+      return path;
+    });
+    return {name:file.name,uri};
+  }
+
+  async status(): Promise<MiBoStatus> {
+    const response = await MiBoLinkNative.request(`${this.link.url}/status`, 'GET', this.headers(), null, this.link.fingerprint);
+    return parseResult(response.status, response.body) as MiBoStatus;
+  }
+
+  /** `POST /chat { method, args }`；`args` 最多两项（主机 `miboRequest` 的约束）。 */
+  async rpc<T>(method: string, args: unknown[] = [], timeoutMs?: number): Promise<T> {
+    const response = await MiBoLinkNative.request(`${this.link.url}/chat`, 'POST',
+      { ...this.headers(), 'content-type': 'application/json' },
+      JSON.stringify({ method, args }), this.link.fingerprint, timeoutMs);
+    return parseResult(response.status, response.body) as T;
+  }
+
+  /**
+   * 订阅事件通道并自动重连；返回停止函数。
+   *
+   * 主机侧有 25 秒 ping/pong 心跳，OkHttp 的 WebSocket 会自动应答，这里不用自己发心跳。
+   */
+  subscribeEvents(handlers: MiBoEventHandlers): () => void {
+    this.stopped = false;
+    this.suspended = false;
+    this.attempt = 0;
+    const schedule = (): void => {
+      if (this.stopped || this.suspended) return;
+      clearTimeout(this.retry);
+      const delay = RECONNECT_DELAYS_MS[Math.min(this.attempt, RECONNECT_DELAYS_MS.length - 1)];
+      this.attempt += 1;
+      this.retry = setTimeout(() => this.open?.(), delay);
+    };
+    this.open = () => {
+      if (this.stopped || this.suspended) return;
+      const url = `${this.link.url.replace(/^http/, 'ws')}/events?after=${this.after}`;
+      void MiBoLinkNative.connect(url, this.headers(), this.link.fingerprint).then(() => {
+        if (this.stopped) return;
+        this.attempt = 0;
+        handlers.onState(true);
+      }).catch((error: unknown) => {
+        if (this.stopped) return;
+        handlers.onState(false);
+        handlers.onFailure(error instanceof Error ? error.message : String(error));
+        schedule();
+      });
+    };
+    const subscriptions = [
+      MiBoLinkNative.addListener('onMessage', (payload: { data?: unknown }) => {
+        try {
+          const event = JSON.parse(String(payload.data ?? '')) as MiBoEvent;
+          // 游标只前进：重连补发会带上旧帧，重复应用会让界面闪回。
+          if (typeof event.id !== 'number' || event.id <= this.after) return;
+          this.after = event.id;
+          handlers.onEvent(event);
+        } catch { /* 畸形帧丢弃：主机的事件结构由它自己保证，这里不该因此断开整条通道 */ }
+      }),
+      MiBoLinkNative.addListener('onClose', () => {
+        if (this.stopped) return;
+        handlers.onState(false);
+        schedule();
+      }),
+      MiBoLinkNative.addListener('onFailure', (payload: { message?: unknown }) => {
+        if (this.stopped) return;
+        handlers.onState(false);
+        handlers.onFailure(String(payload.message ?? 'MiBo 事件通道断开。'));
+        schedule();
+      }),
+    ];
+    this.open();
+    return () => {
+      this.stopped = true;
+      this.open = undefined;
+      clearTimeout(this.retry);
+      subscriptions.forEach((subscription) => subscription.remove());
+      MiBoLinkNative.close();
+    };
+  }
+
+  /**
+   * 立刻重建事件通道（网络变了、用户点重试）。
+   *
+   * 无条件重来：网络切换后旧 socket 可能还没被判死，但已经收不到东西了。
+   */
+  retryNow(): void {
+    if (this.stopped) return;
+    this.suspended = false;
+    this.attempt = 0;
+    clearTimeout(this.retry);
+    this.open?.();
+  }
+
+  /** 设备完全断网时暂停重连排程：空转只会反复等到超时。 */
+  suspend(): void {
+    this.suspended = true;
+    clearTimeout(this.retry);
+  }
+}

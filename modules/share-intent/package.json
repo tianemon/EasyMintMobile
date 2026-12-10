@@ -1,0 +1,7 @@
+{
+  "name": "share-intent",
+  "version": "1.0.0",
+  "description": "接收别的 App 分享过来的文字与图片",
+  "main": "index.ts",
+  "private": true
+}

@@ -108,14 +108,19 @@ export function useRemoteEvents(options: RemoteEventsOptions): void {
       if (!blocks.length) return;
       const id = streamMessageIds.current[sessionId] ?? `stream-${String(data.runId ?? 'run')}-${Date.now()}`;
       streamMessageIds.current[sessionId] = id;
-      // 状态栏跟着**正在产出什么**走，与桌面端 ChatPanel.tsx:1624-1632 同口径：
+      // 状态栏跟着**正在产出什么**走，与桌面端 ChatPanel.tsx:1652 同口径：
       // 正文流式 →「正在回复」；思考流式 →「正在思考...」；工具块 →「正在处理...」。
       // 关键是**正文流式时不能把状态栏清空**（正文一出现就整行消失，用户就只剩计时器可看）。
       // 终帧（partial === false）不改状态：状态的生命周期交给 turn_end / agent:exit，
       // 与桌面端「信号栈到回合结束才 pop」一致，也避免终帧与 turn_end 之间闪一下空白。
+      //
+      // `activity` 是 SDK 的真实增量类型，**优先于末块 kind**：累计全文里末块不一定是正在产出的那块
+      // （正文已吐完、正在拼工具参数时末块仍是 text）。桌面端是 `event.activity ?? 末块`。
       if (streaming) {
         const tail = blocks[blocks.length - 1]?.kind;
-        store.setMintStatus(sessionId, streamingHint(tail === 'thinking' || tail === 'text' ? tail : 'tool'));
+        const inferred = tail === 'thinking' || tail === 'text' ? tail : 'tool';
+        const activity = data.activity === 'thinking' || data.activity === 'text' || data.activity === 'tool' ? data.activity : inferred;
+        store.setMintStatus(sessionId, streamingHint(activity));
       }
       // 终帧（partial === false）带 usage / durationMs / stopReason（桌面端 event-bridge.ts:352-353）：
       // 缺了它们，实时会话里既没有「用时」也判不出回合边界，只有重开会话走快照才补齐。

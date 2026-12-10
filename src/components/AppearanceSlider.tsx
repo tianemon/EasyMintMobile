@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import { BlurTargetView } from 'expo-blur';
+import { AccessibilityInfo, Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import type { ThemeMode } from '../theme/theme-preference';
 import type { ThemeColors } from '../theme/tokens';
 import { fontSize, radius } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
-import { AmbientBackground } from './AmbientBackground';
-import { Glass } from './Glass';
+import { advanceJelly, JELLY_OVERHANG, jellyScale, jellyStrength } from '../theme/appearance-jelly';
+import { LensBackdrop } from './LensBackdrop';
 import { AppearanceIcon } from './icons';
 
 const ITEMS: { mode: ThemeMode; label: string }[] = [
@@ -21,7 +21,7 @@ const HEIGHT = 54;
 /**
  * 外观切换：三段式滑动选择器。
  *
- * 轨道和选中块统一使用磨砂表面，保留原来的滑动交互：
+ * 轨道沿用设置卡片的纯色与描边，只有滑块使用液态玻璃：
  * 轨道内的选中块，位移带一点回弹
  * （模板是 `cubic-bezier(.18,1.35,.32,1)`，这里用 spring 近似）。
  *
@@ -31,7 +31,7 @@ const HEIGHT = 54;
  * - 读屏：每段仍是 button + selected
  */
 export function AppearanceSlider() {
-  const { mode, setMode, colors } = useTheme();
+  const { mode, setMode, colors, effectiveMode } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [width, setWidth] = useState(0);
   const trackTarget = useRef<View>(null);
@@ -40,6 +40,48 @@ export function AppearanceSlider() {
 
   /** 以「档位」为单位的位置（0–2），拖动时是小数，松手吸附成整数 */
   const position = useRef(new Animated.Value(index)).current;
+  const squeeze = useRef(new Animated.Value(0)).current;
+  const shape = useRef({
+    value: 0, velocity: 0, target: 0, moveTime: 0, frameTime: 0, frame: 0, dragging: false,
+  }).current;
+  const reducedMotion = useRef(false);
+  useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (mounted) reducedMotion.current = value; });
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => { reducedMotion.current = value; });
+    return () => {
+      mounted = false;
+      subscription.remove();
+      cancelAnimationFrame(shape.frame);
+      shape.frame = 0;
+    };
+  }, [shape]);
+  const animateShape = () => {
+    if (shape.frame) return;
+    shape.frameTime = performance.now();
+    const tick = () => {
+      const now = performance.now();
+      const target = shape.dragging && now - shape.moveTime < 125 && !reducedMotion.current ? shape.target : 0;
+      const elapsed = now - shape.frameTime;
+      shape.frameTime = now;
+      const next = advanceJelly(shape.value, shape.velocity, target, elapsed, shape.dragging);
+      shape.value = next.value;
+      shape.velocity = next.velocity;
+      if (target === 0 && Math.abs(shape.value) < 0.001 && Math.abs(shape.velocity) < 0.015) {
+        shape.value = shape.velocity = shape.frame = 0;
+        squeeze.setValue(0);
+        return;
+      }
+      squeeze.setValue(shape.value);
+      shape.frame = requestAnimationFrame(tick);
+    };
+    shape.frame = requestAnimationFrame(tick);
+  };
+  const resetShape = () => {
+    shape.dragging = false;
+    shape.target = 0;
+    animateShape();
+  };
   const [dragging, setDragging] = useState(false);
   const indexRef = useRef(index);
   const segmentRef = useRef(scale);
@@ -65,6 +107,8 @@ export function AppearanceSlider() {
     onMoveShouldSetPanResponderCapture: (_event, gesture) => Math.abs(gesture.dx) > 4 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
     onPanResponderGrant: () => {
       position.stopAnimation();
+      shape.dragging = true;
+      shape.target = 0;
       startRef.current = indexRef.current;
       setDragging(true);
     },
@@ -73,10 +117,14 @@ export function AppearanceSlider() {
       if (!segment) return;
       const next = Math.max(0, Math.min(2, startRef.current + gesture.dx / segment));
       position.setValue(next);
+      shape.target = reducedMotion.current ? 0 : jellyStrength(gesture.vx);
+      shape.moveTime = performance.now();
+      animateShape();
     },
     onPanResponderRelease: (_event, gesture) => {
       const segment = segmentRef.current;
       setDragging(false);
+      resetShape();
       if (!segment) { settle(indexRef.current); return; }
       const next = Math.max(0, Math.min(2, Math.round(startRef.current + gesture.dx / segment)));
       if (ITEMS[next].mode !== modeRef.current) setMode(ITEMS[next].mode);
@@ -84,6 +132,7 @@ export function AppearanceSlider() {
     },
     onPanResponderTerminate: () => {
       setDragging(false);
+      resetShape();
       settle(indexRef.current);
     },
   })).current;
@@ -94,36 +143,48 @@ export function AppearanceSlider() {
     extrapolate: 'clamp',
   });
 
+  const squashed = jellyScale(scale, HEIGHT - PADDING * 2, HEIGHT);
+  const scaleX = squeeze.interpolate({ inputRange: [-0.16, 0, 1], outputRange: [1.04, 1, squashed.x], extrapolate: 'clamp' });
+  const scaleY = squeeze.interpolate({ inputRange: [-0.16, 0, 1], outputRange: [0.96, 1, squashed.y], extrapolate: 'clamp' });
+
   return <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} {...responder.panHandlers}>
-    <Glass variant="frosted" radius={HEIGHT / 2} elevated={false} style={styles.track}>
-      <View style={styles.trackInner}>
-        <BlurTargetView ref={trackTarget} pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.ambientBase }]}>
-          <AmbientBackground />
-        </BlurTargetView>
-        {width > 0 && <Animated.View style={[styles.thumb, { width: Math.max(0, scale), transform: [{ translateX }] }]}>
-          <Glass variant="frosted" radius={(HEIGHT - PADDING * 2) / 2} blur blurTarget={trackTarget} intensity={46} fill={colors.frostedSelection} elevated={false} style={styles.thumbFill} />
-        </Animated.View>}
-        <View style={styles.items}>
-          {ITEMS.map((item) => {
-            const selected = item.mode === mode;
-            return <Pressable key={item.mode} accessibilityRole="button" accessibilityState={{ selected }}
-              onPress={() => setMode(item.mode)} style={styles.segment}>
-              <AppearanceIcon mode={item.mode} size={17} color={selected ? colors.accent : colors.textSecondary} />
-              <Text style={[styles.label, selected && styles.labelActive]}>{item.label}</Text>
-            </Pressable>;
-          })}
+    <View style={styles.track}>
+      <View ref={trackTarget} collapsable={false} pointerEvents="box-none" style={styles.opticalTarget}>
+        <View style={[styles.trackInner, styles.trackFill]}>
+          <View pointerEvents="none" style={styles.trackRim} />
+          <View style={styles.items}>
+            {ITEMS.map((item) => {
+              const selected = item.mode === mode;
+              return <Pressable key={item.mode} accessibilityRole="button" accessibilityState={{ selected }}
+                onPress={() => setMode(item.mode)} style={styles.segment}>
+                <AppearanceIcon mode={item.mode} size={17} color={selected ? colors.accent : colors.textSecondary} />
+                <Text style={[styles.label, selected && styles.labelActive]}>{item.label}</Text>
+              </Pressable>;
+            })}
+          </View>
         </View>
       </View>
-    </Glass>
+      {width > PADDING * 2 && <Animated.View pointerEvents="none" collapsable={false}
+        style={[styles.thumb, { width: scale, transform: [{ translateX }, { scaleX }, { scaleY }] }]}>
+        <LensBackdrop selection selectionTheme={effectiveMode} target={trackTarget} radius={(HEIGHT - PADDING * 2) / 2}>
+          <View style={styles.thumbFallback} />
+        </LensBackdrop>
+      </Animated.View>}
+    </View>
   </View>;
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  track: { height: HEIGHT },
+  track: { height: HEIGHT, overflow: 'visible' },
+  // Give the native lens real drawing space beyond the 54dp track. Padding
+  // keeps labels and hit targets where they were, without clipping the lens.
+  opticalTarget: { ...StyleSheet.absoluteFill, top: -JELLY_OVERHANG, bottom: -JELLY_OVERHANG, paddingVertical: JELLY_OVERHANG },
+  trackFill: { backgroundColor: colors.glassFillStrong, borderRadius: radius.full, overflow: 'hidden' },
+  trackRim: { ...StyleSheet.absoluteFill, borderRadius: radius.full, borderWidth: 1, borderColor: colors.glassRim, opacity: 0.5 },
   trackInner: { flex: 1, padding: PADDING },
   // 选中块：与轨道内容盒齐平（模板 .ios-tab-selection 的 top/bottom 就等于 tabbar 的 padding）
   thumb: { position: 'absolute', left: PADDING, top: PADDING, bottom: PADDING },
-  thumbFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  thumbFallback: { ...StyleSheet.absoluteFill, borderRadius: radius.full, borderWidth: 1, borderTopColor: colors.glassRim, borderBottomColor: colors.glassRim, borderLeftColor: colors.glassShadow, borderRightColor: colors.glassShadow },
   items: { flex: 1, flexDirection: 'row', zIndex: 1 },
   segment: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: radius.lg },
   label: { fontSize: fontSize.sm, color: colors.textSecondary },

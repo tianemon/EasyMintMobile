@@ -9,13 +9,26 @@ import type { AttachmentKind } from './attachments';
 export type ResponsePhase = 'commentary' | 'final_answer';
 
 /**
+ * 联网搜索的供应商。桌面端 `app/shared/web-access.ts` 的 `WEB_ACCESS_PROVIDERS`，
+ * 只有这几个值会被认（`tool-presentation.ts` 用 `find` 白名单过滤）。
+ */
+export const WEB_ACCESS_PROVIDERS = ['deepseek', 'tavily', 'baidu', 'doubao'] as const;
+export type WebAccessProvider = typeof WEB_ACCESS_PROVIDERS[number];
+/** 桌面端 `WEB_ACCESS_PROVIDER_NAMES` 同词 */
+export const WEB_ACCESS_PROVIDER_NAMES: Record<WebAccessProvider, string> = {
+  deepseek: 'DeepSeek', tavily: 'Tavily', baidu: '百度千帆', doubao: '火山豆包',
+};
+
+/**
  * 工具结果的展示形态。与桌面端 `app/shared/tool-presentation.ts` 的 `ToolPresentation` 同形：
  *  - `edit_diff`：结果正文其实是 diff，按 diff 渲染而不是原始文本
  *  - `permission_denied`：被共同底线拦截，结果不当红色报错铺出来
+ *  - `web_search`：联网搜索结果，标题行标出来源（1.8.0 新增）
  */
 export type DisplayPresentation =
   | { kind: 'edit_diff'; diff: string }
-  | { kind: 'permission_denied'; rule: string; mode: string; operation: string; target: string; detail: string };
+  | { kind: 'permission_denied'; rule: string; mode: string; operation: string; target: string; detail: string }
+  | { kind: 'web_search'; provider: WebAccessProvider };
 
 /** 子 Agent 内部的一次工具调用（`nestedCalls.calls[n]`，桌面端 `app/shared/nested-calls.ts`） */
 export type DisplayNestedCall = {
@@ -183,6 +196,11 @@ export function presentationFrom(value: unknown): DisplayPresentation | undefine
   if (block) return block;
   const row = object(value);
   if (row.kind === 'edit_diff' && typeof row.diff === 'string') return { kind: 'edit_diff', diff: row.diff };
+  // 供应商走白名单：桌面端同样只认这四个，未知值当普通文本（不猜来源）
+  if (row.kind === 'web_search') {
+    const provider = WEB_ACCESS_PROVIDERS.find((candidate) => candidate === row.provider);
+    if (provider) return { kind: 'web_search', provider };
+  }
   return undefined;
 }
 
@@ -398,11 +416,27 @@ export function truncateToolOutput(text: string, maxLines = 30, keep = 20): stri
  * 把电脑端下发的会话快照还原成消息流（最新在前），toolResult 回填到上一条 assistant 的对应工具块。
  * 输出顺序与 MessageList 一致，App 不再每帧 reverse。
  */
+/**
+ * 消息时间的取值顺序与桌面端 `chat-utils.ts` 的 `mapSessionMessages` 一致：
+ * 消息自带时间戳 → 条目 `created_at` → 落盘时间 `persisted_at`。
+ * 三者都缺时**不给时间**——编一个时间当展示值会让用户以为那条消息真是那时发的。
+ */
+function entryTimestamp(entry: { message: unknown; created_at?: number; persisted_at?: number }): { createdAt?: number } {
+  const message = object(entry.message);
+  const candidates = [message.timestamp, entry.created_at, entry.persisted_at];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'number' && Number.isFinite(candidate) && Number.isFinite(new Date(candidate).getTime())) {
+      return { createdAt: candidate };
+    }
+  }
+  return {};
+}
+
 export function snapshotMessages(snapshot: SessionSnapshot): DisplayMessage[] {
   const messages: DisplayMessage[] = [];
   snapshot.messages.forEach((entry) => {
     const message = object(entry.message);
-    const timestamp = typeof entry.created_at === 'number' ? { createdAt: entry.created_at } : {};
+    const timestamp = entryTimestamp(entry);
     if (entry.type === 'user') {
       const rawText = contentText(message.content ?? entry.message);
       const { attaches, cleanText } = parseAttachMarkers(rawText);

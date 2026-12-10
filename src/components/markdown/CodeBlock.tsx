@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Clipboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Clipboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import type { ThemeColors } from '../../theme/tokens';
 import { fontSize, radius, space } from '../../theme/tokens';
 import { useThemedStyles } from '../../theme/theme-context';

@@ -1,6 +1,7 @@
 import { memo, useState } from 'react';
 import type { RefObject } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './Typography';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { ModelCapabilities, PermissionMode } from '../protocol/types';
 import type { AttachmentKind, DraftAttachment } from '../session/attachments';
@@ -11,6 +12,7 @@ import { chatInset, fontSize, radius, space } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 import type { ComposerControl } from '../types';
 import { Glass } from './Glass';
+import { PickerSurface } from './PickerSurface';
 import { AttachmentKindIcon, ComposerIcon, Icon, SendIcon, SpinIcon, iconSize } from './icons';
 
 export type ModelProvider = ModelCapabilities['providers'][number];
@@ -96,7 +98,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const sendDisabled = compacting || (!showStop && !hasContent);
   return <View style={styles.composerCard}>
     {/* 与首页/会话列表的悬浮按钮共用液态材质：消息在卡片背后滚动，折射与模糊都真实发生在这块表面上 */}
-    <Glass variant="liquid" blur radius={24} intensity={8} sheen={false} blurTarget={props.blurTarget} elevated={false} fill={colors.liquidClearFill} style={styles.composerGlass} />
+    <Glass variant="liquid" blur composerOptics radius={24} intensity={8} sheen={false} blurTarget={props.blurTarget} elevated={false} fill={colors.liquidClearFill} style={styles.composerGlass} />
     {!!attachments.length && <View style={styles.attachmentPreview}>{attachments.map((attachment) => <View key={attachment.id} style={styles.attachmentItem}>
       {attachment.kind === 'image'
         ? <Image source={{ uri: `data:${attachment.mimeType};base64,${attachment.data}` }} style={styles.attachmentImage} resizeMode="contain" />
@@ -154,12 +156,12 @@ export const Composer = memo(function Composer(props: ComposerProps) {
         <Text style={styles.attachmentOptionText}>{label}</Text>
       </Pressable>)}
     </View>}
-    {control === 'model' && <View style={styles.composerMenu}>
+    {control === 'model' && <PickerSurface target={props.blurTarget} style={styles.composerMenu}>
       <Text style={styles.composerMenuTitle}>{provider?.name ?? '当前供应商'}</Text>
       {(provider?.models ?? []).map((item) => <Pressable key={item.id} style={styles.composerOption} onPress={() => { props.onSelectModel(item.id); props.onControlChange(null); }}>
         <Text style={styles.composerOptionText}>{item.name}</Text>{model === item.id && <Icon name="check" size={iconSize.nav} color={colors.accent} />}
       </Pressable>)}
-    </View>}
+    </PickerSurface>}
     {control === 'permission' && <View style={styles.composerMenu}>
       {PERMISSION_OPTIONS.map(([value, label]) => <Pressable key={value} style={styles.composerOption} onPress={() => { props.onSelectPermission(value); props.onControlChange(null); }}>
         <Text style={styles.composerOptionText}>{label}</Text>{permission === value && <Icon name="check" size={iconSize.nav} color={colors.accent} />}
@@ -183,7 +185,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   // 左右与消息列/状态行/提问卡同一条线（chatInset）；上边距 0——桌面端 .input-card 也没有上边距，
   // 与上方内容的呼吸由状态行的 26px 提供，加了反而会在「有状态/无状态」两种情况下跳动
-  composerCard: { marginHorizontal: chatInset, marginTop: 0, marginBottom: 26, padding: space.s1, borderRadius: 24 },
+  composerCard: { marginHorizontal: chatInset, marginTop: 0, marginBottom: 20, padding: space.s1, borderRadius: 24 },
   composerGlass: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   compactMask: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 24, backgroundColor: colors.glassFillStrong, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
   compactMaskText: { color: colors.textSecondary, fontSize: fontSize.sm, fontWeight: '500' },

@@ -1,11 +1,12 @@
 import type { RefObject } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../components/Typography';
 import { Button } from '../components/Button';
 import { Glass } from '../components/Glass';
 import type { SessionListItem } from '../protocol/types';
 import type { ThemeColors } from '../theme/tokens';
 import { fontSize, radius } from '../theme/tokens';
-import { useTheme, useThemedStyles } from '../theme/theme-context';
+import { MistNeutralScope, useTheme, useThemedStyles } from '../theme/theme-context';
 
 type SessionMenuModalProps = {
   blurTarget: RefObject<View | null>;
@@ -19,11 +20,14 @@ type SessionMenuModalProps = {
   onRequestClose: () => void;
   onRename: () => void;
   onTogglePin: () => void;
-  onToggleArchive: () => void;
 };
 
-/** 长按会话行弹出的会话操作弹层（重命名 / 置顶 / 归档） */
+/** 长按会话行弹出的会话操作弹层（重命名 / 置顶） */
 export function SessionMenuModal(props: SessionMenuModalProps) {
+  return <MistNeutralScope><SessionMenuModalBody {...props} /></MistNeutralScope>;
+}
+
+function SessionMenuModalBody(props: SessionMenuModalProps) {
   const { session, renameTitle } = props;
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -35,7 +39,6 @@ export function SessionMenuModal(props: SessionMenuModalProps) {
           <TextInput style={styles.input} value={renameTitle} onChangeText={props.onRenameTitleChange} placeholder="会话标题" placeholderTextColor={colors.textMuted} />
           <Button label="保存标题" secondary disabled={!renameTitle.trim() || renameTitle.trim() === session.title} onPress={props.onRename} />
           <Button label={session.pinnedAt ? '取消置顶' : '置顶会话'} secondary onPress={props.onTogglePin} />
-          <Button label={session.archivedAt ? '恢复会话' : '归档会话'} danger={!session.archivedAt} secondary={!!session.archivedAt} onPress={props.onToggleArchive} />
         </>}
       </Glass>
     </View>

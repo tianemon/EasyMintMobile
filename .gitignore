@@ -40,6 +40,7 @@ yarn-error.*
 
 # 打包产物
 /apk/*.apk
+/apk/mibo-background-notifications/
 /ipa/*.ipa
 *.pem
 

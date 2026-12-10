@@ -4,7 +4,7 @@ import { Animated, Pressable, StyleSheet } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 type PressableScaleProps = {
-  children: ReactNode;
+  children: ReactNode | ((pressed: boolean) => ReactNode);
   onPress: () => void;
   /** 布局样式（尺寸 / 定位）放在 Pressable 上，缩放只作用于内容层 */
   style?: StyleProp<ViewStyle>;
@@ -34,9 +34,9 @@ export function PressableScale({
   return <Pressable disabled={disabled} onPress={onPress} hitSlop={hitSlop}
     accessibilityRole="button" accessibilityLabel={accessibilityLabel}
     onPressIn={() => animate(scaleTo)} onPressOut={() => animate(1)} style={style}>
-    <Animated.View style={[styles.inner, innerStyle, { transform: [{ scale }] }]}>
-      {children}
-    </Animated.View>
+    {({ pressed }) => <Animated.View style={[styles.inner, innerStyle, { transform: [{ scale }] }]}>
+      {typeof children === 'function' ? children(pressed) : children}
+    </Animated.View>}
   </Pressable>;
 }
 

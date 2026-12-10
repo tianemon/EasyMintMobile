@@ -3,9 +3,12 @@ export const PROTOCOL_VERSION = 1 as const;
 export type PermissionMode = 'readonly' | 'standard' | 'full';
 export type CommandName =
   | 'project.listOpen'
+  | 'project.list'
+  | 'project.open'
   | 'session.list'
   | 'session.create'
   | 'session.snapshot'
+  | 'session.view'
   | 'session.send'
   | 'session.steer'
   | 'session.abort'
@@ -19,7 +22,8 @@ export type CommandName =
   | 'shell.stop'
   | 'shell.readLog'
   | 'delegation.stop'
-  | 'capability.models';
+  | 'capability.models'
+  | 'mibo.pairing';
 
 export interface PairingOffer {
   version: 1;
@@ -59,6 +63,8 @@ export interface OpenProject {
   id: string;
   name: string;
   status: 'setup' | 'development' | 'completed';
+  /** project.list 返回：桌面端当前是否已有该项目的窗口（未打开时先发 project.open）。 */
+  open?: boolean;
 }
 
 export interface SessionListItem {
@@ -98,6 +104,8 @@ export interface SessionSnapshot {
     uuid: string;
     message: unknown;
     created_at?: number;
+    /** 条目实际写入时间；`created_at` 与消息自带时间戳都缺时用它（桌面端 chat-utils.ts 同款回退） */
+    persisted_at?: number;
     /** 桌面端 session-service.ts:284-285 的轻档标记：条目仍在历史里，但已移出模型上下文 / 图片已从上下文剥离 */
     out_of_context?: boolean;
     image_stripped?: boolean;
@@ -138,6 +146,7 @@ export interface BackgroundAgent {
 }
 
 export interface ModelCapabilities {
+  features?: { sessionView?: boolean; projectBrowse?: boolean };
   currentProvider: string | null;
   providers: Array<{
     id: string;
@@ -152,4 +161,19 @@ export interface RemoteEvent {
   data: unknown;
   eventSequence?: number;
   emittedAt?: number;
+}
+
+/**
+ * `mibo.pairing` 的返回：桌面端点「允许」之后才下发的 MiBo 配对信息。
+ *
+ * 连接信息不走二维码——二维码只带电脑的地址与端口，手机连上来发这条命令，
+ * 桌面端弹确认框，用户点了才向 MiBo 主机要一次性邀请并回给手机。
+ */
+export interface MiBoPairingPayload {
+  url: string;
+  invite: string;
+  instanceId: string;
+  /** 主机证书 DER 的 SHA-256，小写十六进制、去冒号；回环 http 时主机没有证书 */
+  fingerprint?: string;
+  expiresAt: number;
 }

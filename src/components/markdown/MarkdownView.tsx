@@ -1,9 +1,10 @@
 import { memo, useMemo } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import type { ReactNode } from 'react';
 import type { Token, Tokens } from 'marked';
 import type { ThemeColors } from '../../theme/tokens';
-import { fontSize, space } from '../../theme/tokens';
+import { chatParagraph, fontSize, miboChatParagraph, space } from '../../theme/tokens';
 import { useThemedStyles } from '../../theme/theme-context';
 import { CodeBlock } from './CodeBlock';
 import { InlineTokens } from './inline';
@@ -23,6 +24,7 @@ type MarkdownViewProps = {
   text: string;
   /** 是否正在增长的尾块（只在流式中的最后一块为 true） */
   fadeTail?: boolean;
+  variant?: 'mibo';
 };
 
 type Row =
@@ -33,12 +35,12 @@ type Row =
 // FlatList 中该坐标会被反向解释，导致消息列表跳动。iOS 保留系统文本选择。
 const textSelectable = Platform.OS !== 'android';
 
-export const MarkdownView = memo(function MarkdownView({ text, fadeTail }: MarkdownViewProps) {
+export const MarkdownView = memo(function MarkdownView({ text, fadeTail, variant }: MarkdownViewProps) {
   const rows = useMemo(() => buildRows(text, !!fadeTail), [text, fadeTail]);
   const last = rows.length - 1;
   return <>{rows.map((row, index) => row.kind === 'code'
     ? <CodeBlock key={index} language={row.language} code={row.code} last={index === last} />
-    : <MarkdownSegment key={index} markdown={row.text} fade={row.fade} trim={index === last} />)}</>;
+    : <MarkdownSegment key={index} markdown={row.text} fade={row.fade} trim={index === last} variant={variant} />)}</>;
 });
 
 /**
@@ -46,8 +48,8 @@ export const MarkdownView = memo(function MarkdownView({ text, fadeTail }: Markd
  * 流式期间父组件每帧都重建元素，但只要本块的文本没变，marked 一次都不会被调用。
  * trim：只有整条消息的最后一块才收尾边距（对齐桌面端 `[&_p:last-child]:mb-0`）。
  */
-const MarkdownSegment = memo(function MarkdownSegment({ markdown, fade, trim }: { markdown: string; fade: boolean; trim: boolean }) {
-  const styles = useThemedStyles(makeStyles);
+const MarkdownSegment = memo(function MarkdownSegment({ markdown, fade, trim, variant }: { markdown: string; fade: boolean; trim: boolean; variant?: 'mibo' }) {
+  const styles = useThemedStyles(variant === 'mibo' ? makeMiBoStyles : makeStyles);
   const blocks = useMemo(() => lexMarkdown(markdown).filter(isVisible), [markdown]);
   return <>{renderBlocks(styles, blocks, fade, false, trim)}</>;
 });
@@ -132,9 +134,12 @@ function renderBlock(styles: MarkdownStyles, token: Token, key: number, fade: bo
 function renderListItems(styles: MarkdownStyles, list: Tokens.List, fade: boolean, quote: boolean): ReactNode[] {
   const start = typeof list.start === 'number' ? list.start : 1;
   return list.items.map((item, index) => <View key={index} style={styles.listItem}>
-    <Text style={[styles.marker, list.ordered ? styles.markerOrdered : styles.markerBullet]}>
-      {list.ordered ? `${start + index}.` : '•'}
-    </Text>
+    {/* 任务列表不画项目符号（勾选框由行内 checkbox 渲染），但要留同宽占位，别让正文顶到最左 */}
+    {item.task ? <View style={styles.markerSpace} /> : (
+      <Text style={[styles.marker, list.ordered ? styles.markerOrdered : styles.markerBullet]}>
+        {list.ordered ? `${start + index}.` : '•'}
+      </Text>
+    )}
     <View style={styles.listItemBody}>
       {renderBlocks(styles, item.tokens.filter(isVisible), fade && index === list.items.length - 1, quote)}
     </View>
@@ -174,8 +179,8 @@ const HEADING_STYLES = [
   { fontSize: fontSize.body, lineHeight: 22, marginTop: space.s3, marginBottom: space.s1 },
 ];
 
-const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  paragraph: { color: colors.textPrimary, fontSize: fontSize.body, lineHeight: 22, marginBottom: space.s3 },
+const createStyles = (colors: ThemeColors, paragraph: { fontSize: number; lineHeight: number }) => StyleSheet.create({
+  paragraph: { color: colors.textPrimary, ...paragraph, marginBottom: space.s3 },
   /** 整条消息的最后一块：不收尾边距，避免气泡底部比顶部多出一段空白 */
   blockLast: { marginBottom: 0 },
   heading: { color: colors.textPrimary, fontWeight: '700' },
@@ -183,7 +188,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   quoteText: { color: colors.textSecondary, fontStyle: 'italic' },
   list: { marginVertical: space.s2 },
   listItem: { flexDirection: 'row', alignItems: 'flex-start' },
-  marker: { color: colors.textSecondary, fontSize: fontSize.body, lineHeight: 22, minWidth: 20 },
+  markerSpace: { width: 20 },
+  marker: { color: colors.textSecondary, ...paragraph, minWidth: 20 },
   markerOrdered: { textAlign: 'right', paddingRight: space.s1 + 2 },
   markerBullet: { textAlign: 'left' },
   // 同理禁用 `flex: 1`（flexBasis: 0）——气泡按内容撑开时它会让宽度坍缩；用 flexGrow + flexBasis auto
@@ -207,3 +213,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   cellRight: { textAlign: 'right' },
   hr: { height: 1, marginVertical: space.s3, backgroundColor: colors.chatDivider },
 });
+
+const makeStyles = (colors: ThemeColors) => createStyles(colors, chatParagraph);
+const makeMiBoStyles = (colors: ThemeColors) => createStyles(colors, miboChatParagraph);
