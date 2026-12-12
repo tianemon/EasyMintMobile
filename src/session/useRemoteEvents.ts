@@ -5,7 +5,7 @@ import type {
   BackgroundAgent, BackgroundShell, OpenProject, PendingAsk, RemoteEvent, SessionListItem,
 } from '../protocol/types';
 import type { Page } from '../types';
-import { contentBlocks, contentText, eventTimestamp, insertMessageByTime, markToolDone, nestedCalls, object, PERMISSION_MARKER, prependMessage, presentationFrom, toolPresentation, upsertMessage } from './messages';
+import { contentBlocks, contentText, eventTimestamp, insertMessageByTime, markToolDone, nestedCalls, object, PERMISSION_MARKER, prependMessage, presentationFrom, readProcessImages, toolPresentation, upsertMessage } from './messages';
 import type { DisplayAttachment, DisplayUsage } from './messages';
 import { classifyApiError } from './api-errors';
 import { beginCompacting, clearAllCompacting, endCompacting } from './compacting';
@@ -377,12 +377,20 @@ export function useRemoteEvents(options: RemoteEventsOptions): void {
           return { id: `${id}-${index}`, name: String(row.name ?? `附件 ${index + 1}`),
             kind: row.kind === 'image' ? 'image' : 'doc' };
         });
+        const inputImages = readProcessImages(data.images, data.imageCount);
+        const indexes = attachments.map((item, index) => item.kind === 'image' ? index : -1).filter(index => index >= 0);
+        inputImages?.images.forEach((image, i) => {
+          const index = indexes[i];
+          if (index !== undefined) attachments[index] = { ...image, ...attachments[index] };
+          else attachments.push(image);
+        });
         const createdAt = eventTimestamp(data, envelope.sentAt);
         store.patchRuntime(sessionId, (current) => ({
           messages: current.messages.some((item) => item.id === id)
             ? current.messages : insertMessageByTime(current.messages, {
               id, role: 'user', text: data.text as string, createdAt,
               ...(attachments.length ? { attachments } : {}),
+              ...(inputImages ? { inputImageCount: inputImages.count } : {}),
             }),
         }));
       } else if (type === 'message_start') {
@@ -440,6 +448,7 @@ export function useRemoteEvents(options: RemoteEventsOptions): void {
           ? rawOutput.slice(rawOutput.indexOf('\n') + 1) : rawOutput;
         const nested = nestedCalls(data.nestedCalls);
         const durationMs = typeof data.durationMs === 'number' && Number.isFinite(data.durationMs) ? data.durationMs : undefined;
+        const processImages = readProcessImages(data.images ?? data.content, data.imageCount);
         const imagePath = typeof data.imagePath === 'string' ? data.imagePath : undefined;
         // 同 tool_progress：id 在 updater 外算好
         const messageId = streamMessageIds.current[sessionId] ?? `stream-${String(data.runId ?? 'run')}-${Date.now()}`;
@@ -452,6 +461,7 @@ export function useRemoteEvents(options: RemoteEventsOptions): void {
             ...(nested ? { nested } : {}),
             ...(durationMs !== undefined ? { durationMs } : {}),
             ...(imagePath ? { imagePath } : {}),
+            ...(processImages ? { processImages } : {}),
           };
           if (index < 0) {
             return { messages: prependMessage(current.messages, { id: messageId, role: 'assistant', streaming: true,

@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Glass } from '../components/Glass';
 import { PickerSurface } from '../components/PickerSurface';
 import { CheckIcon, ChevronIcon } from '../components/icons';
 import { mobileVoiceOptions, clearLocalVoiceCredential, localVoiceCredentialProblem, localVoiceModels, readLocalVoiceSettings,
@@ -42,8 +41,7 @@ export function MiBoLocalVoiceSettings(){
       <Text numberOfLines={1} style={styles.value}>{value}</Text><ChevronIcon size={15}/></Pressable>;
   }
   return <>
-    <Text style={styles.group}>通话设置</Text>
-    <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
+      <View style={styles.divider}/>
       {openRow('模型',localVoiceModels[provider],'provider')}
       <View style={styles.divider}/>
       {openRow('音色',selectedVoice?.name??'—','voice')}
@@ -64,9 +62,8 @@ export function MiBoLocalVoiceSettings(){
             const problem=localVoiceCredentialProblem(provider,draft,workspace);if(problem){setHint(problem);return;}
             void change(()=>saveLocalVoiceCredential(provider,draft,workspace),'已保存到此手机',true);
           }} /></View>
-        <Text accessibilityLiveRegion="polite" style={styles.sub}>{uiCopy(hint)||'手机直接连接语音供应商；密钥仅保存在本机，不发送给 MiBo 主机'}</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.sub}>{uiCopy(hint)||'密钥仅保存在本机，通话时直连语音服务'}</Text>
       </View>
-    </Glass>
     {picker&&<Modal transparent animationType="fade" onRequestClose={()=>setPicker(undefined)}>
       <View style={styles.overlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="关闭选项" onPress={()=>setPicker(undefined)}/>
         <PickerSurface radius={24} style={[styles.sheet,{marginBottom:Math.max(10,insets.bottom)}]} contentStyle={{flexShrink:1}}>
@@ -86,8 +83,7 @@ export function MiBoLocalVoiceSettings(){
   </>;
 }
 const makeStyles=(c:ThemeColors)=>StyleSheet.create({
-  group:{paddingLeft:4,paddingTop:18,paddingBottom:8,fontSize:fontSize.caption,letterSpacing:0.4,color:c.textSecondary},
-  card:{overflow:'hidden'},row:{minHeight:48,flexDirection:'row',gap:space.s2,paddingVertical:space.s2,paddingHorizontal:space.s4,alignItems:'center',justifyContent:'space-between'},
+  row:{minHeight:48,flexDirection:'row',gap:space.s2,paddingVertical:space.s2,paddingHorizontal:space.s4,alignItems:'center',justifyContent:'space-between'},
   label:{fontSize:fontSize.body,color:c.textPrimary},value:{flex:1,textAlign:'right',color:c.textSecondary,fontSize:fontSize.sm},
   option:{flex:1,gap:3},sub:{color:c.textSecondary,fontSize:fontSize.caption},
   divider:{marginHorizontal:space.s4,height:StyleSheet.hairlineWidth,backgroundColor:c.settingsDivider},

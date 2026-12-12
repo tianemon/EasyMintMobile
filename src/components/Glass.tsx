@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
-import { hasNativeLens, LensBackdrop } from './LensBackdrop';
+import { ComposerCastShade, hasNativeLens, LensBackdrop } from './LensBackdrop';
 import { SystemGlassBackdrop, useSystemGlass } from './SystemGlass';
 import { BlurView } from 'expo-blur';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -23,6 +23,8 @@ type GlassProps = {
   intensity?: number;
   /** Match the settings thumb’s optical profile while retaining blur. Android only. */
   composerOptics?: boolean;
+  /** The appearance thumb’s soft shadow, for light Android chat input cards only. */
+  composerCastShade?: boolean;
   radius?: number;
   fill?: string;
   /** Android 必需：BlurView 只能模糊显式指定的 BlurTargetView，不传会静默退化为不模糊 */
@@ -56,7 +58,7 @@ type GlassProps = {
  * 所有材质层都 pointerEvents="none"，点击仍落在 children 上。
  */
 export function Glass({
-  children, style, variant = 'frosted', blur = false, intensity = 44, composerOptics = false, radius = 20,
+  children, style, variant = 'frosted', blur = false, intensity = 44, composerOptics = false, composerCastShade = false, radius = 20,
   fill, blurTarget, elevated = true, lens = true, rim = 'gradient', topSheen = false, contentStyle, sheen = true,
 }: GlassProps) {
   const { colors, effectiveMode } = useTheme();
@@ -67,9 +69,10 @@ export function Glass({
   const nativeGlass = systemGlass === 'native';
   const liquidFallback = systemGlass === 'blur' || systemGlass === 'opaque';
   const liquidDecorations = variant === 'liquid' && !nativeGlass && !liquidFallback;
+  const sharedOptics = liquidDecorations && composerOptics;
   const background = liquidFallback
     ? systemGlass === 'opaque' ? colors.card : colors.glassFillStrong
-    : composerOptics && blurTarget && hasNativeLens ? "transparent" : fill ?? (variant === 'liquid' ? colors.liquidFill : colors.glassFillStrong);
+    : sharedOptics && blurTarget && hasNativeLens ? "transparent" : fill ?? (variant === 'liquid' ? colors.liquidFill : colors.glassFillStrong);
   const [size, setSize] = useState({ width: 0, height: 0 });
   // The native shader supplies the reflection and thickness from one surface.
   // Keep the SVG rim for platforms using the blur-only fallback.
@@ -96,7 +99,7 @@ export function Glass({
     <View style={[styles.clip, { borderRadius: radius }]}>
       {/* 材质层都不接触摸 */}
       {nativeGlass && <SystemGlassBackdrop radius={radius} colorScheme={effectiveMode} />}
-      {blur && !nativeGlass && systemGlass !== 'opaque' && <LensBackdrop radius={liquidDecorations ? radius : 0} target={blurTarget} composerOptics={composerOptics}>
+      {blur && !nativeGlass && systemGlass !== 'opaque' && <LensBackdrop radius={liquidDecorations ? radius : 0} target={blurTarget} composerOptics={sharedOptics} composerContour={composerCastShade} opticsTheme={sharedOptics ? effectiveMode : undefined}>
         <BlurView pointerEvents="none" tint={tint} intensity={liquidFallback ? 44 : intensity} blurTarget={blurTarget}
           blurMethod="dimezisBlurViewSdk31Plus" style={StyleSheet.absoluteFill} />
       </LensBackdrop>}
@@ -184,6 +187,7 @@ export function Glass({
 
       {contentStyle ? <View style={[styles.content, contentStyle]}>{children}</View> : children}
     </View>
+    {composerCastShade && sharedOptics && !dark && <ComposerCastShade radius={radius} />}
   </View>;
 }
 

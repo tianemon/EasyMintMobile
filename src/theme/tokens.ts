@@ -45,7 +45,7 @@ export const lightColors = {
   textSecondary: '#555555', // --color-text-secondary
   chatHeaderIcon: '#555555',
   chatHeaderIconPressed: '#555555',
-  chatTurnLine: '#4d787a',
+  chatTurnLine: '#000000',
   textMuted: '#999999', // --color-text-muted
   textInverse: '#ffffff', // --color-text-inverse
 
@@ -174,7 +174,7 @@ export const darkColors: ThemeColors = {
   textSecondary: '#909090', // --color-text-secondary
   chatHeaderIcon: '#a3babb',
   chatHeaderIconPressed: '#c6d9d8',
-  chatTurnLine: '#a3babb',
+  chatTurnLine: '#ffffff',
   textMuted: '#6e6e6e', // --color-text-muted
   textInverse: '#1b1b1b', // --color-text-inverse
 

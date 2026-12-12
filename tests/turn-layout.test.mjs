@@ -62,7 +62,7 @@ test('用时文案与桌面端 executionLabel 同词序', () => {
   assert.equal(formatTurnDuration(8000, { interrupted: true }), '执行了 8 秒被打断');
 });
 
-test('渲染形态三选一：运行中 / 折成用时 / 摊开（判定是纯函数，界面按它分叉）', () => {
+test('渲染形态三选一：运行中 / 折成用时 / 保留片段（判定是纯函数，界面按它分叉）', () => {
   const view = (messages, running) => buildRows(messages, running, describeProcessItem)[0].turn;
   // 运行中：模型只跑了工具、还没吐正文，也必须走 running（否则整行只剩计时器）
   const toolsOnly = view([
@@ -76,7 +76,7 @@ test('渲染形态三选一：运行中 / 折成用时 / 摊开（判定是纯�
     user('u1', '读一下', { createdAt: 1000 }),
   ], false);
   assert.equal(turnMode(concluded), 'folded');
-  // 被打断且只有工具（没有结论可留）→ 摊开，别把「刚才发生了什么」默认收起来
+  // 被打断且只有工具（没有结论可留）→ 保留片段，按片段折叠而不是整轮折叠
   const abortedTools = view([
     ai('a3', [tool('t1', 'bash', { command: 'ls' }, 'ok')], { stopReason: 'aborted', createdAt: 2000 }),
     user('u1', '跑一下', { createdAt: 1000 }),

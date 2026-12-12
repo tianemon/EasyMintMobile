@@ -88,7 +88,6 @@ export function MiBoHostWebSettings({ instanceId, manage, rpcForHost }: {
     )}</View>;
 
   return <View style={styles.section}>
-    <Text style={styles.label}>联网服务</Text>
     {!manage ? <Text style={styles.hint}>请在管理设备上修改 MiBo 主机设置</Text> : <>
       <Text style={styles.hint}>配置只保存到当前 MiBo 主机</Text>
       {saved ? <>
@@ -117,7 +116,7 @@ export function MiBoHostWebSettings({ instanceId, manage, rpcForHost }: {
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  section: { padding: space.s4, gap: space.s2 },
+  section: { paddingHorizontal: space.s4, paddingBottom: space.s4, gap: space.s2 },
   label: { color: colors.textPrimary, fontSize: fontSize.body },
   hint: { color: colors.textSecondary, fontSize: fontSize.sm },
   error: { color: colors.fail, fontSize: fontSize.sm },

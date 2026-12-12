@@ -115,6 +115,7 @@ for(const [delivery,spoken,eventType] of [
    await call.start();socket.onopen();
    assert.match(frames[0].session.instructions,/已说过的话.*原话.*新写一段/);
    assert.match(frames[0].session.instructions,/设置里的说话方式[\s\S]*设置里的交互规则/);
+   assert.match(frames[0].session.instructions,/处理中也用第一人称，说自己在做什么/);
    assert.doesNotMatch(frames[0].session.instructions,/病娇|傲娇|高冷/);
    emit({type:'session.updated',session:{model:c.model,delegation:{type:'client'}}});
    await new Promise(r=>setTimeout(r,5));
@@ -161,7 +162,7 @@ for(const provider of ['qwen','openai'])test(provider+' pending cues wait for si
  const rpc=async(m,args)=>m==='view'?{generation:'g',sequence:1,messages:[]}:args[0]?.kind==='seed'?{identity:{},rows:[]}:m==='send'?'accepted':m==='voice-alpha-reply'?new Promise(r=>{settle=r;}):true;
  const call=new DirectCall(rpc,config,{connected:async()=>{},issue:s=>issues.push(s)},randomUUID,()=>ws);
  const emit=(type,other={})=>ws.onmessage({data:JSON.stringify({type,...other})});
- const waitCues=()=>frames.filter(x=>x.type==='session.commentary.append'&&x.content.includes('还在等'));
+ const waitCues=()=>frames.filter(x=>x.type==='session.commentary.append'&&x.content.includes('同一个 MiBo 的身份'));
  await call.start();ws.onopen();emit(provider==='qwen'?'session.updated':'session.started',{session:{model:config.model,delegation:{type:'client'}}});await flush();
  emit('session.input_transcript.delta',{event_id:'u1',delta:'帮我找资料',start_ms:0,end_ms:400});
  emit('session.delegation.created',provider==='qwen'?{offset_ms:400,delegation_id:'d'}:{offset_ms:400,delegation:{id:'d',target:'client'}});
@@ -170,6 +171,8 @@ for(const provider of ['qwen','openai'])test(provider+' pending cues wait for si
  t.mock.timers.tick(4999);assert.equal(waitCues().length,0);
  call.playback(.3);t.mock.timers.tick(1);assert.equal(waitCues().length,0);
  t.mock.timers.tick(2000);assert.equal(waitCues().length,1);
+ assert.match(waitCues()[0].content,/第一人称.*只说有依据的进度/);
+ assert.doesNotMatch(waitCues()[0].content,/说明还在等/);
  t.mock.timers.tick(10_000);assert.equal(waitCues().length,2);
  emit('session.input_transcript.delta',{event_id:'u2',delta:'等下',start_ms:21000,end_ms:21200});
  t.mock.timers.tick(12000);assert.equal(waitCues().length,2);

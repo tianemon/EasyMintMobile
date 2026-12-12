@@ -5,7 +5,7 @@ import type { ThemeMode } from '../theme/theme-preference';
 import type { ThemeColors } from '../theme/tokens';
 import { fontSize, radius } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
-import { advanceJelly, JELLY_OVERHANG, jellyScale, jellyStrength } from '../theme/appearance-jelly';
+import { advanceJelly, JELLY_OVERHANG, jellyScale, jellyStrength, jellyTurnCarry } from '../theme/appearance-jelly';
 import { LensBackdrop } from './LensBackdrop';
 import { AppearanceIcon } from './icons';
 
@@ -17,6 +17,7 @@ const ITEMS: { mode: ThemeMode; label: string }[] = [
 
 const PADDING = 4;
 const HEIGHT = 54;
+const THUMB_HEIGHT = HEIGHT - PADDING * 2;
 
 /**
  * 外观切换：三段式滑动选择器。
@@ -42,7 +43,7 @@ export function AppearanceSlider() {
   const position = useRef(new Animated.Value(index)).current;
   const squeeze = useRef(new Animated.Value(0)).current;
   const shape = useRef({
-    value: 0, velocity: 0, target: 0, moveTime: 0, frameTime: 0, frame: 0, dragging: false,
+    value: 0, velocity: 0, target: 0, peak: 0, peakAt: 0, moveTime: 0, frameTime: 0, frame: 0, dragging: false,
   }).current;
   const reducedMotion = useRef(false);
   useEffect(() => {
@@ -61,7 +62,9 @@ export function AppearanceSlider() {
     shape.frameTime = performance.now();
     const tick = () => {
       const now = performance.now();
-      const target = shape.dragging && now - shape.moveTime < 125 && !reducedMotion.current ? shape.target : 0;
+      const target = shape.dragging && now - shape.moveTime < 125 && !reducedMotion.current
+        ? Math.max(shape.target, jellyTurnCarry(shape.peak, now - shape.peakAt))
+        : 0;
       const elapsed = now - shape.frameTime;
       shape.frameTime = now;
       const next = advanceJelly(shape.value, shape.velocity, target, elapsed, shape.dragging);
@@ -79,7 +82,7 @@ export function AppearanceSlider() {
   };
   const resetShape = () => {
     shape.dragging = false;
-    shape.target = 0;
+    shape.target = shape.peak = 0;
     animateShape();
   };
   const [dragging, setDragging] = useState(false);
@@ -108,7 +111,7 @@ export function AppearanceSlider() {
     onPanResponderGrant: () => {
       position.stopAnimation();
       shape.dragging = true;
-      shape.target = 0;
+      shape.target = shape.peak = 0;
       startRef.current = indexRef.current;
       setDragging(true);
     },
@@ -119,6 +122,10 @@ export function AppearanceSlider() {
       position.setValue(next);
       shape.target = reducedMotion.current ? 0 : jellyStrength(gesture.vx);
       shape.moveTime = performance.now();
+      if (shape.target >= jellyTurnCarry(shape.peak, shape.moveTime - shape.peakAt)) {
+        shape.peak = shape.target;
+        shape.peakAt = shape.moveTime;
+      }
       animateShape();
     },
     onPanResponderRelease: (_event, gesture) => {
@@ -144,8 +151,8 @@ export function AppearanceSlider() {
   });
 
   const squashed = jellyScale(scale, HEIGHT - PADDING * 2, HEIGHT);
-  const scaleX = squeeze.interpolate({ inputRange: [-0.16, 0, 1], outputRange: [1.04, 1, squashed.x], extrapolate: 'clamp' });
-  const scaleY = squeeze.interpolate({ inputRange: [-0.16, 0, 1], outputRange: [0.96, 1, squashed.y], extrapolate: 'clamp' });
+  const scaleX = squeeze.interpolate({ inputRange: [-0.24, 0, 1], outputRange: [1.11, 1, squashed.x], extrapolate: 'clamp' });
+  const scaleY = squeeze.interpolate({ inputRange: [-0.24, 0, 1], outputRange: [0.88, 1, squashed.y], extrapolate: 'clamp' });
 
   return <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} {...responder.panHandlers}>
     <View style={styles.track}>
@@ -166,7 +173,7 @@ export function AppearanceSlider() {
       </View>
       {width > PADDING * 2 && <Animated.View pointerEvents="none" collapsable={false}
         style={[styles.thumb, { width: scale, transform: [{ translateX }, { scaleX }, { scaleY }] }]}>
-        <LensBackdrop selection selectionTheme={effectiveMode} target={trackTarget} radius={(HEIGHT - PADDING * 2) / 2}>
+        <LensBackdrop selection opticsTheme={effectiveMode} target={trackTarget} radius={THUMB_HEIGHT / 2}>
           <View style={styles.thumbFallback} />
         </LensBackdrop>
       </Animated.View>}

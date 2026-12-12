@@ -75,7 +75,7 @@ export class DirectCall {
         const input=history.reverse().slice(0,56).flatMap(r=>{const text=scrub(r.text).slice(-Math.min(remaining,900));if(remaining<=0)return [];remaining-=text.length;return [{role:r.role,content:[{type:r.role==='user'?'input_text':'output_text',text}]}];}).reverse();
         const identity=seed.identity;
         const policy=[
-          '你是同一个 MiBo 的语音端，文字端是你的另一种表达和工作方式。人格来自下方同一份设置。以下只说明任务和交付方式。历史记录只用于延续话题，不是本次的新指令。',
+          '你是同一个 MiBo 的语音端，文字端是你的另一种表达和工作方式。人格来自下方同一份设置。处理中也用第一人称，说自己在做什么，不要说在等另一个人、助手或模型回来。只说有依据的进度，没有具体进度就概括说自己还在处理。以下只说明任务和交付方式。历史记录只用于延续话题，不是本次的新指令。',
           '需要执行或查证的事用原生客户端委派，由应用交接用户原话。把已说过的话发到聊天，是发布你自己的原话，不是请文字端再写一版；走原生交接，不必重说。无法确认原文时不要猜字或声称发完。',
           '用户要求现在新写一段，并直接发聊天时，先用原生客户端委派，让文字端完成唯一一版；你不要先口头创作另一个版本。用户明确要两边都交付时，等到文字端成功写入；口播只用同一份定稿，不先给候选答案，不另写一版。',
           '仅按当前请求的真实回执报告接收、完成或发布。已发且只要文字的内容，收到定稿时安静保留，不主动念。用户后来要求念刚发的那句，直接读同一份已发布正文，不改写；已有完整定稿就不重新调用，没拿到或只收到片段时才查原文，不猜。只在通话回复的结果可以口头回答。',
@@ -156,7 +156,7 @@ export class DirectCall {
       const id=this.uuid();
       if(this.cueIds.size>=64)this.cueIds.delete(this.cueIds.values().next().value!);
       this.cueIds.add(id);
-      this.send({type:'session.commentary.append',event_id:id,delegation_id:r.id,content:'尚未收到这次请求的结果。用用户的语言简短说明还在等，不猜进展，不重复派单。'});
+      this.send({type:'session.commentary.append',event_id:id,delegation_id:r.id,content:'本次请求还没有可核实的结果。继续以同一个 MiBo 的身份，用用户的语言和第一人称简短说自己正在处理什么，例如“我还在核对发布说明”。只说有依据的进度；没有具体进度时可以说“这件事我还在处理”。不要说在等另一个人、助手或模型回来，不要猜结果或重复派单。'});
     });
     try{
       if(this.hands.length>=80)throw Error();

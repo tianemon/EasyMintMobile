@@ -1,6 +1,6 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './Typography';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { ModelCapabilities, PermissionMode } from '../protocol/types';
@@ -8,12 +8,18 @@ import type { AttachmentKind, DraftAttachment } from '../session/attachments';
 import { THINKING_LABELS } from '../session/thinking';
 import { makeCommonStyles } from '../theme/commonStyles';
 import type { ThemeColors } from '../theme/tokens';
-import { chatInset, fontSize, radius, space } from '../theme/tokens';
+import { chatInset, dictationRecording, fontSize, radius, space } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 import type { ComposerControl } from '../types';
 import { Glass } from './Glass';
-import { PickerSurface } from './PickerSurface';
-import { AttachmentKindIcon, ComposerIcon, Icon, SendIcon, SpinIcon, iconSize } from './icons';
+import { ProjectAccountUsage } from './ProjectAccountUsage';
+import type { MobileAccountUsage } from '../session/account-usage';
+import { AttachmentKindIcon, ChevronIcon, ComposerIcon, DictationStopIcon, Icon, MicIcon, SendIcon, SpinIcon, iconSize } from './icons';
+import { DictationWave } from './DictationWave';
+import { useTransientNotice } from './useTransientNotice';
+import { loadVoiceKey } from '../security/voice-key-store';
+import { dictationComposer } from '../voice/dictation-send';
+import { cancelRecording, discardRecording, startRecording, stopRecording, transcribeRecording, type VoicePhase } from '../voice/voice-input';
 
 export type ModelProvider = ModelCapabilities['providers'][number];
 
@@ -39,11 +45,14 @@ export type ComposerProps = {
   attachments: DraftAttachment[];
   onDraftChange: (value: string) => void;
   onControlChange: (control: ComposerControl) => void;
-  onSend: () => void;
+  dictationOwner: string;
+  readAccountUsage?: () => Promise<MobileAccountUsage>;
+  optimizePrompt?: (draft: string, signal: AbortSignal) => Promise<string>;
+  accountUsageScope: string;
+  onSend: (text?: string) => void;
   onStop: () => void;
-  onSelectModel: (modelId: string) => void;
+  onSelectModel: (modelId: string, level?: string) => Promise<void>;
   onSelectPermission: (mode: PermissionMode) => void;
-  onSelectThinking: (level: string) => void;
   onPickAttachments: (kind: AttachmentKind) => void;
   onRemoveAttachment: (id: string) => void;
 };
@@ -85,6 +94,77 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const commonStyles = useThemedStyles(makeCommonStyles);
   const { draft, running, compacting, hasSession, permission, permissionLabel, thinking, thinkingOptions, model, provider, contextPercent, contextWindow, control, attachments } = props;
   const [showContextTip, setShowContextTip] = useState(false);
+  const [thinkingModel, setThinkingModel] = useState<string>();
+  const [selecting, setSelecting] = useState(false);
+  const selection = useRef(false);
+  const activeModel = model || provider?.currentModel;
+  const models = provider?.models ?? [];
+  const activeModelName = models.find((item) => item.id === activeModel)?.name ?? activeModel ?? '模型';
+  const levelsFor = (item: ModelProvider['models'][number]) =>
+    item.thinkingLevels ?? (item.id === activeModel ? thinkingOptions : []);
+  const expandedModel = models.find((item) => item.id === thinkingModel);
+  const modelMenuOpen = control === 'model';
+  useEffect(() => {
+    if (!modelMenuOpen) setThinkingModel(undefined);
+  }, [modelMenuOpen]);
+  const selectModel = async (modelId: string, level?: string) => {
+    if (selection.current) return;
+    selection.current = true;
+    setSelecting(true);
+    try { await props.onSelectModel(modelId, level); }
+    finally { selection.current = false; setSelecting(false); }
+    props.onControlChange(null);
+  };
+
+  const [voice, setVoice] = useState<VoicePhase>('idle');
+  const [voiceNotice, setVoiceNotice] = useTransientNotice();
+  const latest = useRef(props);
+  latest.current = props;
+  const [optimizing, setOptimizing] = useState(false);
+  const pendingPrompt = useRef<AbortController | undefined>(undefined);
+  useLayoutEffect(() => () => pendingPrompt.current?.abort(), [draft, props.dictationOwner, props.optimizePrompt, compacting]);
+  async function optimizeDraft() {
+    const optimize = props.optimizePrompt;
+    if (!optimize || !draft.trim() || compacting || pendingPrompt.current) return;
+    const controller = new AbortController();
+    pendingPrompt.current = controller;
+    setOptimizing(true);
+    props.onControlChange(null);
+    try {
+      const text = await optimize(draft, controller.signal);
+      const current = latest.current;
+      if (!controller.signal.aborted && text && current.draft === draft &&
+          current.dictationOwner === props.dictationOwner && current.optimizePrompt === optimize && !current.compacting)
+        current.onDraftChange(text);
+    } catch {
+      if (!controller.signal.aborted) setVoiceNotice('提示词优化失败，原文已保留');
+    } finally {
+      pendingPrompt.current = undefined;
+      setOptimizing(false);
+    }
+  }
+  const [dictation] = useState(() => dictationComposer({
+    owner: () => latest.current.dictationOwner,
+    start: async () => {
+      if (!(await loadVoiceKey())) throw new Error('请先在设置里配置语音识别密钥');
+      await startRecording();
+    },
+    stop: stopRecording, cancel: cancelRecording, transcribe: transcribeRecording, discard: discardRecording,
+    error: (reason) => setVoiceNotice(reason.replace(/。$/u, '')),
+    phase: setVoice,
+    append: (text) => {
+      const { draft: current, onDraftChange } = latest.current;
+      const merged = current + (/[A-Za-z0-9]$/u.test(current) ? ' ' : '') + text;
+      onDraftChange(merged);
+      return merged;
+    },
+    send: (merged) => latest.current.onSend(merged),
+  }));
+  useEffect(() => {
+    if (compacting) dictation.cancel();
+    const sub = AppState.addEventListener('change', (state) => { if (state !== 'active') dictation.cancel(); });
+    return () => { sub.remove(); dictation.cancel(); };
+  }, [dictation, props.dictationOwner, compacting]);
   const contextTipText = contextTip(contextPercent, contextWindow);
   /** 有内容可发（正文或附件） */
   const hasContent = !!draft.trim() || attachments.length > 0;
@@ -94,11 +174,11 @@ export const Composer = memo(function Composer(props: ComposerProps) {
    * 导致想插话只能先停掉任务。
    */
   // 压缩期间与桌面端 inputDisabled 同款：既不显示打断键，也不允许发送
-  const showStop = !compacting && running && hasSession && !hasContent;
-  const sendDisabled = compacting || (!showStop && !hasContent);
+  const showStop = !compacting && running && hasSession && !hasContent && voice === 'idle';
+  const sendDisabled = compacting || selecting || (!showStop && !hasContent && voice === 'idle');
   return <View style={styles.composerCard}>
     {/* 与首页/会话列表的悬浮按钮共用液态材质：消息在卡片背后滚动，折射与模糊都真实发生在这块表面上 */}
-    <Glass variant="liquid" blur composerOptics radius={24} intensity={8} sheen={false} blurTarget={props.blurTarget} elevated={false} fill={colors.liquidClearFill} style={styles.composerGlass} />
+    <Glass variant="liquid" blur composerOptics composerCastShade radius={24} intensity={8} sheen={false} blurTarget={props.blurTarget} elevated={false} fill={colors.liquidClearFill} style={styles.composerGlass} />
     {!!attachments.length && <View style={styles.attachmentPreview}>{attachments.map((attachment) => <View key={attachment.id} style={styles.attachmentItem}>
       {attachment.kind === 'image'
         ? <Image source={{ uri: `data:${attachment.mimeType};base64,${attachment.data}` }} style={styles.attachmentImage} resizeMode="contain" />
@@ -113,7 +193,8 @@ export const Composer = memo(function Composer(props: ComposerProps) {
       placeholder={compacting ? '正在整理上下文，请稍候' : running ? '输入以引导当前任务…' : '给 EasyMint 发送消息…'}
       placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode} multiline style={styles.composerInput} />
     <View style={styles.composerToolbar}>
-      {/* 回形针：与模型/权限/思考共用 control 槽位，展开互斥（打开附件菜单会收起另三个） */}
+      {voice !== 'recording' && <>
+      {/* 附件、权限与模型共用一个菜单槽位，避免展开互相遮挡。 */}
       <Pressable accessibilityLabel="添加附件" accessibilityState={{ expanded: control === 'attachment' }}
         style={[styles.composerIconButton, control === 'attachment' && styles.composerControlActive]}
         onPress={() => props.onControlChange(control === 'attachment' ? null : 'attachment')}>
@@ -121,16 +202,29 @@ export const Composer = memo(function Composer(props: ComposerProps) {
           <Path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
         </Svg>
       </Pressable>
-      <View style={styles.toolbarSpacer} />
       <Pressable accessibilityLabel={`选择权限，当前 ${permissionLabel}`} style={[styles.composerIconButton, control === 'permission' && styles.composerControlActive]} onPress={() => props.onControlChange(control === 'permission' ? null : 'permission')}>
         <ComposerIcon kind="permission" permission={permission} active={control === 'permission'} />
       </Pressable>
-      <Pressable accessibilityLabel={`选择模型，当前 ${model || provider?.currentModel || '默认'}`} style={[styles.composerIconButton, control === 'model' && styles.composerControlActive]} onPress={() => props.onControlChange(control === 'model' ? null : 'model')}>
-        <ComposerIcon kind="model" active={control === 'model'} />
-      </Pressable>
-      <Pressable accessibilityLabel={`选择思考等级，当前 ${THINKING_LABELS[thinking] ?? thinking}`} style={[styles.composerIconButton, control === 'thinking' && styles.composerControlActive]} onPress={() => props.onControlChange(control === 'thinking' ? null : 'thinking')}>
-        <ComposerIcon kind="thinking" active={control === 'thinking'} />
-      </Pressable>
+      <View style={styles.toolbarSpacer} />
+      {!!props.optimizePrompt && <Pressable accessibilityRole="button" accessibilityLabel={optimizing ? '正在优化提示词' : '优化提示词'}
+        accessibilityState={{ busy: optimizing, disabled: optimizing || compacting || !draft.trim() }}
+        disabled={optimizing || compacting || !draft.trim()}
+        style={[styles.composerIconButton, (!draft.trim() || compacting) && commonStyles.dim]}
+        onPress={() => void optimizeDraft()}>
+        {optimizing ? <SpinIcon size={16} color={colors.textPrimary} />
+          : <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.textSecondary} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M10 3H8m7 2 4 4m1 6v4m2-2h-4M4 5v4M6 7H2m7-5v3m12.17 1.81a2.82 2.82 0 0 0-3.99-3.99L3.84 16.18a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.63l4.35-1.32a2 2 0 0 0 .83-.5z" />
+          </Svg>}
+      </Pressable>}
+      {!!props.readAccountUsage && <Pressable accessibilityRole="button" accessibilityLabel="余额与额度"
+        accessibilityState={{ expanded: control === 'usage' }}
+        style={[styles.composerIconButton, control === 'usage' && styles.composerControlActive]}
+        onPress={() => props.onControlChange(control === 'usage' ? null : 'usage')}>
+        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none"
+          stroke={control === 'usage' ? colors.textPrimary : colors.textMuted} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="m12 14 4-4M3.34 19a10 10 0 1 1 17.32 0" />
+        </Svg>
+      </Pressable>}
       {/* 上下文使用率环：点击浮出具体数值（PC 是同位置 hover 悬浮，手机无 hover 改点击） */}
       <Pressable accessibilityLabel={contextTipText} onPress={() => setShowContextTip((value) => !value)} style={styles.contextUsage}>
         <Svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} style={styles.contextRingSvg}>
@@ -140,11 +234,32 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             strokeDashoffset={contextPercent === null ? RING_CIRCUMFERENCE : RING_CIRCUMFERENCE * (1 - contextPercent / 100)} />
         </Svg>
       </Pressable>
-      <Pressable disabled={sendDisabled} onPress={() => showStop ? props.onStop() : props.onSend()}
+      <Pressable accessibilityRole="button" accessibilityLabel={`模型和思考等级，当前 ${activeModelName} ${THINKING_LABELS[thinking] ?? thinking}`}
+        accessibilityState={{ expanded: modelMenuOpen, disabled: selecting || !models.length }}
+        disabled={selecting || !models.length}
+        style={[styles.composerIconButton, modelMenuOpen && styles.composerControlActive]}
+        onPress={() => { setThinkingModel(undefined); props.onControlChange(modelMenuOpen ? null : 'model'); }}>
+        <ComposerIcon kind="model" active={modelMenuOpen} />
+      </Pressable>
+      </>}
+      {voice === 'recording' && <View style={styles.wave}><DictationWave /></View>}
+      <Pressable accessibilityRole="button"
+        accessibilityLabel={voice === 'recording' ? '停止录音' : voice === 'preparing' ? '正在准备麦克风' : voice === 'transcribing' ? '正在识别语音' : '语音输入'}
+        accessibilityState={{ busy: voice === 'preparing' || voice === 'transcribing' }}
+        disabled={compacting || voice === 'preparing' || voice === 'transcribing'}
+        style={[styles.composerIconButton, voice === 'recording' && styles.voiceActive]}
+        onPress={() => { props.onControlChange(null); void dictation.toggle(); }}>
+        {voice === 'recording' ? <DictationStopIcon size={18} color={dictationRecording.foreground} />
+          : voice === 'idle' ? <MicIcon size={18} color={colors.textSecondary} />
+          : <SpinIcon size={18} color={colors.accent} />}
+      </Pressable>
+      <Pressable accessibilityLabel={showStop ? '停止' : '发送'} disabled={sendDisabled}
+        onPress={() => { if (showStop) props.onStop(); else if (!dictation.finishForSend()) props.onSend(); }}
         style={({ pressed }) => [styles.sendButton, (pressed || sendDisabled) && commonStyles.dim, showStop && styles.stopButton]}>
         <SendIcon stop={showStop} />
       </Pressable>
     </View>
+    {!!voiceNotice && <View accessibilityLiveRegion="polite" style={styles.voiceNotice}><Text style={styles.contextTipText}>{voiceNotice}</Text></View>}
     {showContextTip && <View accessibilityLiveRegion="polite" style={[styles.contextTip, shadow.sm]}><Text style={styles.contextTipText}>{contextTipText}</Text></View>}
     {/* 附件菜单：两个整行按钮上下排布（图片在上、文档在下），不套列表行的样式——
         选中后先收起菜单再唤系统选择器，避免选择器盖在菜单上 */}
@@ -156,20 +271,42 @@ export const Composer = memo(function Composer(props: ComposerProps) {
         <Text style={styles.attachmentOptionText}>{label}</Text>
       </Pressable>)}
     </View>}
-    {control === 'model' && <PickerSurface target={props.blurTarget} style={styles.composerMenu}>
-      <Text style={styles.composerMenuTitle}>{provider?.name ?? '当前供应商'}</Text>
-      {(provider?.models ?? []).map((item) => <Pressable key={item.id} style={styles.composerOption} onPress={() => { props.onSelectModel(item.id); props.onControlChange(null); }}>
-        <Text style={styles.composerOptionText}>{item.name}</Text>{model === item.id && <Icon name="check" size={iconSize.nav} color={colors.accent} />}
-      </Pressable>)}
-    </PickerSurface>}
+    {control === 'usage' && !!provider && !!props.readAccountUsage &&
+      <ProjectAccountUsage key={props.accountUsageScope} providerName={provider.name} read={props.readAccountUsage} />}
+    {modelMenuOpen && <View style={styles.modelMenu}>
+      {expandedModel
+        ? <Pressable accessibilityLabel="返回模型列表" accessibilityRole="button" style={styles.menuBack} onPress={() => setThinkingModel(undefined)}>
+          <ChevronIcon size={14} direction="left" color={colors.textSecondary} />
+          <Text numberOfLines={1} style={styles.composerMenuTitle}>{expandedModel.name} · 思考等级</Text>
+        </Pressable>
+        : <Text style={styles.composerMenuTitle}>{provider?.name ?? '当前供应商'}</Text>}
+      <ScrollView key={expandedModel?.id ?? 'models'} keyboardShouldPersistTaps="handled" style={styles.menuList}>
+        {expandedModel ? levelsFor(expandedModel).map((level) => (
+          <Pressable key={level} accessibilityRole="button" disabled={selecting}
+            accessibilityState={{ selected: activeModel === expandedModel.id && thinking === level }}
+            style={styles.composerOption} onPress={() => void selectModel(expandedModel.id, level)}>
+            <Text style={styles.composerOptionText}>{THINKING_LABELS[level] ?? level}</Text>
+            {activeModel === expandedModel.id && thinking === level && <Icon name="check" size={iconSize.nav} color={colors.accent} />}
+          </Pressable>
+        )) : models.map((item) => (
+          <View key={item.id} style={styles.modelMenuRow}>
+            <Pressable accessibilityRole="button" disabled={selecting} accessibilityState={{ selected: activeModel === item.id }}
+              style={[styles.composerOption, styles.modelMenuName]} onPress={() => void selectModel(item.id)}>
+              <Text style={styles.composerOptionText} numberOfLines={1}>{item.name}</Text>
+              {activeModel === item.id && <Icon name="check" size={iconSize.nav} color={colors.accent} />}
+            </Pressable>
+            {!!levelsFor(item).length && <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}的思考等级`}
+              disabled={selecting} style={styles.levelArrow} onPress={() => setThinkingModel(item.id)}>
+              {activeModel === item.id && <Text style={styles.currentLevel}>{THINKING_LABELS[thinking] ?? thinking}</Text>}
+              <ChevronIcon size={16} direction="right" color={colors.textSecondary} />
+            </Pressable>}
+          </View>
+        ))}
+      </ScrollView>
+    </View>}
     {control === 'permission' && <View style={styles.composerMenu}>
       {PERMISSION_OPTIONS.map(([value, label]) => <Pressable key={value} style={styles.composerOption} onPress={() => { props.onSelectPermission(value); props.onControlChange(null); }}>
         <Text style={styles.composerOptionText}>{label}</Text>{permission === value && <Icon name="check" size={iconSize.nav} color={colors.accent} />}
-      </Pressable>)}
-    </View>}
-    {control === 'thinking' && <View style={styles.composerMenu}>
-      {thinkingOptions.map((item) => <Pressable key={item} style={styles.composerOption} onPress={() => { props.onSelectThinking(item); props.onControlChange(null); }}>
-        <Text style={styles.composerOptionText}>{THINKING_LABELS[item] ?? item}</Text>{thinking === item && <Icon name="check" size={iconSize.nav} color={colors.accent} />}
       </Pressable>)}
     </View>}
     {/* 压缩蒙版：与桌面端同款（ChatInput.tsx:421-431）——整卡盖住 + 转圈 + 一句话。
@@ -192,15 +329,25 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   composerInput: { minHeight: 52, maxHeight: 130, paddingHorizontal: space.s3, paddingTop: 10, paddingBottom: 6, color: colors.textPrimary, fontSize: fontSize.base, lineHeight: 22, textAlignVertical: 'top' },
   composerToolbar: { minHeight: 38, paddingHorizontal: space.s1, flexDirection: 'row', alignItems: 'center', gap: 5 },
   toolbarSpacer: { flex: 1 },
+  modelMenu: { alignSelf: 'stretch', margin: space.s1, marginTop: 4 },
+  menuList: { maxHeight: 180 },
+  menuBack: { flexDirection: 'row', alignItems: 'center', minHeight: 38, paddingLeft: 10 },
+  modelMenuRow: { flexDirection: 'row', alignItems: 'stretch' },
+  modelMenuName: { flex: 1, minWidth: 0, gap: 6 },
+  levelArrow: { minWidth: 44, minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5, paddingHorizontal: 10 },
+  currentLevel: { color: colors.textSecondary, fontSize: fontSize.caption },
+  wave: { flex: 1, minWidth: 0, height: 26, justifyContent: 'center', overflow: 'hidden' },
+  voiceActive: { backgroundColor: dictationRecording.background },
+  voiceNotice: { alignSelf: 'center', maxWidth: '90%', backgroundColor: colors.glassFillStrong, borderRadius: radius.lg, paddingHorizontal: 10, paddingVertical: 6 },
   composerIconButton: { width: 26, height: 26, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   composerControlActive: { backgroundColor: colors.composerActive },
   contextUsage: { marginLeft: 2, width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   // PC 的 .ctx-ring svg：整体旋转 -90°，让进度从 12 点方向起画
   contextRingSvg: { transform: [{ rotate: '-90deg' }] },
   // 锚在左侧向右生长：圆环左边只剩约 100px，靠右锚定会把文字撩出屏幕外
-  contextTip: { position: 'absolute', bottom: 52, right: 48, maxWidth: '85%', paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.elevated },
+  contextTip: { position: 'absolute', bottom: 52, left: 12, maxWidth: '85%', paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.elevated },
   contextTipText: { color: colors.textPrimary, fontSize: fontSize.caption, fontWeight: '600' },
-  sendButton: { marginLeft: 2, marginRight: 6, width: 32, height: 32, borderRadius: radius.lg, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  sendButton: { marginRight: 6, width: 32, height: 32, borderRadius: radius.lg, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   stopButton: { backgroundColor: colors.dangerBg },
   sendButtonText: { color: colors.textInverse, fontSize: fontSize.title, lineHeight: 18, fontWeight: '800' },
   composerMenu: { margin: space.s1, marginTop: 2, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.divider, paddingTop: space.s1, maxHeight: 200 },

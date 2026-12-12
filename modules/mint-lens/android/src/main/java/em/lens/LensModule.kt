@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Shader
 import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.LinearGradient
 import android.graphics.RectF
 import android.graphics.RenderNode
 import android.graphics.Color
@@ -25,9 +27,22 @@ class LensModule : Module() {
     View(LensView::class) {
       Prop("targetTag") { view: LensView, tag: Int? -> view.targetTag = tag }
       Prop("composerOptics") { view: LensView, enabled: Boolean -> view.composerOptics = enabled }
+      Prop("composerContour") { view: LensView, enabled: Boolean -> view.composerContour = enabled }
       Prop("selection") { view: LensView, enabled: Boolean -> view.selection = enabled }
-      Prop("selectionTheme") { view: LensView, theme: String? -> view.selectionTheme = theme }
+      Prop("opticsTheme") { view: LensView, theme: String? -> view.opticsTheme = theme }
       Prop("radius") { view: LensView, radius: Float -> view.setRadiusDp(radius) }
+    }
+    View(CastShadeView::class) {
+      Name("CastShade")
+      Prop("radius") { view: CastShadeView, radius: Float -> view.radiusDp = radius }
+      Prop("bottomOutset") { view: CastShadeView, outset: Float -> view.bottomOutsetDp = outset }
+      Prop("topOutset") { view: CastShadeView, outset: Float -> view.topOutsetDp = outset }
+    }
+    Constant("supportsBottomPull") { true }
+    View(BottomPullView::class) {
+      Name("BottomPull")
+      Prop("pullEnabled") { view: BottomPullView, enabled: Boolean -> view.pullEnabled = enabled }
+      Prop("inverted") { view: BottomPullView, inverted: Boolean -> view.inverted = inverted }
     }
     View(ContentEdgeView::class) {
       Name("ContentEdge")
@@ -55,12 +70,20 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
       configuredWidth = 0
       invalidate()
     }
-  var selection = false
-  // Theme changes refresh the target layer; both themes use the same optics.
-  var selectionTheme: String? = null
+  var composerContour = false
     set(value) {
       if (field == value) return
       field = value
+      configuredWidth = 0
+      invalidate()
+    }
+  var selection = false
+  // Theme changes refresh the light-only tint; both themes share refraction.
+  var opticsTheme: String? = null
+    set(value) {
+      if (field == value) return
+      field = value
+      if (!selection && composerOptics) configuredWidth = 0
       selectionX = Float.NaN
       invalidate()
     }
@@ -122,10 +145,11 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
     selectionY = bounds.top
     selectionWidth = w
     selectionHeight = h
-    val contraction = (1f - w / width).coerceIn(0f, 0.5f)
-    val corner = cornerDp * density * (1f - contraction * 0.9f)
-    Optics.applyShape(shader, w, h, corner)
+    // Keep capsule ends through the entire drag. The actual animated bounds
+    // converge to a circle, including the shader's refraction and rim lighting.
+    Optics.applyShape(shader, w, h, minOf(w, h) / 2f)
     shader.setFloatUniform("origin", selectionX, selectionY)
+    shader.setFloatUniform("lightGlass", if (opticsTheme == "light") 1f else 0f)
     target.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "backdrop"))
   }
 
@@ -151,7 +175,8 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
       node.endRecording()
     }
     if (configuredWidth != width || configuredHeight != height || configuredRadius != cornerDp) {
-      Optics.applyToNode(node, width, height, cornerDp * resources.displayMetrics.density, resources.displayMetrics.density, context, composerOptics)
+      Optics.applyToNode(node, width, height, cornerDp * resources.displayMetrics.density,
+        resources.displayMetrics.density, context, composerOptics, opticsTheme == "light", composerContour)
       configuredWidth = width
       configuredHeight = height
       configuredRadius = cornerDp
@@ -188,6 +213,46 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
 
 }
 
+// A transparent sibling to the glass clip: the lower shadow is free to
+// extend past the edge without affecting layout, blur, or the light rim.
+class CastShadeView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+  private val paint = Paint()
+  var radiusDp = 0f
+    set(value) { if (field != value) { field = value; resetShade() } }
+  var topOutsetDp = 0f
+    set(value) { if (field != value) { field = value; resetShade() } }
+  var bottomOutsetDp = 0f
+    set(value) { if (field != value) { field = value; resetShade() } }
+
+  init { setWillNotDraw(false) }
+
+  private fun resetShade() { paint.shader = null; invalidate() }
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    resetShade()
+  }
+
+  override fun onDraw(canvas: Canvas) {
+    super.onDraw(canvas)
+    if (Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated || width == 0 || radiusDp <= 0f) return
+    val dp = resources.displayMetrics.density
+    val glass = parent as? View
+    // Align to the same measured native pixels the glass uses; the RN
+    // overscan can round by a different fraction of a pixel on either edge.
+    val glassHeight = glass?.height?.takeIf { it > 0 }?.toFloat()
+      ?: (height - (topOutsetDp + bottomOutsetDp) * dp)
+    val glassTop = if (glass != null && top <= 0) -top.toFloat() else topOutsetDp * dp
+    val glassWidth = glass?.width?.takeIf { it > 0 }?.toFloat() ?: width.toFloat()
+    val glassLeft = if (glass != null && left <= 0) -left.toFloat() else 0f
+    if (glassHeight <= 0f) return
+    if (paint.shader == null) {
+      paint.shader = Optics.makeCastShade(glassWidth, glassHeight, radiusDp * dp, dp, glassLeft, glassTop, context)
+    }
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+  }
+}
+
 @RequiresApi(33)
 private object Optics {
   // Only the backdrop layer is sampled. Text and touch targets are siblings above it.
@@ -201,6 +266,9 @@ private object Optics {
     val shader = RuntimeShader(materialSource)
     shader.setFloatUniform("pixelScale", dp)
     shader.setFloatUniform("selection", if (selection) 1f else 0f)
+    shader.setFloatUniform("lightGlass", 0f)
+    shader.setFloatUniform("castShadeOverlay", 0f)
+    shader.setFloatUniform("composerContour", 0f)
     shader.setFloatUniform("sharedOptics", if (sharedOptics) 1f else 0f)
     shader.setFloatUniform("origin", 0f, 0f)
     shader.setFloatUniform("padding", (26 * dp).toInt().toFloat())
@@ -241,6 +309,16 @@ private object Optics {
     return shader
   }
 
+  fun makeCastShade(width: Float, height: Float, radius: Float, dp: Float, left: Float, top: Float, context: Context): RuntimeShader {
+    val shader = makeShader(width.toInt().coerceAtLeast(1), height.toInt().coerceAtLeast(1), radius, dp, context, false, sharedOptics = true)
+    applyShape(shader, width, height, radius)
+    shader.setFloatUniform("castShadeOverlay", 1f)
+    shader.setFloatUniform("origin", left, top)
+    // Satisfy the shared material's child shader without capturing a backdrop.
+    shader.setInputShader("backdrop", LinearGradient(0f, 0f, 1f, 0f, Color.TRANSPARENT, Color.TRANSPARENT, Shader.TileMode.CLAMP))
+    return shader
+  }
+
   fun applyShape(shader: RuntimeShader, width: Float, height: Float, radius: Float) {
     val parameters = requireNotNull(preset)
     shader.setFloatUniform("size", width, height)
@@ -250,8 +328,11 @@ private object Optics {
     shader.setFloatUniform("refractionWidth", bevelWidth * parameters.getDouble("width").toFloat())
   }
 
-  fun applyToNode(node: RenderNode, width: Int, height: Int, radius: Float, dp: Float, context: Context, sharedOptics: Boolean) {
+  fun applyToNode(node: RenderNode, width: Int, height: Int, radius: Float, dp: Float,
+    context: Context, sharedOptics: Boolean, lightTheme: Boolean, composerContour: Boolean) {
     val shader = makeShader(width, height, radius, dp, context, false, sharedOptics)
+    shader.setFloatUniform("lightGlass", if (sharedOptics && lightTheme) 1f else 0f)
+    shader.setFloatUniform("composerContour", if (sharedOptics && composerContour) 1f else 0f)
     val lens = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
     val blurRadius = if (radius < 1f) 8 * dp else requireNotNull(preset).getDouble("blur").toFloat() * dp
     val blur = RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)

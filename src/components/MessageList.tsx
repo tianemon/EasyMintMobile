@@ -1,7 +1,10 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BottomPull, listOverScrollMode } from './BottomPull';
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
 import type { ListRenderItemInfo } from 'react-native';
+import type { Ref } from 'react';
+import { CHAT_AUTO_FOLLOW_THRESHOLD, chatHistoryAnchor, isAwayFromChatBottom, type ChatScrollActions } from '../session/chat-scroll';
 import type { DisplayMessage } from '../session/messages';
 import { describeProcessItem } from '../session/tools';
 import type { DisplayRow } from '../session/turns';
@@ -118,11 +121,14 @@ type MessageListProps = {
    */
   bottomInset?: number;
   topInset?: number;
+  awayFromBottom: boolean;
+  onAwayFromBottomChange?: (away: boolean) => void;
+  actionsRef?: Ref<ChatScrollActions>;
 };
 
 /** 稳定 renderItem / keyExtractor：store 每次事件都产生新数组，内联函数会让 FlatList 对全部行重新求值 */
 const keyExtractor = (row: DisplayRow): string => row.key;
-const maintainVisibleContentPosition = { minIndexForVisible: 0, autoscrollToTopThreshold: 72 };
+const iosAnchor = { minIndexForVisible: 0, autoscrollToTopThreshold: CHAT_AUTO_FOLLOW_THRESHOLD };
 
 /**
  * 消息流 —— inverted FlatList，数据顺序为「最新在前」。
@@ -137,16 +143,18 @@ const maintainVisibleContentPosition = { minIndexForVisible: 0, autoscrollToTopT
  * nestedScrollEnabled。内层仍由自己的 ScrollView 正常滚动，滚到边界后剩余位移被丢弃，
  * 手势结束再恢复消息列表，等价于 PC 的 overscroll-behavior: contain。
  *
- * maintainVisibleContentPosition 显式开启：用户停在最新消息附近时跟随流式增长；上翻历史后
- * 不会被新内容拉回。它不是 VirtualizedList 的默认行为，不能删掉后依赖隐式锚定。
+ * 上翻后显式固定历史消息；Android 贴底时不补偿输入卡的高度变化。
  */
-export const MessageList = memo(function MessageList({ messages, running, tail, askId, statusText, statusIcon, bottomInset = 0, topInset = 0 }: MessageListProps) {
+export const MessageList = memo(function MessageList({ messages, running, tail, askId, statusText, statusIcon, bottomInset = 0, topInset = 0, awayFromBottom, onAwayFromBottomChange, actionsRef }: MessageListProps) {
   const styles = useThemedStyles(makeStyles);
   const rows = useMemo(() => buildRows(messages, running, describeProcessItem), [messages, running]);
   // 尾部状态行只在「没有正在跑的过程」时出现：有过程就跟桌面端一样由回合行承担（避免同屏两条状态）
   const liveTurn = rows.find((row) => row.kind === 'turn' && row.turn.active);
   const showStatus = !!statusText && !(liveTurn?.kind === 'turn' && liveTurn.turn.processCount > 0);
   const listRef = useRef<FlatList<DisplayRow>>(null);
+  useImperativeHandle(actionsRef, () => ({
+    scrollToBottom: () => listRef.current?.scrollToOffset({ offset: 0, animated: true }),
+  }), []);
   // 提问卡出现 → 滚到底（倒置列表 offset 0 就是底部），与桌面端 ChatPanel.tsx:1191 同款
   useEffect(() => {
     if (askId) listRef.current?.scrollToOffset({ offset: 0, animated: true });
@@ -157,9 +165,12 @@ export const MessageList = memo(function MessageList({ messages, running, tail, 
     ? <View style={styles.row}><TurnRow turn={item.turn} onInnerScrollGesture={setInnerGesture} /></View>
     : <MessageRow message={item.message} onInnerScrollGesture={setInnerGesture} />, [setInnerGesture]);
 
-  return <View style={styles.wrap}>
+  return <BottomPull inverted pullEnabled={!innerScrollGesture}>
     <FlatList
+      overScrollMode={listOverScrollMode}
       ref={listRef}
+      onScroll={(event) => onAwayFromBottomChange?.(isAwayFromChatBottom(event.nativeEvent.contentOffset.y))}
+      scrollEventThrottle={32}
       data={rows}
       // 倒置列表里 header 落在视觉底部，正是桌面端「消息之后、输入卡之前」的位置；
       // 提问卡在上、状态行在下（桌面 ChatPanel.tsx:3050-3057 同序）
@@ -175,7 +186,7 @@ export const MessageList = memo(function MessageList({ messages, running, tail, 
       contentContainerStyle={[styles.content, { paddingBottom: topInset + space.s2 }, bottomInset > 0 && { paddingTop: bottomInset + 12 }]}
       inverted
       scrollEnabled={!innerScrollGesture}
-      maintainVisibleContentPosition={maintainVisibleContentPosition}
+      maintainVisibleContentPosition={Platform.OS === 'android' ? chatHistoryAnchor(awayFromBottom) : iosAnchor}
       keyboardShouldPersistTaps="handled"
       removeClippedSubviews
       // 首屏与批次的渲染量：长会话下把挂载量压在几十行内，避免一次性挂满几百行造成卡顿
@@ -183,7 +194,7 @@ export const MessageList = memo(function MessageList({ messages, running, tail, 
       maxToRenderPerBatch={8}
       windowSize={7}
     />
-  </View>;
+  </BottomPull>;
 });
 
 /**

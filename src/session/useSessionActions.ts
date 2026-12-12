@@ -9,6 +9,7 @@ import type { DraftAttachment } from './attachments';
 import { object, prependMessage } from './messages';
 import { DRAFT_SESSION_ID, EMPTY_RUNTIME } from './runtime';
 import type { PatchRuntime } from './runtime';
+import { applyProjectModelChoice } from './model-choice';
 
 /**
  * 会话命令要写入的状态。
@@ -59,7 +60,7 @@ export type SessionActionsOptions = {
 export type SessionActions = {
   openSession: (selected: SessionListItem, selectedProject?: OpenProject, origin?: 'home' | 'sessions') => Promise<void>;
   startNewSession: () => Promise<void>;
-  send: () => Promise<void>;
+  send: (textOverride?: string) => Promise<void>;
   stop: () => Promise<void>;
   /** 停止单个后台命令 */
   stopShell: (shellId: string) => Promise<void>;
@@ -67,7 +68,7 @@ export type SessionActions = {
   stopAgent: (delegationId: string, taskIndex: number) => Promise<void>;
   /** 读后台命令日志尾部（查看完整输出） */
   readShellLog: (shellId: string) => Promise<ShellLog>;
-  setRemoteSetting: (kind: 'permission' | 'thinking' | 'model', value: string) => Promise<void>;
+  setRemoteSetting: (kind: 'permission' | 'thinking' | 'model', value: string, modelThinking?: string) => Promise<void>;
   /** 回答提问：答案由提问卡自己收集（PC 同款），这里只负责递交；null/空列表 = 取消提问 */
   answerAsk: (answers: AskAnswer[] | null) => Promise<void>;
   renameSession: () => Promise<void>;
@@ -142,9 +143,9 @@ export function useSessionActions(options: SessionActionsOptions): SessionAction
     } catch (e) { fail(e); }
   }, [client, fail, page, project, store]);
 
-  const send = useCallback(async () => {
-    if (!client || !project || (!draft.trim() && attachments.length === 0)) return;
-    const text = draft.trim();
+  const send = useCallback(async (textOverride?: string) => {
+    const text = (textOverride ?? draft).trim();
+    if (!client || !project || (!text && attachments.length === 0)) return;
     const outgoingAttachments = attachments;
     // 未创建的新会话先写草稿格；send 拿到真实 id 后再迁过去
     const sessionId = session?.sessionId ?? DRAFT_SESSION_ID;
@@ -259,18 +260,34 @@ export function useSessionActions(options: SessionActionsOptions): SessionAction
   }, [client, project, session]);
 
   /** 会话级设置。供应商恒为桌面端全局当前供应商，故只传模型/等级/权限，不再带 provider */
-  const setRemoteSetting = useCallback(async (kind: 'permission' | 'thinking' | 'model', value: string) => {
+  const setRemoteSetting = useCallback(async (kind: 'permission' | 'thinking' | 'model', value: string, modelThinking?: string) => {
     const sessionId = session?.sessionId ?? DRAFT_SESSION_ID;
     if (kind === 'permission') store.patchRuntime(sessionId, { permission: value as PermissionMode });
     if (kind === 'thinking') store.patchRuntime(sessionId, { thinking: value });
-    if (kind === 'model') store.patchRuntime(sessionId, { model: value });
+    if (kind === 'model' && (!client || !project || !session)) {
+      store.patchRuntime(sessionId, { model: value, ...(modelThinking ? { thinking: modelThinking } : {}) });
+    }
     if (!client || !project || !session) return;
     try {
-      const command = kind === 'permission' ? 'session.setPermission' : kind === 'thinking' ? 'session.setThinking' : 'session.setModel';
-      const data = kind === 'permission' ? { mode: value } : kind === 'thinking' ? { level: value } : { model: value };
+      if (kind === 'model') {
+        const target = { projectId: project.id, sessionId: session.sessionId };
+        await applyProjectModelChoice({ current: model, model: value, thinking: modelThinking }, {
+          model: async (model) => {
+            await client.command('session.setModel', { ...target, data: { model } });
+            store.patchRuntime(sessionId, { model });
+          },
+          thinking: async (level) => {
+            await client.command('session.setThinking', { ...target, data: { level } });
+            store.patchRuntime(sessionId, { thinking: level });
+          },
+        });
+        return;
+      }
+      const command = kind === 'permission' ? 'session.setPermission' : 'session.setThinking';
+      const data = kind === 'permission' ? { mode: value } : { level: value };
       await client.command(command, { projectId: project.id, sessionId: session.sessionId, data });
     } catch (e) { fail(e); }
-  }, [client, fail, project, session, store]);
+  }, [client, fail, model, project, session, store]);
 
   const answerAsk = useCallback(async (answers: AskAnswer[] | null) => {
     if (!client || !project || !session || !pendingAsk) return;

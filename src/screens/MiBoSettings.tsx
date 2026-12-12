@@ -1,9 +1,11 @@
 import { uiCopy } from '../components/ui-copy';
 import type { MiBoStatus } from "../mibo/types";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Keyboard, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, AppState, Keyboard, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { Glass } from '../components/Glass';
+import { SettingsDisclosure } from '../components/SettingsDisclosure';
+import { ChevronIcon } from '../components/icons';
 import { Button } from '../components/Button';
 import { MiBoAvatar } from '../components/MiBoAvatar';
 import type { MiBoCredential } from '../mibo/credential-store';
@@ -160,134 +162,8 @@ function HostSettings({ rpc, rpcForHost, revision, hosts, activeHostId, hostStat
     style: styles.scroll, contentContainerStyle: styles.content,
     keyboardShouldPersistTaps: 'handled' as const, showsVerticalScrollIndicator: false,
   };
-  if (role && persona) {
-    const conflict = canEditRole && role.revision !== persona.base.revision;
-    return <Container {...containerProps}>
-      <View style={styles.roleHeading}><Text accessibilityRole="header" style={styles.title}>{canEditRole ? '设置人格与规则' : '查看人格与规则'}</Text></View>
-      <Text style={styles.groupLabel}>人格</Text>
-      <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
-        <TextInput accessibilityLabel="人格" multiline editable={canEditRole && !savingPart} value={persona.personality}
-          style={styles.roleInput} placeholder="MiBo 的性格和说话方式" placeholderTextColor={colors.textMuted}
-          keyboardAppearance={effectiveMode} onChangeText={personality => editPersona({ ...persona, personality })} />
-      </Glass>
-      <Text style={styles.groupLabel}>规则</Text>
-      <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
-        <TextInput accessibilityLabel="规则" multiline editable={canEditRole && !savingPart} value={persona.rules}
-          style={styles.roleInput} placeholder="MiBo 做事时要遵循的规则" placeholderTextColor={colors.textMuted}
-          keyboardAppearance={effectiveMode} onChangeText={rules => editPersona({ ...persona, rules })} />
-      </Glass>
-      {(editError || conflict) && <Text accessibilityRole="alert" style={styles.error}>
-        {uiCopy(editError) || '其他设备已更新这份设置，当前草稿未覆盖；取消后重新打开可载入新版'}
-      </Text>}
-      <View style={styles.roleActions}>
-        <View style={styles.roleButton}><Button secondary label={canEditRole ? '取消' : '返回'} disabled={!!savingPart}
-          onPress={() => { Keyboard.dismiss(); editPersona(undefined); setEditError(''); }} /></View>
-        {canEditRole && <View style={styles.roleButton}><Button label={savingPart === 'role' ? '保存中…' : '保存'} disabled={!!savingPart || conflict}
-          onPress={() => { Keyboard.dismiss(); void savePart('role'); }} /></View>}
-      </View>
-    </Container>;
-  }
-  return (
-    <Container {...containerProps}>
-      {!!(error || connectionError) && <Text style={styles.error}>{uiCopy((error || connectionError) ?? "")}</Text>}
-
-      {!!editError && <Text accessibilityRole="alert" style={styles.error}>{uiCopy(editError)}</Text>}
-      <Text style={styles.groupLabel}>形象</Text>
-      <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
-        <View style={styles.identity}>
-          {profile ? <MiBoAvatar size={48} style={profile.style} /> : <View style={styles.avatarFallback} />}
-          <View style={styles.identityText}>
-            <Text numberOfLines={1} style={styles.title}>{profile?.name ?? 'MiBo'}</Text>
-            <Text numberOfLines={1} style={styles.subtitle}>
-              {[STYLE_LABELS[profile?.style ?? 'maid'] ?? profile?.style,
-                `思考 ${THINKING_LABELS[profile?.chatThinking ?? 'low'] ?? profile?.chatThinking ?? '低'}`,
-                profile?.model ? `${profile.model.provider} / ${profile.model.id}` : '未选模型'].filter(Boolean).join(' · ')}
-            </Text>
-          </View>
-        </View>
-        {manage && profile && (identity ? <View style={styles.editor}>
-          <Text style={styles.rowLabel}>昵称</Text>
-          <TextInput accessibilityLabel="MiBo 昵称" maxLength={60} value={identity.name} onChangeText={name => editIdentity({ ...identity, name })} editable={!savingPart} style={styles.field} />
-          <View style={styles.choices}>{(Object.keys(STYLE_LABELS) as MintBotProfile['style'][]).map(style =>
-            <Pressable key={style} accessibilityRole="radio" accessibilityLabel={STYLE_LABELS[style]} accessibilityState={{ checked: identity.style === style }}
-              disabled={!!savingPart} onPress={() => editIdentity({ ...identity, style })} style={[styles.choice, identity.style === style && styles.selected]}>
-              <MiBoAvatar size={32} style={style} /><Text style={styles.subtitle}>{STYLE_LABELS[style]}</Text>
-            </Pressable>)}</View>
-          <View style={styles.actions}>{action('取消', () => { editIdentity(undefined); setEditError(''); }, !!savingPart)}
-            {action(savingPart === 'identity' ? '保存中…' : '保存形象', () => void savePart('identity'), !!savingPart || !identity.name.trim())}</View>
-        </View> : <View style={styles.editor}>{action('编辑昵称和形象', () => { setEditError(''); editIdentity({ base: profile, name: profile.name, style: profile.style }); })}</View>)}
-        {!manage && !!profile && <Text style={styles.settingsHint}>{hostStatus ? '此设备仅可查看昵称和形象' : '连接主机后，根据设备权限显示编辑选项'}</Text>}
-      </Glass>
-
-      <Text style={styles.groupLabel}>人格与规则</Text>
-      <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
-        <View style={styles.roleEntry}>
-          <Button secondary label={!role || canEditRole ? '设置人格与规则' : '查看人格与规则'} disabled={!role} onPress={() => {
-            if (!role) return;
-            setEditError('');
-            editPersona(current => current ?? { base: role, personality: role.personality, rules: role.rules });
-          }} />
-        </View>
-      </Glass>
-
-      <Text style={styles.groupLabel}>服务配置</Text>
-      <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
-        <Text style={styles.providerHeading}>文本模型</Text>
-        {!Object.keys(providers?.configs ?? {}).length && <View style={styles.row}><Text style={styles.rowLabel}>未配置</Text></View>}
-        {Object.entries(providers?.configs ?? {}).map(([id, provider], index) => (
-          <View key={id}>
-            {index > 0 && <View style={styles.divider} />}
-            <View style={styles.row}>
-              <Text numberOfLines={1} style={styles.rowLabel}>{provider.name ?? id}</Text>
-              <Text numberOfLines={1} style={styles.rowValue}>{provider.model || '—'}</Text>
-            </View>
-            {providers && manage && provider.authType !== "oauth" && <View style={styles.editor}>
-              {modelEdit?.id === id ? <>
-                <TextInput value={modelEdit.key} onChangeText={key => setModelEdit({ ...modelEdit, key })}
-                  style={[styles.field, styles.keyField]} placeholderTextColor={colors.textMuted} accessibilityLabel={(provider.name ?? id) + " API Key"}
-                  placeholder={provider.keyConfigured ? "••••••••" : "输入新的 API Key"} secureTextEntry autoCapitalize="none"
-                  autoCorrect={false} maxLength={512} editable={!modelSaving} />
-                <View style={styles.actions}>
-                  {action("取消", () => { setModelEdit(undefined); setModelNote(""); }, modelSaving)}
-                  {action(modelSaving ? "保存中…" : "保存", () => void saveModelKey(), modelSaving || !modelEdit.key.trim())}
-                </View>
-              </> : action(provider.keyConfigured ? "更换 API Key" : "设置 API Key",
-                () => { setModelEdit({ base: providers, id, key: "" }); setModelNote(""); }, modelSaving)}
-            </View>}
-          </View>
-        ))}
-        {!!modelNote && <Text accessibilityLiveRegion="polite" style={styles.settingsHint}>{uiCopy(modelNote)}</Text>}
-        {manage && <Text style={styles.settingsHint}>新增或切换模型供应商，请使用桌面版</Text>}
-        <View style={styles.divider} />
-        <MiBoHostWebSettings rpcForHost={rpcForHost} instanceId={activeHostId} manage={manage} />
-      </Glass>
-
-      <MiBoLocalVoiceSettings />
-
-      <Text style={styles.groupLabel}>记忆</Text>
-      <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
-        {editingMemory ? (
-          <>
-            <TextInput value={draft} onChangeText={setDraft} multiline
-              style={styles.memoryInput} placeholder="MiBo 的记忆内容"
-              placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode} />
-            <View style={styles.memoryActions}>
-              <Button compact secondary label="收起" disabled={saving}
-                onPress={() => { setDraft(savedContentRef.current); editingRef.current = false; setEditingMemory(false); }} />
-              <Button compact label={saving ? '保存中…' : '保存'} disabled={!dirty || saving} onPress={() => void saveMemory()} />
-            </View>
-          </>
-        ) : (
-          <View style={styles.memoryPreviewWrap}>
-            <Text numberOfLines={6} style={styles.memoryPreview}>{preview}</Text>
-            <Button compact secondary disabled={!memory} label={memory ? '展开编辑' : '未载入记忆'}
-              onPress={() => { if (!memory) return; memoryBaseHash.current = memory.hash; editingRef.current = true; setEditingMemory(true); }} />
-          </View>
-        )}
-      </Glass>
-
-      {Platform.OS === 'android' && <NotificationSettings host={hosts.find(item => item.instanceId === activeHostId)} />}
-
+  const conflict = !!(canEditRole && persona && role && role.revision !== persona.base.revision);
+  const hostCard = <>
       <Text style={styles.groupLabel}>主机</Text>
       <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
         {hostStatus?.hostRuntime && <View style={styles.row}>
@@ -301,6 +177,135 @@ function HostSettings({ rpc, rpcForHost, revision, hosts, activeHostId, hostStat
         </View>}
         <MiBoHosts links={hosts} activeId={activeHostId} onSwitch={onSwitchHost} onRemove={onRemoveHost} onScan={onScanHost} />
       </Glass>
+  </>;
+  return (
+    <Container {...containerProps}>
+      {!!(error || connectionError) && <Text style={styles.error}>{uiCopy((error || connectionError) ?? "")}</Text>}
+
+      {!!editError && <Text accessibilityRole="alert" style={styles.error}>{uiCopy(editError)}</Text>}
+      {!activeHostId && hostCard}
+      {!!activeHostId && <>
+        <Text style={styles.groupLabel}>个性化</Text>
+        <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
+          <View style={styles.identity}>
+            {profile ? <MiBoAvatar size={48} style={profile.style} /> : <View style={styles.avatarFallback} />}
+            <View style={styles.identityText}>
+              <Text numberOfLines={1} style={styles.title}>{profile?.name ?? 'MiBo'}</Text>
+              <Text numberOfLines={1} style={styles.subtitle}>
+                {profile ? STYLE_LABELS[profile.style] ?? profile.style : '未载入形象'}
+              </Text>
+            </View>
+            {manage && profile && !identity && <Button compact secondary label="编辑形象"
+              onPress={() => { setEditError(''); editIdentity({ base: profile, name: profile.name, style: profile.style }); }} />}
+          </View>
+          {manage && profile && identity && <View style={styles.editor}>
+            <Text style={styles.rowLabel}>昵称</Text>
+            <TextInput accessibilityLabel="MiBo 昵称" maxLength={60} value={identity.name} onChangeText={name => editIdentity({ ...identity, name })} editable={!savingPart} style={styles.field} />
+            <View style={styles.choices}>{(Object.keys(STYLE_LABELS) as MintBotProfile['style'][]).map(style =>
+              <Pressable key={style} accessibilityRole="radio" accessibilityLabel={STYLE_LABELS[style]} accessibilityState={{ checked: identity.style === style }}
+                disabled={!!savingPart} onPress={() => editIdentity({ ...identity, style })} style={[styles.choice, identity.style === style && styles.selected]}>
+                <MiBoAvatar size={32} style={style} /><Text style={styles.subtitle}>{STYLE_LABELS[style]}</Text>
+              </Pressable>)}</View>
+            <View style={styles.actions}>{action('取消', () => { editIdentity(undefined); setEditError(''); }, !!savingPart)}
+              {action(savingPart === 'identity' ? '保存中…' : '保存形象', () => void savePart('identity'), !!savingPart || !identity.name.trim())}</View>
+          </View>}
+          {!manage && !!profile && <Text style={styles.settingsHint}>{hostStatus ? '此设备仅可查看昵称和形象' : '连接主机后，根据设备权限显示编辑选项'}</Text>}
+          <View style={styles.divider} />
+          {persona ? <View style={styles.roleEditor}>
+            <Text style={styles.rowLabel}>人格</Text>
+            <TextInput accessibilityLabel="人格" multiline editable={canEditRole && !savingPart} value={persona.personality}
+              style={styles.roleInput} placeholder="MiBo 的性格和说话方式" placeholderTextColor={colors.textMuted}
+              keyboardAppearance={effectiveMode} onChangeText={personality => editPersona({ ...persona, personality })} />
+            <Text style={styles.rowLabel}>规则</Text>
+            <TextInput accessibilityLabel="规则" multiline editable={canEditRole && !savingPart} value={persona.rules}
+              style={styles.roleInput} placeholder="MiBo 做事时要遵循的规则" placeholderTextColor={colors.textMuted}
+              keyboardAppearance={effectiveMode} onChangeText={rules => editPersona({ ...persona, rules })} />
+            {conflict && <Text accessibilityRole="alert" style={styles.error}>其他设备已修改设置，取消后重新打开可查看新版</Text>}
+            <View style={styles.actions}>
+              <Button compact secondary label={canEditRole ? '取消' : '收起'} disabled={!!savingPart}
+                onPress={() => { Keyboard.dismiss(); editPersona(undefined); setEditError(''); }} />
+              {canEditRole && <Button compact tone="mist" label={savingPart === 'role' ? '保存中…' : '保存'} disabled={!!savingPart || conflict}
+                onPress={() => { Keyboard.dismiss(); void savePart('role'); }} />}
+            </View>
+          </View> : <Pressable accessibilityRole="button" disabled={!role} accessibilityState={{ disabled: !role }}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => {
+              if (!role) return;
+              setEditError('');
+              editPersona({ base: role, personality: role.personality, rules: role.rules });
+            }}>
+            <Text style={styles.rowLabel}>人格与规则</Text>
+            {!role ? <Text style={styles.rowValue}>未载入</Text> : <ChevronIcon color={colors.textSecondary} size={15} />}
+          </Pressable>}
+          <View style={styles.divider} />
+          <SettingsDisclosure label="记忆">
+            {editingMemory ? (
+              <>
+                <TextInput value={draft} onChangeText={setDraft} multiline
+                  style={styles.memoryInput} placeholder="MiBo 的记忆内容"
+                  placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode} />
+                <View style={styles.memoryActions}>
+                  <Button compact secondary label="取消" disabled={saving}
+                    onPress={() => { setDraft(savedContentRef.current); editingRef.current = false; setEditingMemory(false); }} />
+                  <Button compact label={saving ? '保存中…' : '保存'} disabled={!dirty || saving} onPress={() => void saveMemory()} />
+                </View>
+              </>
+            ) : (
+              <View style={styles.memoryPreviewWrap}>
+                <Text numberOfLines={6} style={styles.memoryPreview}>{preview}</Text>
+                <Button compact secondary disabled={!memory} label={memory ? '展开编辑' : '未载入记忆'}
+                  onPress={() => { if (!memory) return; memoryBaseHash.current = memory.hash; editingRef.current = true; setEditingMemory(true); }} />
+              </View>
+            )}
+          </SettingsDisclosure>
+        </Glass>
+      </>}
+
+      {Platform.OS === 'android' && <NotificationSettings host={hosts.find(item => item.instanceId === activeHostId)} />}
+
+      <Text style={styles.groupLabel}>服务配置</Text>
+      <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
+        <SettingsDisclosure label="通话设置">
+          <MiBoLocalVoiceSettings />
+        </SettingsDisclosure>
+        {!!activeHostId && <>
+          <View style={styles.divider} />
+          <SettingsDisclosure label="文本模型" summary={profile?.model?.id}>
+            {profile && <Text style={styles.settingsHint}>{[
+              profile.model?.provider, '思考 ' + (THINKING_LABELS[profile.chatThinking ?? 'low'] ?? profile.chatThinking ?? '低'),
+            ].filter(Boolean).join(' · ')}</Text>}
+            {!Object.keys(providers?.configs ?? {}).length && <View style={styles.row}><Text style={styles.rowLabel}>{providers ? '未配置' : '未载入模型'}</Text></View>}
+            {Object.entries(providers?.configs ?? {}).map(([id, provider], index) => (
+              <View key={id}>
+                {index > 0 && <View style={styles.divider} />}
+                <View style={styles.row}>
+                  <Text numberOfLines={1} style={styles.rowLabel}>{provider.name ?? id}</Text>
+                  <Text numberOfLines={1} style={styles.rowValue}>{provider.model || '—'}</Text>
+                </View>
+                {providers && manage && provider.authType !== "oauth" && <View style={styles.editor}>
+                  {modelEdit?.id === id ? <>
+                    <TextInput value={modelEdit.key} onChangeText={key => setModelEdit({ ...modelEdit, key })}
+                      style={[styles.field, styles.keyField]} placeholderTextColor={colors.textMuted} accessibilityLabel={(provider.name ?? id) + " API Key"}
+                      placeholder={provider.keyConfigured ? "••••••••" : "输入新的 API Key"} secureTextEntry autoCapitalize="none"
+                      autoCorrect={false} maxLength={512} editable={!modelSaving} />
+                    <View style={styles.actions}>
+                      {action("取消", () => { setModelEdit(undefined); setModelNote(""); }, modelSaving)}
+                      {action(modelSaving ? "保存中…" : "保存", () => void saveModelKey(), modelSaving || !modelEdit.key.trim())}
+                    </View>
+                  </> : action(provider.keyConfigured ? "更换 API Key" : "设置 API Key",
+                    () => { setModelEdit({ base: providers, id, key: "" }); setModelNote(""); }, modelSaving)}
+                </View>}
+              </View>
+            ))}
+            {!!modelNote && <Text accessibilityLiveRegion="polite" style={styles.settingsHint}>{uiCopy(modelNote)}</Text>}
+          </SettingsDisclosure>
+          <View style={styles.divider} />
+          <SettingsDisclosure label="联网服务">
+            <MiBoHostWebSettings rpcForHost={rpcForHost} instanceId={activeHostId} manage={manage} />
+          </SettingsDisclosure>
+        </>}
+      </Glass>
+
+      {!!activeHostId && hostCard}
 
     </Container>
   );
@@ -446,38 +451,34 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   editor: { paddingHorizontal: space.s4, paddingBottom: space.s3, gap: space.s2 },
   field: { minHeight: 42, padding: space.s2, borderRadius: radius.lg, color: colors.textPrimary, backgroundColor: colors.surfaceAlt },
   keyField: { backgroundColor: colors.settingsKeyBg },
-  providerHeading: { paddingTop: space.s4, paddingHorizontal: space.s4, color: colors.textPrimary, fontSize: fontSize.body },
-  roleEntry: { padding: space.s4 },
-  roleHeading: { paddingTop: space.s4, paddingHorizontal: 4 },
-  roleInput: { minHeight: 120, maxHeight: 250, textAlignVertical: 'top', padding: space.s4,
-    color: colors.textPrimary, fontSize: fontSize.body, lineHeight: 22 },
-  roleActions: { flexDirection: 'row', gap: space.s3, marginTop: space.s4 },
-  roleButton: { flex: 1 },
+  roleEditor: { padding: space.s4, gap: space.s2 },
+  pressed: { backgroundColor: colors.inputField },
+  roleInput: { minHeight: 100, maxHeight: 250, textAlignVertical: 'top', padding: space.s3, borderRadius: radius.lg,
+    backgroundColor: colors.surfaceAlt, color: colors.textPrimary, fontSize: fontSize.body, lineHeight: 22 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 },
   choice: { alignItems: 'center', padding: 5, borderRadius: radius.lg, borderWidth: 1, borderColor: 'transparent' },
   selected: { borderColor: colors.accent },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.s4, paddingVertical: space.s2 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: space.s2, paddingVertical: space.s2 },
   content: { paddingHorizontal: chatInset, paddingTop: 2, paddingBottom: 32 },
-  // 分组标题比内容多缩 4px：与手机设置页同一套版式
   groupLabel: {
-    paddingLeft: 4, paddingTop: 18, paddingBottom: 8,
-    fontSize: fontSize.caption, letterSpacing: 0.4, color: colors.textSecondary,
+    paddingLeft: space.s4, paddingTop: 20, paddingBottom: 8,
+    fontSize: fontSize.sm, fontWeight: '600', color: colors.textSecondary,
   },
   card: { overflow: 'hidden' },
   notificationCards: { gap: space.s3 },
   identity: { flexDirection: 'row', alignItems: 'center', gap: space.s3, padding: space.s4 },
   avatarFallback: { width: 48, height: 48, borderRadius: radius.full, backgroundColor: colors.surfaceAlt },
-  identityText: { flexShrink: 1, gap: 3 },
-  title: { color: colors.textPrimary, fontSize: fontSize.base, fontWeight: '600' },
+  identityText: { flex: 1, minWidth: 0, gap: 3 },
+  title: { color: colors.textPrimary, fontSize: fontSize.title, fontWeight: '600' },
   subtitle: { color: colors.textSecondary, fontSize: fontSize.xs },
   row: {
-    minHeight: 48, paddingHorizontal: space.s4, paddingVertical: space.s2,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s3,
+    minHeight: 52, paddingHorizontal: space.s4, paddingVertical: space.s2,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s2,
   },
-  rowLabel: { flexShrink: 1, color: colors.textPrimary, fontSize: fontSize.body },
+  rowLabel: { flexShrink: 1, color: colors.textPrimary, fontSize: fontSize.base },
   rowValue: { flexShrink: 2, color: colors.textSecondary, fontSize: fontSize.sm, textAlign: 'right' },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.settingsDivider, marginHorizontal: space.s4 },
-  memoryPreviewWrap: { padding: space.s4, gap: space.s2 },
+  memoryPreviewWrap: { paddingHorizontal: space.s4, paddingBottom: space.s3, gap: space.s2, alignItems: 'flex-start' },
   memoryPreview: { color: colors.textPrimary, fontSize: fontSize.body, lineHeight: 22 },
   memoryInput: {
     minHeight: 160, maxHeight: 320, padding: space.s4,

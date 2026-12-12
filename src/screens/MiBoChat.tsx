@@ -1,3 +1,5 @@
+import { BottomPull, listOverScrollMode } from '../components/BottomPull';
+import { chatHistoryAnchor, isAwayFromChatBottom, type ChatScrollActions } from '../session/chat-scroll';
 import { deliveryLabel, deliverySize } from '../mibo/delivery-card';
 import type { miboChatActivity } from '../mibo/chat-outbox';
 import { hasReadReceipt } from '../mibo/chat-args';
@@ -234,7 +236,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ message, name, avatarStyle
   );
 });
 
-export type MiBoChatActions = { scrollToBottom: () => void };
+export type MiBoChatActions = ChatScrollActions;
 
 type MiBoChatProps = {
   actionsRef?: Ref<MiBoChatActions>;
@@ -269,8 +271,7 @@ type MiBoChatProps = {
 };
 
 /** MiBo 聊天视图：贴底的倒置列表。 */
-export function MiBoChat({ messages, outgoing, onRetry, voiceCards, name, avatarStyle, bottomInset, topInset, activity, readReceiptIds, hasOlder, onLoadOlder, rpc, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, onOpenDelivery, onSaveDelivery, onPressAvatar, onAwayFromBottomChange, actionsRef }: MiBoChatProps) {
-  const { colors } = useTheme();
+export const MiBoChat = memo(function MiBoChat({ messages, outgoing, onRetry, voiceCards, name, avatarStyle, bottomInset, topInset, activity, readReceiptIds, hasOlder, onLoadOlder, rpc, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, onOpenDelivery, onSaveDelivery, onPressAvatar, onAwayFromBottomChange, actionsRef }: MiBoChatProps) {
   const styles = useThemedStyles(makeStyles);
   const rows = useMemo(() => voiceTimeline(messages, voiceCards), [messages, voiceCards]);
   const listRef = useRef<FlatList<MiBoTimelineRow<MintBotChatMessage>>>(null);
@@ -280,19 +281,25 @@ export function MiBoChat({ messages, outgoing, onRetry, voiceCards, name, avatar
   const [awayFromBottom, setAwayFromBottom] = useState(false);
   useEffect(() => { onAwayFromBottomChange?.(awayFromBottom); }, [awayFromBottom, onAwayFromBottomChange]);
   // 乐观消息一出现就贴底：用户可能正往上翻，自己发的消息必须看得见
-  const pendingCount = messages.reduce((count, message) => count + (message.ref.startsWith('pending:') ? 1 : 0), 0);
+  const pendingCount = useMemo(() => messages.reduce((count, message) =>
+    count + (message.ref.startsWith('pending:') ? 1 : 0), 0), [messages]);
   const lastPending = useRef(pendingCount);
   useEffect(() => {
     if (pendingCount > lastPending.current) listRef.current?.scrollToOffset({ offset: 0, animated: true });
     lastPending.current = pendingCount;
   }, [pendingCount]);
   return (
-    <View style={styles.list}>
+    <BottomPull inverted>
       <FlatList
+        overScrollMode={listOverScrollMode}
         ref={listRef}
-        onScroll={(event) => setAwayFromBottom(event.nativeEvent.contentOffset.y > 72)}
+        onScroll={(event) => setAwayFromBottom(isAwayFromChatBottom(event.nativeEvent.contentOffset.y))}
         scrollEventThrottle={32}
         inverted
+        keyboardShouldPersistTaps="handled"
+        // 读历史时才固定可见项：转写晚到时不挪走正在看的消息。
+        // 在底部让 inverted 自然贴底，避免原生先补偿输入框高度再滚回零。
+        maintainVisibleContentPosition={chatHistoryAnchor(awayFromBottom)}
         style={styles.list}
         data={rows}
         keyExtractor={(item) => 'message' in item && item.message.role === 'user' && item.message.requestId
@@ -326,9 +333,9 @@ export function MiBoChat({ messages, outgoing, onRetry, voiceCards, name, avatar
           </Pressable>
         ) : null}
       />
-    </View>
+    </BottomPull>
   );
-}
+});
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   list: { flex: 1 },

@@ -54,6 +54,7 @@ export type DisplayBlock =
     nested?: { calls: DisplayNestedCall[]; complete: boolean };
     /** `generate_image` 的成品图路径（只在 PC 本机，手机端只显示文件名） */
     imagePath?: string;
+    processImages?: ProcessImages;
   };
 
 export type DisplayToolBlock = Extract<DisplayBlock, { kind: 'tool' }>;
@@ -67,6 +68,21 @@ export type DisplayAttachment = {
   mimeType?: string;
   data?: string;
 };
+
+export type ProcessImages = { count: number; images: DisplayAttachment[] };
+
+/** The bridge may send a count without bytes; keep the count without inventing previews. */
+export function readProcessImages(input: unknown, total?: unknown): ProcessImages | undefined {
+  const images: DisplayAttachment[] = [];
+  if (Array.isArray(input)) input.forEach((value,index) => {
+    const image = object(value);
+    if (image.type !== 'image' || typeof image.data !== 'string' || !image.data ||
+      typeof image.mimeType !== 'string' || !/^image\/(?:png|jpeg|jpg|gif|webp|avif)$/i.test(image.mimeType)) return;
+    images.push({ id: `process-image-${index}`, name: `图片 ${index + 1}`, kind: 'image', mimeType: image.mimeType, data: image.data });
+  });
+  const count = Math.max(images.length, typeof total === 'number' && Number.isSafeInteger(total) && total <= 1000 ? total : 0);
+  return count ? {count, images} : undefined;
+}
 
 /** 桌面端 session-coordinator.ts:80-87 已把 usage 归一化成这四个字段后随快照下发。 */
 export type DisplayUsage = {
@@ -89,6 +105,7 @@ export type DisplayMessage = {
   /** 系统卡视觉档位：warn = 暂时性可自愈（限流/超时），error = 需用户处理 */
   systemTone?: 'warn' | 'error';
   attachments?: DisplayAttachment[];
+  inputImageCount?: number;
   /** 落盘时间（快照 created_at / 事件 timestamp），用于按时间有序插入，见 insertMessageByTime */
   createdAt?: number;
   /**
@@ -127,7 +144,16 @@ export function prependMessage(list: DisplayMessage[], message: DisplayMessage):
 export function upsertMessage(list: DisplayMessage[], message: DisplayMessage): DisplayMessage[] {
   const index = list.findIndex((item) => item.id === message.id);
   if (index < 0) return prependMessage(list, message);
-  return list.map((item, i) => i === index ? message : item);
+  const previous = list[index];
+  // A cumulative assistant frame contains the tool call, not its separate result media.
+  const media = new Map((previous?.blocks ?? []).flatMap(block =>
+    block.kind === 'tool' && block.processImages ? [[block.id, block.processImages] as const] : []));
+  const merged = media.size && message.blocks ? { ...message, blocks: message.blocks.map(block => {
+    if (block.kind !== 'tool' || block.processImages) return block;
+    const processImages = media.get(block.id);
+    return processImages ? { ...block, processImages } : block;
+  }) } : message;
+  return list.map((item, i) => i === index ? merged : item);
 }
 
 /**
@@ -446,6 +472,7 @@ export function snapshotMessages(snapshot: SessionSnapshot): DisplayMessage[] {
       const text = cleanText.replace(IMAGE_PATH_ONLY_NOTE, '').replace(IMAGE_PARTIAL_PATH_NOTE, '').trim();
       const details = object(message.details);
       const attachments = snapshotAttachments(message, details, attaches);
+      const inputImages = readProcessImages(message.content, details.imageCount);
       // 不能因为「没有正文」就丢整条：只发附件 / 只发图片是合法消息
       // （桌面端 remote-command-router.ts:129 只在 text 与 markers 都为空时才拒绝）。
       if (!text && !attachments.length) return;
@@ -454,6 +481,7 @@ export function snapshotMessages(snapshot: SessionSnapshot): DisplayMessage[] {
         id: entry.uuid, role: isSystem ? 'system' : 'user', text,
         ...(isSystem ? { systemKind: String(details.kind ?? 'system') } : {}),
         ...(attachments.length ? { attachments } : {}),
+        ...(inputImages ? {inputImageCount: inputImages.count} : {}),
         ...(entry.out_of_context ? { outOfContext: true } : {}),
         ...(entry.image_stripped ? { imageStripped: true } : {}),
         ...(imagesPathOnly ? { imagesPathOnly: true } : {}),
@@ -493,6 +521,7 @@ export function snapshotMessages(snapshot: SessionSnapshot): DisplayMessage[] {
       const result = rawContent.startsWith(PERMISSION_MARKER) && presentation?.kind === 'permission_denied'
         ? rawContent.slice(rawContent.indexOf('\n') + 1) : rawContent;
       const nested = nestedCalls(message.nestedCalls);
+      const processImages = readProcessImages(message.content, message.imageCount ?? details.imageCount);
       const imagePath = typeof details.generatedImagePath === 'string' ? details.generatedImagePath : undefined;
       for (let i = messages.length - 1; i >= 0; i -= 1) {
         const target = messages[i];
@@ -505,6 +534,7 @@ export function snapshotMessages(snapshot: SessionSnapshot): DisplayMessage[] {
           if (nested) tool.nested = nested;
           if (typeof message.durationMs === 'number' && Number.isFinite(message.durationMs)) tool.durationMs = message.durationMs;
           if (imagePath) tool.imagePath = imagePath;
+          if (processImages) tool.processImages = processImages;
           break;
         }
       }

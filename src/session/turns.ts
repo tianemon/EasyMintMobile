@@ -1,4 +1,4 @@
-import type { DisplayBlock, DisplayMessage, DisplayTextBlock, DisplayToolBlock, DisplayUsage } from './messages';
+import type { DisplayBlock, DisplayMessage, DisplayTextBlock, DisplayToolBlock, DisplayUsage, ProcessImages } from './messages';
 
 /**
  * 回合结构：把「一条条 Pi 消息」还原成桌面端那样的「一次执行」。
@@ -8,20 +8,21 @@ import type { DisplayBlock, DisplayMessage, DisplayTextBlock, DisplayToolBlock, 
  *  - 前一条 assistant 已终态（`stopReason` 不是 `toolUse`）时又冒出 assistant，
  *    说明是自动续跑，另起一次执行；
  *  - 终态回合把「思考 / 工具 / 中间叙述」折进一行「用时 X」，只有最终结论留在气泡里；
- *  - 抽不出结论（被打断、只有中间叙述）时保留原始交错顺序，不折叠（桌面端 preserveSegments）。
+ *  - 抽不出结论（被打断、只有中间叙述）时保留原始交错顺序，单独折叠过程片段（桌面端 preserveSegments）。
  *
  * 手机端没有 StreamEntry，块直接挂在消息上，所以这里按 **块** 而不是按 entry 切片。
  * 纯函数、不引 react-native，便于 node:test 直接验（见 tests/turn-layout.test.mjs）。
  */
 
 export type ProcessItem =
+  | { kind: 'images'; key: string; previews: ProcessImages }
   | { kind: 'thinking'; key: string; text: string; running: boolean }
   /** 中间叙述：结束回合里会被折进过程，展开后仍按 markdown 渲染 */
   | { kind: 'commentary'; key: string; text: string }
   | { kind: 'tool'; key: string; tool: DisplayToolBlock; running: boolean };
 
 export type TurnPiece =
-  /** 过程片段：运行中折成一行摘要，展开按顺序回放 */
+  /** 过程片段：折成一行摘要，展开按顺序回放 */
   | { kind: 'process'; key: string; items: ProcessItem[]; running: boolean }
   /** 正文片段：运行中直接流式渲染（桌面端 RunningAssistantContent 的「无 key」切片） */
   | { kind: 'text'; key: string; text: string; messageId: string; tail: boolean };
@@ -63,7 +64,7 @@ export type DisplayRow =
  *
  *  - `running`：过程折一行摘要 + 正文流式（工具先行时也至少有这一行在动）
  *  - `folded`：已结束且抽出了结论 → 一行「用时 X ⌄」，展开回放过程（桌面端 CompletedExecution）
- *  - `flat`：抽不出结论（被打断 / 非终态 / 只有过程）→ 过程直接摊开（桌面端 preserveSegments）
+ *  - `flat`：抽不出结论（被打断 / 非终态 / 只有过程）→ 正文保持原位，过程按片段折叠（桌面端 preserveSegments）
  */
 export type TurnMode = 'running' | 'folded' | 'flat';
 
@@ -263,7 +264,7 @@ function buildTurnView(
   const durationMs = active ? undefined : turnDuration(startedAt, timeOf(last), last.durationMs, interrupted);
 
   // 先定「哪些块是结论」：口径见 conclusionKeys（被打断 / 非终态 / 只有中间叙述时一个都不选）。
-  // 一个都没有时保留原始交错顺序、不做折叠（桌面端 preserveSegments）。
+  // 一个都没有时保留原始交错顺序、不做整轮折叠（桌面端 preserveSegments）。
   const conclusions = conclusionKeys(inTurn, { active, interrupted, terminal: isTerminal(last) });
   const preserveSegments = !active && conclusions.size === 0;
 
@@ -283,6 +284,16 @@ function buildTurnView(
     pending.push(item);
     processCount += 1;
   };
+
+  // Like the desktop execution process, input images belong to the next assistant slice.
+  if (startMessage?.role === 'user' && !startMessage.imagesPathOnly && !startMessage.imageStripped && !startMessage.outOfContext) {
+    const images = (startMessage.attachments ?? []).filter(attachment => attachment.kind === 'image' && !!attachment.data);
+    const count = Math.max(startMessage.inputImageCount ?? 0, images.length);
+    if (count) {
+      const key = `${startMessage.id}:input-images`;
+      pushProcess({kind:'images', key, previews:{count, images}}, key);
+    }
+  }
 
   indices.forEach((messageIndex, position) => {
     const message = messages[messageIndex]!;
@@ -306,16 +317,19 @@ function buildTurnView(
         // 回合已结束却还是 running 的工具：不是「正在跑」，是「没等到结果」（中断/失败）——
         // 交给工具卡显示「未完成」，别让历史里永远转着圈（桌面端 ActivityState.unfinished 同义）
         : { kind: 'tool', key, tool: block, running: active && block.state === 'running' };
-      // 在 preserveSegments 下过程也要单独成段，才能保持与正文的原始先后
-      if (preserveSegments) { flush(); pendingKey = `process-${key}`; pending.push(item); processCount += 1; flush(); return; }
+      // 连续的过程条目共用一个折叠框；只有正文切开过程，与桌面端片段划分一致。
       pushProcess(item, key);
+      if (block.kind === 'tool' && block.processImages) {
+        const previewKey = `${key}:result-images`;
+        pushProcess({kind:'images', key:previewKey, previews:block.processImages}, previewKey);
+      }
     });
   });
   flush();
 
   const items = pieces.flatMap((piece) => piece.kind === 'process' ? piece.items : []);
   const summary = summarizeProcess(items, describe);
-  const firstItem = items.find((item) => item.kind === 'tool');
+  const firstItem = items.find((item) => item.kind === 'tool' || item.kind === 'images');
 
   return {
     key: `turn-${inTurn[0]!.id}`,
@@ -328,7 +342,7 @@ function buildTurnView(
     conclusion,
     processCount,
     summary: summary || PROGRESS_SUMMARY,
-    iconName: firstItem?.kind === 'tool' ? firstItem.tool.name : 'read',
+    iconName: firstItem?.kind === 'images' ? 'describe_image' : firstItem?.kind === 'tool' ? firstItem.tool.name : 'read',
     ...(last.usage ? { usage: last.usage } : {}),
     lastMessageId: last.id,
   };
@@ -336,7 +350,7 @@ function buildTurnView(
 
 /** 中间叙述没有运行态（永远是已完成的文本段），只有思考与工具可能还在跑 */
 function isItemRunning(item: ProcessItem): boolean {
-  return item.kind !== 'commentary' && item.running;
+  return (item.kind === 'thinking' || item.kind === 'tool') && item.running;
 }
 
 /**
@@ -345,7 +359,7 @@ function isItemRunning(item: ProcessItem): boolean {
  *  - 运行中 → 不选（正文都在流式渲染）；
  *  - 非终态（`stopReason` 缺失或还是 `toolUse`）→ 不选，桌面端 `!interrupted && !terminal` 直接返回空；
  *  - 被打断（`aborted` / `error`）→ **只认带 `final_answer` 标记的块**；没有标记就一个都不选，
- *    宁可把过程摊开（preserveSegments），也不把半截话当成结论；
+ *    保留正文与折叠过程的原始顺序（preserveSegments），不把半截话当成结论；
  *  - 正常终态 → 优先取**最后一条带 `final_answer` 的消息**里的标记块（桌面端 taggedIndex 从后往前找）；
  *    老会话没有标记，退回最后一条消息里所有非 commentary 正文。
  *

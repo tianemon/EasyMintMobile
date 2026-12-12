@@ -9,11 +9,10 @@ import { MiBoLiveCall } from "../mibo/MiBoLiveCall";
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react';
 import { BlurTargetView } from 'expo-blur';
 import { AmbientBackground } from '../components/AmbientBackground';
-import { Glass } from '../components/Glass';
-import { PressableScale } from '../components/PressableScale';
-import { ChevronIcon, Icon, MiBoTodosIcon, TasksIcon } from '../components/icons';
+import { ChatJumpButton } from '../components/ChatJumpButton';
+import { Icon, MiBoTodosIcon, TasksIcon } from '../components/icons';
 import { FloatingHeader, Header, HeaderAction, HEADER_HEIGHT, HEADER_ACTION_ICON_SIZE } from '../components/Header';
-import { Alert, ActivityIndicator, AppState, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ActivityIndicator, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReactionPicker, UserMessageMenu, type MessageMenuPoint } from '../components/MiBoMessageActions';
@@ -27,7 +26,7 @@ import { cancelRecording, discardRecording, startRecording, stopRecording, trans
 import type { VoicePhase } from '../voice/voice-input';
 import type { Dispatch, SetStateAction } from 'react';
 import { loadVoiceKey } from '../security/voice-key-store';
-import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
+import { ChatViewport, useChatDock } from '../hooks/useChatDock';
 import { makeCommonStyles } from '../theme/commonStyles';
 import type { ThemeColors } from '../theme/tokens';
 import { tabBarHeight } from '../theme/layout';
@@ -93,7 +92,7 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);
   const insets = useSafeAreaInsets();
-  const keyboardHeight = useKeyboardHeight();
+  const { viewportProps, floaterBottom, floatingHeight, floatingProps } = useChatDock(bottomInset);
   const { colors } = useTheme();
   /** 输入卡与顶部条的玻璃模糊目标（Android 必须显式给，见 ChatScreen） */
   const blurTarget = useRef<View>(null);
@@ -139,6 +138,7 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
   const [deliveryNotice, setDeliveryNotice] = useTransientNotice();
   const [voice, setVoice] = useState<VoicePhase>('idle');
   const [voiceError, setVoiceError] = useTransientNotice();
+  const [attachmentNotice, setAttachmentNotice] = useTransientNotice();
   const segmentRef = useRef(segment);
   segmentRef.current = segment;
   const dictationOwner=JSON.stringify([instanceId,mibo.active?.deviceId,mibo.view?.generation,segment,!!coveredBySettings]);
@@ -210,8 +210,6 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
   }, [mibo.openDelivery,scope,actionOnce,fetchOnce]);
   /** 任务详情提到这里：返回键要能先关它（MiBoTasks 内部持有的话，App 的返回键看不见） */
   const [taskDetail, setTaskDetail] = useState<MiBoTaskDetail>();
-  /** 输入卡是浮在列表上方的：量出实际高度给列表留底部内边距 */
-  const [floatingHeight, setFloatingHeight] = useState(0);
   const detailRef = useRef(taskDetail);
   detailRef.current = taskDetail;
 
@@ -242,6 +240,25 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
     void mibo.markRead();
   }, [coveredBySettings, instanceId, olderViewFor, segment, mibo.phase, mibo.view?.replyCount, mibo.markRead]);
 
+  // 草稿在 App 中，稳定列表的操作引用，避免每次输入都重新渲染历史消息。
+  const supportsMessageReply = mibo.view?.supportsMessageReply === true;
+  const startQuote = useCallback((message: MintBotChatMessage) => {
+    const ref = supportsMessageReply ? message.ref : undefined;
+    if (message.ref.startsWith('pending:') || (!ref && !message.noticeId)) return;
+    const excerpt = message.text || message.attachments || message.attachedFileNames?.join('、')
+      || message.files?.map(file => file.path.split(/[/\\]/).at(-1)).join('、')
+      || (message.imageCount ? '[图片]' : '[附件]');
+    const text = excerpt.slice(0, 2000);
+    const preview = ref ? { ref, role: message.role, text, ...(excerpt.length > 2000 ? { truncated:true as const } : {}) } : undefined;
+    setQuoted({ preview, noticeId: ref ? undefined : message.noticeId, text, scope: quoteScope });
+  }, [quoteScope, supportsMessageReply]);
+  const replyTo = mibo.canSend ? startQuote : undefined;
+  const saveFromChat = useCallback((id: string) => { void openDelivery(id, true); }, [openDelivery]);
+  const openTopic = useCallback((topicId: string) => {
+    setTopicJump(topicId);
+    setSegment('tasks');
+  }, []);
+
   if (mibo.phase === 'unpaired') {
     return (
       <View style={[commonStyles.fill, { paddingTop: insets.top }]}>
@@ -256,7 +273,16 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
   }
 
   // Temporary feedback must not take ownership of retry/pairing actions.
-  const temporaryNotice = voiceError || deliveryNotice || mibo.actionError;
+  const pickAttachment = (picker: typeof pickFiles) => {
+    const owner = latest.current.owner;
+    setAttachmentNotice('');
+    void picker().then((files) => {
+      if (owner === latest.current.owner && files.length) return latest.current.mibo.addAttachments(files);
+    }).catch((reason: unknown) => {
+      if (owner === latest.current.owner) setAttachmentNotice(uiCopy(reason instanceof Error ? reason.message : '未能读取附件'));
+    });
+  };
+  const temporaryNotice = voiceError || attachmentNotice || deliveryNotice || mibo.actionError;
   const notice = temporaryNotice || (NOTICES[mibo.phase] ?? mibo.view?.inputError);
   const action = temporaryNotice ? undefined
     : mibo.phase === 'offline' ? { label: '重试', onPress: mibo.retry }
@@ -264,29 +290,10 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
     : undefined;
   const name = mibo.view?.profile.name ?? 'MiBo';
   const bodyTop = insets.top + HEADER_HEIGHT;
-  /**
-   * 底部浮层距屏幕底的距离。
-   * 键盘收起时要让开底栏（44）；键盘弹起时不能再让——Android 的 KeyboardAvoidingView 已经把内容收缩到
-   * 键盘上方，再留 44 就是输入卡与键盘之间那条空隙；iOS 的 KAV 是 padding 模式，绝对定位的浮层不会动，
-   * 得自己抬一个键盘高度。
-   */
-  // 两平台都取 0：KeyboardAvoidingView 已把内容收缩到键盘上方（iOS 的 padding 同样让内部 fill 容器变矮），
-  // 再按键盘高度抬一次会形成「两个键盘高」的间隙。
-  const floaterBottom = keyboardHeight > 0 ? 0 : bottomInset;
-  const replyTo = mibo.canSend ? (message: MintBotChatMessage) => {
-    const ref = mibo.view?.supportsMessageReply === true ? message.ref : undefined;
-    if (message.ref.startsWith('pending:') || (!ref && !message.noticeId)) return;
-    const excerpt = message.text || message.attachments || message.attachedFileNames?.join('、')
-      || message.files?.map(file => file.path.split(/[/\\]/).at(-1)).join('、')
-      || (message.imageCount ? '[图片]' : '[附件]');
-    const text = excerpt.slice(0, 2000);
-    const preview = ref ? { ref, role: message.role, text, ...(excerpt.length > 2000 ? { truncated:true as const } : {}) } : undefined;
-    setQuoted({ preview, noticeId: ref ? undefined : message.noticeId, text, scope: quoteScope });
-  } : undefined;
   // 与项目聊天页同款：键盘弹起时整页收缩，浮在底部的输入卡跟着上移（否则被输入法盖住）；
   // 消息区包在 BlurTargetView 里，顶部标题条与输入卡的玻璃才有东西可模糊。
   return (
-    <KeyboardAvoidingView style={commonStyles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
+    <ChatViewport {...viewportProps}>
     <View style={commonStyles.fill}>
       <BlurTargetView ref={blurTarget} style={[StyleSheet.absoluteFill, styles.blurTarget]}>
         {/* Android 的模糊目标要自带一份环境底（玻璃模糊的是这层内容，不是 App 根那层） */}
@@ -298,12 +305,12 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
               <MiBoChat actionsRef={chatActions} key={quoteScope} messages={mibo.messages} outgoing={mibo.outgoing} onRetry={mibo.canSend ? mibo.retrySend : undefined} voiceCards={cards} name={name} avatarStyle={mibo.view?.profile.style}
                 bottomInset={floatingHeight + floaterBottom} topInset={bodyTop}
                 onPressAvatar={onOpenMiBoSettings} onAwayFromBottomChange={onAwayFromBottomChange}
-                activity={activity} readReceiptIds={coveredBySettings ? noReadReceipts : (mibo.readReceiptIds ?? noReadReceipts)} hasOlder={mibo.view.hasOlder} onLoadOlder={() => { void mibo.loadOlder(); }}
+                activity={activity} readReceiptIds={coveredBySettings ? noReadReceipts : (mibo.readReceiptIds ?? noReadReceipts)} hasOlder={mibo.view.hasOlder} onLoadOlder={mibo.loadOlder}
                 rpc={mibo.rpc} onReply={replyTo} onUserMenu={openUserMenu}
-                supportsMessageReply={mibo.view?.supportsMessageReply === true}
+                supportsMessageReply={supportsMessageReply}
                 onReact={mibo.canSend && mibo.view?.supportsUserReactions ? openReaction : undefined}
-                onOpenDelivery={(id) => { void openDelivery(id); }} onSaveDelivery={(id) => { void openDelivery(id,true); }}
-                onOpenTopic={(topicId) => { setTopicJump(topicId); setSegment('tasks'); }} />
+                onOpenDelivery={openDelivery} onSaveDelivery={saveFromChat}
+                onOpenTopic={openTopic} />
             ) : (
               <View style={[commonStyles.center, styles.empty]}>
                 {mibo.phase === 'connecting'
@@ -343,17 +350,11 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
           right={action} onOpenSettings={onOpenSettings} />} />
       {/* The button must be outside its own native backdrop target. */}
       {segment === 'chat' && !!instanceId && !!mibo.view && olderViewFor === instanceId &&
-        <PressableScale accessibilityLabel="回到底部" hitSlop={4}
-          onPress={() => chatActions.current?.scrollToBottom()}
-          style={[styles.jump, { bottom: floatingHeight + floaterBottom + 8 }]}>
-          <Glass variant="liquid" blur composerOptics blurTarget={blurTarget} radius={20} intensity={8}
-            sheen={false} elevated={false} fill={colors.liquidClearFill} style={styles.jumpGlass}>
-            <View style={styles.jumpIcon}><ChevronIcon size={18} direction="down" color={colors.textPrimary} /></View>
-          </Glass>
-        </PressableScale>}
+        <ChatJumpButton align="end" blurTarget={blurTarget} bottom={floatingHeight + floaterBottom + 8}
+          onPress={() => chatActions.current?.scrollToBottom()} />}
       {segment === 'chat' && (
         <View style={[styles.floating, { bottom: floaterBottom }]} pointerEvents="box-none"
-          onLayout={(event) => setFloatingHeight(event.nativeEvent.layout.height)}>
+          {...floatingProps}>
           {!!quoted && (
             <View style={styles.quoteLane}>
               <View style={styles.quoteRow}>
@@ -371,8 +372,8 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
           <MiBoComposer draft={draft} busy={!!mibo.view?.busy} supportsContinuousChat={mibo.view?.supportsContinuousChat}
             sendDisabled={!mibo.canSend || (mibo.view?.supportsContinuousChat !== true && mibo.sending)}
             attachments={mibo.attachments}
-            onAddImage={() => { void pickImages().then((files) => mibo.addAttachments(files)); }}
-            onAddFile={() => { void pickFiles().then((files) => mibo.addAttachments(files)); }}
+            onAddImage={() => pickAttachment(pickImages)}
+            onAddFile={() => pickAttachment(pickFiles)}
             onRemoveAttachment={(id) => { void mibo.removeAttachment(id); }}
             attachmentImage={(id) => mibo.attachmentImage(id) ?? Promise.resolve(undefined)}
             voice={voice} ownTurnActive={mibo.hasLiveView && !!mibo.view?.turnId} onVoice={() => { void dictation.toggle(); }} blurTarget={blurTarget}
@@ -419,7 +420,7 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
         </View>
       </Modal>
     </View>
-    </KeyboardAvoidingView>
+    </ChatViewport>
   );
 }
 
@@ -444,9 +445,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   empty: { paddingHorizontal: space.s6 },
   // bottom 由 floaterBottom 动态给（键盘弹起时不能再让开底栏）
   floating: { position: 'absolute', left: 0, right: 0 },
-  jump: { position: 'absolute', right: chatInset, width: 40, height: 40 },
-  jumpGlass: { width: 40, height: 40 },
-  jumpIcon: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   notice: {
     alignSelf: 'center', maxWidth: '88%',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s3,

@@ -275,6 +275,10 @@ export function toolStatusTargeted(name: string, input: Record<string, unknown> 
  * 放在这里而不是 turns.ts，是为了让 turns.ts 保持纯结构（不依赖工具文案表）。
  */
 export function describeProcessItem(item: ProcessItem): { text: string; label: string } {
+  if (item.kind === 'images') {
+    const label = `查看图片 · ${item.previews.count} 张`;
+    return {text:label, label};
+  }
   if (item.kind === 'thinking') return { text: '思考过程', label: '思考过程' };
   if (item.kind === 'commentary') return { text: '中间结论', label: '中间结论' };
   // 三种「未完成」要分开：还在跑、跑完但失败、回合结束了仍没有结果（中断）

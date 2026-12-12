@@ -11,8 +11,10 @@ import type { TabKey } from './src/components/BottomTabs';
 import { LoadingView } from './src/components/LoadingView';
 import { MobileTypography } from './src/components/Typography';
 import type { ComposerProps } from './src/components/Composer';
+import { parseAccountUsage } from './src/session/account-usage';
 import { parsePairingUri } from './src/connection/pairing-uri';
 import { pairWithPc, RemoteClient } from './src/connection/remote-client';
+import { randomId } from './src/security/crypto';
 import { loadSelfName, saveSelfName } from './src/security/device-name-store';
 import type {
   BackgroundAgent, BackgroundShell, ModelCapabilities, OpenProject, PendingAsk, PermissionMode,
@@ -52,6 +54,8 @@ import type { SessionActionsStore } from './src/session/useSessionActions';
 import { makeCommonStyles } from './src/theme/commonStyles';
 import { ThemeProvider, useTheme, useThemedStyles } from './src/theme/theme-context';
 import type { AskAnswer, ComposerControl, ConnectionStatus, ContextUsage, Page } from './src/types';
+
+import { useAndroidUpdate } from './src/updates/use-android-update';
 
 void SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ duration: 220, fade: true });
@@ -100,6 +104,8 @@ function AppContent() {
   const [models, setModels] = useState<ModelCapabilities | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  // 设置页由用户主动检查，避免同时弹出启动更新提示。
+  useAndroidUpdate(bootReady && themeReady && settingsSection === null);
   const [bottomNavHeight, setBottomNavHeight] = useState(tabBarHeight);
   const scanReturnPage = useRef<Page | null>(null);
   const openGeneralSettings = useCallback(() => { Keyboard.dismiss(); setSettingsSection('general'); }, []);
@@ -572,6 +578,31 @@ function AppContent() {
       thinking: resolveThinkingLevel(current.thinking, available),
     }));
   }, [activeModelCapabilities, activeSessionId, patchRuntime]);
+  const readAccountUsage = useMemo(() => {
+    if (connection !== 'connected' || !client || !project || !models?.features?.accountUsage || !activeModelProvider) return undefined;
+    const providerId = activeModelProvider.id;
+    const projectId = project.id;
+    return async () => parseAccountUsage(await client.command<unknown>('account.usage', {
+      projectId, data: { providerId },
+    }));
+  }, [connection, client, project, models?.features?.accountUsage, activeModelProvider]);
+  const optimizePrompt = useMemo(() => {
+    if (connection !== 'connected' || !client || !project?.id || !models?.features?.promptOptimization || !activeModelProvider) return undefined;
+    const scope = { projectId: project.id, sessionId: session?.sessionId };
+    const selectedModel = model || activeModelProvider.currentModel || undefined;
+    return async (prompt: string, signal: AbortSignal) => {
+      if (signal.aborted) return '';
+      const requestId = randomId();
+      const cancel = () => { void client.command('prompt.optimize.cancel', { ...scope, data: { requestId }, timeoutMs: 4_000 }).catch(() => {}); };
+      signal.addEventListener('abort', cancel, { once: true });
+      try {
+        const result = await client.command<{ text: string }>('prompt.optimize', {
+          ...scope, data: { requestId, prompt, model: selectedModel, thinkingLevel: thinking },
+        });
+        return !signal.aborted && typeof result.text === 'string' ? result.text.trim() : '';
+      } finally { signal.removeEventListener('abort', cancel); }
+    };
+  }, [connection, client, project?.id, session?.sessionId, models?.features?.promptOptimization, activeModelProvider, model, thinking]);
   const permissionLabel = permission === 'readonly' ? '只读' : permission === 'full' ? '完全访问' : '标准';
 
   // 输入卡的 props 保持引用稳定：流式期间 App 每帧重渲染，props 不变时 memo(Composer) 直接跳过整块输入卡。
@@ -579,11 +610,10 @@ function AppContent() {
   const composerHandlers = useMemo(() => ({
     onDraftChange: setDraft,
     onControlChange: setComposerControl,
-    onSend: () => void actions.send(),
+    onSend: (text?: string) => void actions.send(text),
     onStop: () => void actions.stop(),
-    onSelectModel: (modelId: string) => void actions.setRemoteSetting('model', modelId),
+    onSelectModel: (modelId: string, level?: string) => actions.setRemoteSetting('model', modelId, level),
     onSelectPermission: (mode: PermissionMode) => void actions.setRemoteSetting('permission', mode),
-    onSelectThinking: (level: string) => void actions.setRemoteSetting('thinking', level),
     // 上限判定收进 appendAttachments（与桌面端同源），这里只负责落 state 与提示。
     // 读 attachments 快照而非函数式更新，是为了能拿到 notice 向用户说明超限原因；
     // 选择器是系统模态，两次选取不会并发，快照不会过期。
@@ -598,9 +628,12 @@ function AppContent() {
 
   const composer: ComposerProps = useMemo(() => ({
     draft, attachments, running, compacting, hasSession: !!session, permission, permissionLabel, thinking, thinkingOptions, model,
-    provider: activeModelProvider, contextPercent: contextUsage.percent, contextWindow: contextUsage.maxTokens ?? null, control: composerControl,
+    dictationOwner: JSON.stringify([activePcId, project?.id, activeSessionId, settingsSection]),
+    provider: activeModelProvider, readAccountUsage, optimizePrompt,
+    accountUsageScope: JSON.stringify([activePcId, project?.id, activeModelProvider?.id]),
+    contextPercent: contextUsage.percent, contextWindow: contextUsage.maxTokens ?? null, control: composerControl,
     ...composerHandlers,
-  }), [activeModelProvider, attachments, compacting, composerControl, composerHandlers, contextUsage.maxTokens, contextUsage.percent, draft, model,
+  }), [activeModelProvider, readAccountUsage, optimizePrompt, activePcId, activeSessionId, project?.id, settingsSection, attachments, compacting, composerControl, composerHandlers, contextUsage.maxTokens, contextUsage.percent, draft, model,
     permission, permissionLabel, running, session, thinking, thinkingOptions]);
 
   if (!bootReady || !themeReady) return null;

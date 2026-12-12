@@ -118,11 +118,11 @@ test('附件口径与桌面端一致：最多 6 个、图片 4MB、文本 16KB',
 
   const text = attachmentFormat('notes.md');
   assert.equal(text.limit, 16 * 1024);
-  assert.throws(() => checkAttachmentSize(16 * 1024 + 1, text), /单个文本附件不能超过 16 KB/);
+  assert.throws(() => checkAttachmentSize(16 * 1024 + 1, text), /单个文档不能超过 16 KB/);
 
   // 不认识的扩展名一律拒；入口明确是「文件」时连图片也不收
-  assert.throws(() => attachmentFormat('a.pdf'), /请选择支持的图片或文本文件/);
-  assert.throws(() => attachmentFormat('a.png', '', 'file'), /请选择支持的文本文件/);
+  assert.throws(() => attachmentFormat('a.pdf'), /请选择支持的图片或文档/);
+  assert.throws(() => attachmentFormat('a.png', '', 'file'), /TXT、Markdown、CSV、JSON 等支持的文档/);
   assert.throws(() => attachmentFormat('a.gif', 'image/gif', 'image'), /请选择支持的图片文件/);
 });
 

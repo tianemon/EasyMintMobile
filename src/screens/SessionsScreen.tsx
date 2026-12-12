@@ -1,3 +1,4 @@
+import { BottomPull, listOverScrollMode } from '../components/BottomPull';
 import type { RefObject } from 'react';
 import { BlurTargetView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -5,7 +6,6 @@ import { AmbientBackground } from '../components/AmbientBackground';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { Text } from '../components/Typography';
 import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
-import { Glass } from '../components/Glass';
 import { NewSessionFab } from '../components/NewSessionFab';
 import { ProjectTitle } from '../components/ProjectTitle';
 import { SessionRow } from '../components/SessionRow';
@@ -35,7 +35,6 @@ type SessionsScreenProps = {
 /**
  * 二级：某个项目的会话列表。
  *
- * 无边框列表：没有卡片底色、描边和圆角，行与行之间只有一条左右内缩的分隔线。
  * 归档会话仍保留在电脑上，不进入手机的会话列表。
  */
 export function SessionsScreen(props: SessionsScreenProps) {
@@ -52,18 +51,21 @@ function SessionsScreenBody(props: SessionsScreenProps) {
 
   return <View style={commonStyles.fill}>
     <BlurTargetView ref={props.blurTarget} style={commonStyles.fill}>
-    <AmbientBackground style={{ bottom: -insets.bottom }} />
-    <FlatList
-      style={styles.listFlex}
-      data={visible}
-      keyExtractor={(item) => item.sessionId}
-      contentContainerStyle={[styles.list, { paddingTop: insets.top + HEADER_HEIGHT + 4, paddingBottom: listBottomPadding(bottomInset, !!project) }]}
-      refreshControl={<RefreshControl progressViewOffset={insets.top + HEADER_HEIGHT} refreshing={props.refreshing} onRefresh={props.onRefresh}
-        tintColor={colors.textMuted} colors={[colors.textMuted]} />}
-      ListEmptyComponent={<Text style={commonStyles.empty}>当前项目还没有会话</Text>}
-      renderItem={({ item, index }) => <SessionRow session={item} first={index === 0}
-        onPress={() => props.onOpenSession(item)} onLongPress={() => props.onLongPressSession(item)} />}
-    />
+      <AmbientBackground style={{ bottom: -insets.bottom }} />
+      <BottomPull>
+        <FlatList
+          overScrollMode={listOverScrollMode}
+          style={styles.listFlex}
+          data={visible}
+          keyExtractor={(item) => item.sessionId}
+          contentContainerStyle={[styles.list, { paddingTop: insets.top + HEADER_HEIGHT + 4, paddingBottom: listBottomPadding(bottomInset, !!project) }]}
+          refreshControl={<RefreshControl progressViewOffset={insets.top + HEADER_HEIGHT} refreshing={props.refreshing} onRefresh={props.onRefresh}
+            tintColor={colors.textMuted} colors={[colors.textMuted]} />}
+          ListEmptyComponent={<Text style={commonStyles.empty}>当前项目还没有会话</Text>}
+          renderItem={({ item }) => <SessionRow session={item}
+            onPress={() => props.onOpenSession(item)} onLongPress={() => props.onLongPressSession(item)} />}
+        />
+      </BottomPull>
     </BlurTargetView>
     <FloatingHeader topInset={insets.top} blurTarget={props.blurTarget}
       onBack={props.onBack} onOpenSettings={props.onOpenSettings}

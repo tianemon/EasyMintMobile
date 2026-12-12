@@ -23,6 +23,9 @@ export type CommandName =
   | 'shell.readLog'
   | 'delegation.stop'
   | 'capability.models'
+  | 'account.usage'
+  | 'prompt.optimize'
+  | 'prompt.optimize.cancel'
   | 'mibo.pairing';
 
 export interface PairingOffer {
@@ -146,7 +149,7 @@ export interface BackgroundAgent {
 }
 
 export interface ModelCapabilities {
-  features?: { sessionView?: boolean; projectBrowse?: boolean };
+  features?: { sessionView?: boolean; projectBrowse?: boolean; accountUsage?: boolean; promptOptimization?: boolean };
   currentProvider: string | null;
   providers: Array<{
     id: string;
