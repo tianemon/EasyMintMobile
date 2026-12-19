@@ -37,7 +37,7 @@ export function run(command, args, cwd = projectRoot) {
 }
 
 /**
- * 原生工程与 app.json / package.json 一致时跳过 expo prebuild——与 build-apk.mjs 同一判据，
+ * 原生工程与配置和启动图标素材一致时跳过 expo prebuild——与 build-apk.mjs 同一判据，
  * 只是标记落在 ios/ 下（两端各自独立）。prebuild 会清掉 ios/ 目录使 Pods 与编译缓存失效，
  * 是重复构建慢的主因。
  */
@@ -46,9 +46,11 @@ export function ensurePrebuild() {
   const inputs = createHash('sha256')
     .update(readFileSync(join(projectRoot, 'app.json')))
     .update(readFileSync(join(projectRoot, 'package.json')))
+    .update(readFileSync(join(projectRoot, 'assets/brand/splash-logo.png')))
+    .update(readFileSync(join(projectRoot, appConfig.icon)))
     .digest('hex');
   if (existsSync(marker) && readFileSync(marker, 'utf8').trim() === inputs) {
-    console.log('原生工程与 app.json/package.json 一致，跳过 expo prebuild');
+    console.log('原生工程与配置和启动图标素材一致，跳过 expo prebuild');
     return;
   }
   run(join(projectRoot, 'node_modules', '.bin', 'expo'), ['prebuild', '--platform', 'ios', '--no-install']);

@@ -17,6 +17,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import org.json.JSONObject
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -157,7 +158,12 @@ class MiBoLinkModule : Module() {
           return@AsyncFunction
         }
       }
-      val call = clientFor(fingerprint).newCall(builder.build())
+      // /chat 包含主机密钥等敏感配置，禁止把带凭证的请求转投到另一个地址或 HTTP。
+      val client = clientFor(fingerprint)
+      val request = builder.build()
+      val call = if (request.url.encodedPath in setOf("/chat", "/config"))
+        client.newBuilder().followRedirects(false).followSslRedirects(false).build().newCall(request)
+      else client.newCall(request)
       // 与桌面端 rpcRequest 的 12 秒一致；client 本身不设读超时（WebSocket 要长连）。
       // 传了 timeoutMs 就按它来：上传附件（最大 4MB 的 base64）在慢 Wi-Fi 下 12 秒不够。
       val timeout = timeoutMs?.toLong()?.takeIf { it > 0 } ?: REQUEST_TIMEOUT_SECONDS * 1000
@@ -321,6 +327,25 @@ class MiBoLinkModule : Module() {
           else sendEvent("onFailure", mapOf("message" to message, "status" to (response?.code ?: 0)))
         }
       })
+    }
+
+    // Only a foreground chat subscribes. This is not an arbitrary WebSocket send API.
+    AsyncFunction("subscribePetThrows") { chatGeneration: String?, subscriptionId: String? ->
+      val active = chatGeneration != null && subscriptionId != null
+      val value = JSONObject().put("active", active)
+      if (active) value.put("generation", chatGeneration).put("subscriptionId", subscriptionId)
+      val frame = JSONObject().put("channel", "mintbot:pet-throw-subscribe").put("value", value)
+      socket?.send(frame.toString()) == true
+    }
+
+    AsyncFunction("subscribePetStage") { generation: String, subscriptionId: String ->
+      val value = JSONObject().put("active", true).put("actions", true)
+        .put("generation", generation).put("subscriptionId", subscriptionId)
+      socket?.send(JSONObject().put("channel", "mintbot:pet-throw-subscribe").put("value", value).toString()) == true
+    }
+    AsyncFunction("confirmPetStart") { id: String, subscriptionId: String, started: Boolean ->
+      val value = JSONObject().put("id", id).put("subscriptionId", subscriptionId).put("started", started)
+      socket?.send(JSONObject().put("channel", "mintbot:pet-receipt").put("value", value).toString()) == true
     }
 
     AsyncFunction("close") {

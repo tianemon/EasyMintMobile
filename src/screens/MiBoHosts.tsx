@@ -45,8 +45,8 @@ export function MiBoHosts({ links, activeId, onSwitch, onRemove, onScan }: MiBoH
       })}
       {!!links.length && <View style={styles.divider} />}
       <Pressable style={styles.addRow} onPress={onScan} accessibilityRole="button">
-        <Text style={styles.add}>扫码添加主机</Text>
-        {!!links.length && <Text style={styles.addHint}>可以通过切换主机来连接其他 MiBo，不影响当前的聊天进度</Text>}
+        <Text style={styles.add}>扫码连接 MiBo 主机</Text>
+        <Text style={styles.addHint}>先连接电脑，再扫电脑「MiBo 设置 → 设备与权限」里的 MiBo 码</Text>
       </Pressable>
     </View>
   );

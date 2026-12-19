@@ -84,13 +84,7 @@ class LiveCallService : Service() {
           return Icon.createWithBitmap(Bitmap.createBitmap(bitmap, x, y, size, size))
         }
       }
-      val defaultAvatar = res.getIdentifier("assets_mibo_miboidle", "drawable", context.packageName)
-      val bitmap = if (defaultAvatar == 0) null else BitmapFactory.decodeResource(
-        res, defaultAvatar, BitmapFactory.Options().apply { inScaled = false },
-      )
-      return if (bitmap != null && bitmap.width >= 152 && bitmap.height >= 112)
-        Icon.createWithBitmap(Bitmap.createBitmap(bitmap, 40, 0, 112, 112))
-      else context.applicationInfo.icon.takeIf { it != 0 }?.let { Icon.createWithResource(context, it) }
+      return context.applicationInfo.icon.takeIf { it != 0 }?.let { Icon.createWithResource(context, it) }
     }
 
     internal fun setMuteState(id: String, muted: Boolean) {

@@ -40,3 +40,10 @@ test('a manual check never reports current for an invalid API response or a miss
       ({ ...release, assets: [{ ...asset, name, browser_download_url: url.replace(asset.name, name) }] })),
   ]) assert.equal(await check(data), undefined);
 });
+
+test('internal, malformed and missing native versions never call the public update feed', async () => {
+  const request = () => assert.fail('must not request public metadata');
+  for (const version of ['0.4.1-dev.1', '0.4.1-rc.2', 'not-a-version', null]) {
+    assert.equal(await fetchAndroidUpdate(version, request, new AbortController().signal), undefined);
+  }
+});

@@ -2,7 +2,8 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { AppState, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './Typography';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle } from 'react-native-svg';
+import { Gauge, Paperclip, PencilSparkles } from 'lucide-react-native';
 import type { ModelCapabilities, PermissionMode } from '../protocol/types';
 import type { AttachmentKind, DraftAttachment } from '../session/attachments';
 import { THINKING_LABELS } from '../session/thinking';
@@ -198,9 +199,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
       <Pressable accessibilityLabel="添加附件" accessibilityState={{ expanded: control === 'attachment' }}
         style={[styles.composerIconButton, control === 'attachment' && styles.composerControlActive]}
         onPress={() => props.onControlChange(control === 'attachment' ? null : 'attachment')}>
-        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={control === 'attachment' ? colors.textPrimary : colors.textMuted} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-        </Svg>
+        <Paperclip size={16} color={control === 'attachment' ? colors.textPrimary : colors.textMuted} strokeWidth={1.8} />
       </Pressable>
       <Pressable accessibilityLabel={`选择权限，当前 ${permissionLabel}`} style={[styles.composerIconButton, control === 'permission' && styles.composerControlActive]} onPress={() => props.onControlChange(control === 'permission' ? null : 'permission')}>
         <ComposerIcon kind="permission" permission={permission} active={control === 'permission'} />
@@ -212,18 +211,13 @@ export const Composer = memo(function Composer(props: ComposerProps) {
         style={[styles.composerIconButton, (!draft.trim() || compacting) && commonStyles.dim]}
         onPress={() => void optimizeDraft()}>
         {optimizing ? <SpinIcon size={16} color={colors.textPrimary} />
-          : <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.textSecondary} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <Path d="M10 3H8m7 2 4 4m1 6v4m2-2h-4M4 5v4M6 7H2m7-5v3m12.17 1.81a2.82 2.82 0 0 0-3.99-3.99L3.84 16.18a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.63l4.35-1.32a2 2 0 0 0 .83-.5z" />
-          </Svg>}
+          : <PencilSparkles size={16} color={colors.textSecondary} />}
       </Pressable>}
       {!!props.readAccountUsage && <Pressable accessibilityRole="button" accessibilityLabel="余额与额度"
         accessibilityState={{ expanded: control === 'usage' }}
         style={[styles.composerIconButton, control === 'usage' && styles.composerControlActive]}
         onPress={() => props.onControlChange(control === 'usage' ? null : 'usage')}>
-        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none"
-          stroke={control === 'usage' ? colors.textPrimary : colors.textMuted} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="m12 14 4-4M3.34 19a10 10 0 1 1 17.32 0" />
-        </Svg>
+        <Gauge size={18} color={control === 'usage' ? colors.textPrimary : colors.textMuted} />
       </Pressable>}
       {/* 上下文使用率环：点击浮出具体数值（PC 是同位置 hover 悬浮，手机无 hover 改点击） */}
       <Pressable accessibilityLabel={contextTipText} onPress={() => setShowContextTip((value) => !value)} style={styles.contextUsage}>

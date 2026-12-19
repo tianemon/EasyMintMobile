@@ -14,18 +14,6 @@ export function miboComposerAction(continuous: boolean | undefined, busy: boolea
   return busy && continuous !== true ? 'stop' : 'disabled';
 }
 
-// A durable send receipt does not say that the model has started this (or any) reply.
-export function miboChatActivity(live: boolean, view: {
-  busy: boolean; turnId?: string; supportsContinuousChat?: boolean; queuedRequestIds?: readonly string[];
-} | undefined) {
-  const queued = new Set<string>();
-  if (!live || !view) return {label: null, queued};
-  if (view.supportsContinuousChat !== true) return {label: null, queued};
-  if (Array.isArray(view.queuedRequestIds)) for (const id of view.queuedRequestIds) queued.add(id);
-  const label = !view.turnId && view.busy && view.queuedRequestIds === undefined ? '消息已排队' : null;
-  return {label, queued};
-}
-
 /** A local quote is display-only. The authoritative row replaces the whole placeholder. */
 export function withPendingChatMessages(live: readonly MintBotChatMessage[], outgoing: readonly Row[]): MintBotChatMessage[] {
   const arrived = new Set(live.filter(m => m.role === 'user').map(m => m.requestId));

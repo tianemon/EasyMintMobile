@@ -16,7 +16,7 @@ test('identity patch only writes changed fields, never unrelated host preference
   assert.throws(()=>identityEdit(base,'   ','maid'));
 });
 test('role edit uses revision captured on opening, not current remote revision', () => {
-  assert.deepEqual(roleEdit({revision:'old',rules:'keep',personality:'old'},'new','keep'),{role:{personality:'new',rules:'keep'},revision:'old'});
+  assert.deepEqual(roleEdit({revision:'old',rules:'keep'},'new'),{role:{rules:'new'},revision:'old'});
 });
 
 test('active host can grant role editing without granting identity changes', () => {

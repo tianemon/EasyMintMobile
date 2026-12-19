@@ -5,9 +5,21 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { DEFAULT_KEEP_COUNT, pruneOldApks } from './prune-apks.mjs';
+import { resolveAndroidBuildVersion } from './android-build-version.mjs';
 
 // 本仓库即移动端工程根（2026-09-18 起从 EasyMint 主仓库迁出为独立仓库）。
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const dryRun = args.at(-1) === '--dry-run';
+if (dryRun) args.pop();
+if (args.length && (args.length !== 2 || args[0] !== '--internal' || args[1].startsWith('-'))) {
+  throw new Error('用法：npm run apk -- [--internal X.Y.Z-dev[.N]|X.Y.Z-rc[.N]] [--dry-run]');
+}
+const config = JSON.parse(readFileSync(join(projectRoot, 'app.json'), 'utf8')).expo;
+if (dryRun) {
+  console.log(JSON.stringify(resolveAndroidBuildVersion(projectRoot, config.version, config.android.versionCode, args[1])));
+  process.exit(0);
+}
 const isWindows = process.platform === 'win32';
 /**
  * 只构建手机真正用得到的 ABI。
@@ -16,6 +28,8 @@ const isWindows = process.platform === 'win32';
  * 需要全架构包时：APK_ARCH=armeabi-v7a,arm64-v8a,x86,x86_64 npm run apk
  */
 const apkArch = process.env.APK_ARCH ?? 'arm64-v8a';
+const apkArchName = apkArch === 'arm64-v8a' ? 'arm64' : apkArch.includes(',') ? 'multi' : apkArch;
+if (!apkArch.split(',').every(abi => ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'].includes(abi))) throw new Error('APK_ARCH 含无效 ABI');
 const expo = join(projectRoot, 'node_modules', '.bin', isWindows ? 'expo.cmd' : 'expo');
 const gradle = join(projectRoot, 'android', isWindows ? 'gradlew.bat' : 'gradlew');
 // Expo prebuild 会重建 android/ 并删掉其中的 local.properties，构建机不一定导出 ANDROID_HOME——
@@ -57,7 +71,7 @@ function patchGradleProperties() {
 }
 
 /**
- * 原生工程与 app.json / package.json 一致时跳过 expo prebuild——
+ * 原生工程与配置和启动图标素材一致时跳过 expo prebuild——
  * prebuild 会重建整个 android/，使 Gradle 增量缓存失效（是重复构建慢的主因）。
  * 两者不一致（改了配置/依赖）或 android/ 不存在时照旧重建。
  */
@@ -66,9 +80,12 @@ function ensurePrebuild() {
   const inputs = createHash('sha256')
     .update(readFileSync(join(projectRoot, 'app.json')))
     .update(readFileSync(join(projectRoot, 'package.json')))
+    .update(readFileSync(join(projectRoot, 'assets/brand/splash-logo.png')))
+    .update(readFileSync(join(projectRoot, config.icon)))
+    .update(readFileSync(join(projectRoot, config.android.adaptiveIcon.foregroundImage)))
     .digest('hex');
   if (existsSync(marker) && readFileSync(marker, 'utf8').trim() === inputs) {
-    console.log('原生工程与 app.json/package.json 一致，跳过 expo prebuild（保留 Gradle 增量）');
+    console.log('原生工程与配置和启动图标素材一致，跳过 expo prebuild（保留 Gradle 增量）');
     return;
   }
   run(expo, ['prebuild', '--platform', 'android', '--no-install'], projectRoot);
@@ -77,7 +94,14 @@ function ensurePrebuild() {
 }
 
 ensurePrebuild();
-run(gradle, ['assembleRelease'], join(projectRoot, 'android'));
+const build = resolveAndroidBuildVersion(projectRoot, config.version, config.android.versionCode, args[1], { reserve: true });
+const gradleArgs = ['assembleRelease'];
+if (build.internal) gradleArgs.push(
+  '--init-script', join(projectRoot, 'scripts', 'android-internal.init.gradle'),
+  '-PeasyMintInternalVersion=' + build.version,
+  '-PeasyMintBaseVersionCode=' + build.versionCode,
+);
+run(gradle, gradleArgs, join(projectRoot, 'android'));
 
 const source = join(projectRoot, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 if (!existsSync(source)) throw new Error(`Gradle 构建完成，但没有找到 APK：${source}`);
@@ -86,8 +110,8 @@ const now = new Date();
 const pad = (value, width = 2) => String(value).padStart(width, '0');
 // 命名：EasyMint-yyyyMMddHHmmss.apk（时间取到秒，同一秒内不会产生两个包）
 const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-const outputDir = join(projectRoot, 'apk');
-const output = join(outputDir, `EasyMint-${stamp}.apk`);
+const outputDir = build.internal ? join(projectRoot, 'apk', 'internal') : join(projectRoot, 'apk');
+const output = join(outputDir, `EasyMint-${build.internal ? 'android-' + apkArchName + '-' + build.version : stamp}.apk`);
 mkdirSync(outputDir, { recursive: true });
 copyFileSync(source, output);
 

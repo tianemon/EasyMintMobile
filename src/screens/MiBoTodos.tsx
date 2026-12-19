@@ -1,7 +1,9 @@
 import { uiCopy } from '../components/ui-copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Keyboard, LayoutAnimation, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
+import { useReduceMotion } from '../components/useReduceMotion';
+import { CheckIcon } from '../components/icons';
 import { MAX_MIBO_TODO_TEXT, readTodos, todoTextChange, toggleTodo, writeTodo } from '../mibo/todos';
 import type { MiBoTodo, MiBoTodoChange, MiBoTodoRpc } from '../mibo/todos';
 import type { MiBoPhase } from '../mibo/useMiBo';
@@ -16,11 +18,13 @@ export function MiBoTodos({rpc, phase, supported, revision}: {
   const styles=useThemedStyles(makeStyles);
   const [rows,setRows]=useState<MiBoTodo[]>();
   const [completed,setCompleted]=useState(false);
-  const [editing,setEditing]=useState<MiBoTodo>();
+  const [editorMode,setEditorMode]=useState<'create'|MiBoTodo>();
+  const editing=editorMode==='create'?undefined:editorMode;
   const [draft,setDraft]=useState('');
   const [saving,setSaving]=useState(false);
   const [loadError,setLoadError]=useState('');
   const [saveError,setSaveError]=useState('');
+  const reduceMotion=useReduceMotion();
   const list=useRef<ScrollView>(null);
   const editor=useRef<TextInput>(null);
   const sequence=useRef(0);
@@ -33,6 +37,29 @@ export function MiBoTodos({rpc, phase, supported, revision}: {
     mounted.current=true;
     return ()=>{mounted.current=false;sequence.current++;};
   },[]);
+  const animateEditor=()=>{
+    if(!reduceMotion)LayoutAnimation.configureNext({
+      duration:190, create:{type:'easeOut',property:'opacity'}, update:{type:'easeInEaseOut'},
+      delete:{type:'easeIn',property:'opacity'},
+    });
+  };
+  function openEditor(todo?:MiBoTodo) {
+    if(!ready||pending.current||!rows)return;
+    if(!editorMode)animateEditor();
+    setDraft(todo?.text??'');
+    setEditorMode(todo??'create');
+    setSaveError('');
+    list.current?.scrollTo({y:0,animated:!reduceMotion});
+    if(editorMode)editor.current?.focus();
+  }
+  function closeEditor() {
+    Keyboard.dismiss();
+    animateEditor();
+    setDraft('');
+    setEditorMode(undefined);
+    setSaveError('');
+  }
+
   const refresh=useCallback(async()=>{
     if(!currentReady.current || pending.current)return;
     const request=++sequence.current;
@@ -60,7 +87,7 @@ export function MiBoTodos({rpc, phase, supported, revision}: {
       if(!mounted.current)return;
       setRows(previous=>[item,...(previous??[]).filter(row=>row.id!==item.id)]
         .sort((a,b)=>Number(a.completed)-Number(b.completed)||b.createdAt-a.createdAt));
-      if(fromEditor){setDraft('');setEditing(undefined);if(change.action==='create')setCompleted(false);}
+      if(fromEditor){closeEditor();if(change.action==='create')setCompleted(false);}
     }catch(reason){
       if(mounted.current)setSaveError(reason instanceof Error?reason.message:'待办未确认保存');
     }finally{
@@ -69,34 +96,42 @@ export function MiBoTodos({rpc, phase, supported, revision}: {
     }
   }
 
-  const input=todoTextChange(draft,editing);
+  const input=editorMode?todoTextChange(draft,editing):null;
+  const newDisabled=!ready||!rows||saving||!!editorMode;
   const visible=rows?.filter(row=>row.completed===completed)??[];
   const notice=phase==='connecting'?'正在连接 MiBo…'
     : phase!=='connected'&&phase!=='needs-model'?'主机未连接，待办暂不可更改'
     : supported===false?'当前 MiBo 主机版本不支持待办'
     : supported===undefined?'正在读取主机能力…':'';
   return <ScrollView ref={list} style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-    <View style={styles.tabs} accessibilityRole="tablist">
-      {[false,true].map(done=><Pressable key={String(done)} accessibilityRole="tab" accessibilityState={{selected:completed===done}}
-        style={({pressed})=>[styles.tab,pressed&&styles.tabPressed]} onPress={()=>setCompleted(done)}>
-        <Text style={[styles.tabLabel,completed===done&&styles.tabLabelActive]}>{done?'已完成':'待办中'}</Text>
-        <View style={[styles.tabIndicator,completed===done&&styles.tabIndicatorActive]} />
-      </Pressable>)}
+    <View style={styles.topRow}>
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {[false,true].map(done=><Pressable key={String(done)} accessibilityRole="tab" accessibilityState={{selected:completed===done}}
+          style={({pressed})=>[styles.tab,pressed&&styles.tabPressed]} onPress={()=>setCompleted(done)}>
+          <Text style={[styles.tabLabel,completed===done&&styles.tabLabelActive]}>{done?'已完成':'待办中'}</Text>
+          <View style={[styles.tabIndicator,completed===done&&styles.tabIndicatorActive]} />
+        </Pressable>)}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="新建待办" accessibilityState={{disabled:newDisabled}}
+        disabled={newDisabled} onPress={()=>openEditor()}
+        style={({pressed})=>[styles.newTouch,(newDisabled||pressed)&&styles.disabled]}>
+        <View style={styles.newPill} pointerEvents="none"><Text style={styles.label}>新建</Text></View>
+      </Pressable>
     </View>
     {!!notice&&<Text accessibilityLiveRegion="polite" style={styles.muted}>{notice}</Text>}
     {!!loadError&&<Pressable accessibilityRole="button" style={styles.action} onPress={()=>void refresh()} disabled={!ready||saving}>
       <Text style={styles.error}>{uiCopy(loadError)} · 点此重试</Text>
     </Pressable>}
     {ready&&!rows&&!loadError&&<ActivityIndicator color={colors.accent} accessibilityLabel="正在读取待办" />}
-    {ready&&rows&&<View style={styles.editor}>
-      <TextInput ref={editor} accessibilityLabel={editing?'编辑待办':'新待办'} placeholder={editing?'编辑待办':'添加一条待办'}
+    {rows&&editorMode&&<View style={styles.editor}>
+      <TextInput ref={editor} autoFocus accessibilityLabel={editing?'编辑待办':'新待办'} placeholder={editing?'编辑待办':'添加一条待办'}
         placeholderTextColor={colors.textMuted} value={draft} onChangeText={setDraft}
-        editable={!saving} maxLength={MAX_MIBO_TODO_TEXT} multiline style={styles.input} />
+        editable={ready&&!saving} maxLength={MAX_MIBO_TODO_TEXT} multiline style={styles.input} />
       <View style={styles.editorActions}>
-        {editing&&<Pressable accessibilityRole="button" style={styles.action} disabled={saving}
-          onPress={()=>{setDraft('');setEditing(undefined);setSaveError('');}}><Text style={styles.muted}>取消</Text></Pressable>}
-        <Pressable accessibilityRole="button" accessibilityState={{disabled:saving||!input}}
-          disabled={saving||!input} style={[styles.action,styles.saveAction,(saving||!input)&&styles.disabled]}
+        <Pressable accessibilityRole="button" style={styles.action} disabled={saving}
+          onPress={closeEditor}><Text style={styles.muted}>取消</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{disabled:!ready||saving||!input}}
+          disabled={!ready||saving||!input} style={[styles.action,styles.saveAction,(!ready||saving||!input)&&styles.disabled]}
           onPress={()=>{if(input)void save(input,true);}}>
           <Text style={styles.label}>{saving?'保存中…':editing?'保存':'添加'}</Text>
         </Pressable>
@@ -108,11 +143,11 @@ export function MiBoTodos({rpc, phase, supported, revision}: {
       <Pressable accessibilityRole="checkbox" accessibilityLabel={todo.text}
         accessibilityState={{checked:todo.completed,disabled:!ready||saving}}
         disabled={!ready||saving} onPress={()=>void save(toggleTodo(todo))} style={styles.check}>
-        <View style={[styles.box,todo.completed&&styles.checked]}>{todo.completed&&<Text style={styles.checkmark}>✓</Text>}</View>
+        <View style={[styles.box,todo.completed&&styles.checked]}>{todo.completed&&<CheckIcon size={13} color={colors.textInverse} />}</View>
       </Pressable>
       <Text style={[styles.todoText,todo.completed&&styles.completed]}>{todo.text}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={'编辑：'+todo.text}
-        disabled={!ready||saving} style={styles.action} onPress={()=>{setEditing(todo);setDraft(todo.text);setSaveError('');list.current?.scrollTo({y:0});editor.current?.focus();}}>
+        disabled={!ready||saving} style={styles.action} onPress={()=>openEditor(todo)}>
         <Text style={styles.muted}>编辑</Text>
       </Pressable>
     </View>)}
@@ -122,6 +157,9 @@ export function MiBoTodos({rpc, phase, supported, revision}: {
 const makeStyles=(colors:ThemeColors)=>StyleSheet.create({
   scroll:{flex:1},
   body:{paddingHorizontal:chatInset,paddingVertical:space.s4,gap:space.s2},
+  topRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:space.s2},
+  newTouch:{minHeight:44,minWidth:48,justifyContent:'center',alignItems:'stretch'},
+  newPill:{minHeight:28,paddingVertical:space.s1,paddingHorizontal:12,justifyContent:'center',alignItems:'center',borderRadius:radius.lg,backgroundColor:colors.surfaceHover},
   tabs:{flexDirection:'row',gap:space.s2},
   tab:{minHeight:44,paddingHorizontal:12,justifyContent:'center',alignItems:'center'},
   tabPressed:{opacity:.55},
@@ -142,7 +180,6 @@ const makeStyles=(colors:ThemeColors)=>StyleSheet.create({
   check:{width:44,minHeight:44,alignItems:'center',justifyContent:'center'},
   box:{width:18,height:18,borderWidth:1,borderColor:colors.textMuted,borderRadius:radius.full,alignItems:'center',justifyContent:'center'},
   checked:{backgroundColor:colors.accent,borderColor:colors.accent},
-  checkmark:{color:colors.textInverse,fontSize:fontSize.xs,fontWeight:'700'},
   todoText:{flex:1,minWidth:0,paddingVertical:space.s2,color:colors.textPrimary,fontSize:fontSize.base},
   completed:{color:colors.textMuted,textDecorationLine:'line-through'},
   empty:{color:colors.textMuted,fontSize:fontSize.sm,textAlign:'center',padding:space.s4},

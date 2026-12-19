@@ -49,6 +49,32 @@ test('OpenAI uses native delegation and never claims completion on a rejected ho
  call.stop();fire('session.closed');await call.done;
  }finally{call.stop();}
 });
+test('OpenAI 1.2 sends the saved owner address once at empty-history startup, never as a new message',async()=>{
+ const frames=[];
+ const socket={readyState:1,onopen:null,onmessage:null,onclose:null,onerror:null,
+   send(raw){frames.push(JSON.parse(raw));},close(){this.readyState=3;}};
+ const address='测试专用称呼';
+ const rules='仅在当前私人通话中直接称呼本人时使用以下称呼。\n'+JSON.stringify({address})+'\n配置里的工作规则';
+ const rpc=async(method,args)=>{
+   if(method==='view')return {generation:'owner-call',sequence:1,messages:[]};
+   if(args[0].kind==='seed')return {identity:{name:'MiBo',personality:'配置里的人格',rules},rows:[]};
+   return true;
+ };
+ const config={...c,provider:'openai',model:'gpt-live-1.2',voice:'voice_mobile_fixture'};
+ const call=new DirectCall(rpc,config,{connected:async()=>{},audio:()=>{},issue:()=>{}},randomUUID,()=>socket);
+ try {
+   await call.start();socket.onopen();
+   assert.equal(frames.length,1);
+   assert.equal(frames[0].type,'session.start');
+   const session=frames[0].session;
+   assert.equal(session.model,'gpt-live-1.2');
+   assert.deepEqual(session.audio.output.voice,{id:'voice_mobile_fixture'});
+   assert.deepEqual(session.input,[]);
+   assert.equal(session.instructions.split(address).length,2);
+   assert.match(session.instructions,/配置里的人格[\s\S]*配置里的工作规则/);
+ }finally{call.stop();socket.onmessage({data:JSON.stringify({type:'session.closed'})});await call.done;}
+});
+
 test('RN Android error then close preserves handshake HTTP code without leaking the raw reason',async(t)=>{
  let ws;class Fake{readyState=0;constructor(){ws=this;}close(){}}
  const logs=[],issues=[];t.mock.method(console,'warn',s=>logs.push(s));
@@ -115,7 +141,7 @@ for(const [delivery,spoken,eventType] of [
    await call.start();socket.onopen();
    assert.match(frames[0].session.instructions,/已说过的话.*原话.*新写一段/);
    assert.match(frames[0].session.instructions,/设置里的说话方式[\s\S]*设置里的交互规则/);
-   assert.match(frames[0].session.instructions,/处理中也用第一人称，说自己在做什么/);
+   assert.match(frames[0].session.instructions,/第一人称简短确认一次，等结果时不用反复报进度/);
    assert.doesNotMatch(frames[0].session.instructions,/病娇|傲娇|高冷/);
    emit({type:'session.updated',session:{model:c.model,delegation:{type:'client'}}});
    await new Promise(r=>setTimeout(r,5));
@@ -153,7 +179,7 @@ test('redial separates stored assistant speech from the new call without inventi
  assert.deepEqual(sessionStart({...c,provider:'openai'},'first','profile',[]).session.input,[]);
 });
 
-for(const provider of ['qwen','openai'])test(provider+' pending cues wait for silence and stop on caller speech, even with a stalled result RPC',async t=>{
+for(const provider of ['qwen','openai'])test(provider+' no timed speech while waiting on a stalled result RPC',async t=>{
  t.mock.timers.enable({apis:['setTimeout','Date'],now:1000});
  const flush=async()=>{for(let i=0;i<32;i++)await Promise.resolve();};
  const frames=[],issues=[];let settle;
@@ -162,20 +188,233 @@ for(const provider of ['qwen','openai'])test(provider+' pending cues wait for si
  const rpc=async(m,args)=>m==='view'?{generation:'g',sequence:1,messages:[]}:args[0]?.kind==='seed'?{identity:{},rows:[]}:m==='send'?'accepted':m==='voice-alpha-reply'?new Promise(r=>{settle=r;}):true;
  const call=new DirectCall(rpc,config,{connected:async()=>{},issue:s=>issues.push(s)},randomUUID,()=>ws);
  const emit=(type,other={})=>ws.onmessage({data:JSON.stringify({type,...other})});
- const waitCues=()=>frames.filter(x=>x.type==='session.commentary.append'&&x.content.includes('同一个 MiBo 的身份'));
+ const waitCues=()=>frames.filter(x=>x.type==='session.commentary.append');
  await call.start();ws.onopen();emit(provider==='qwen'?'session.updated':'session.started',{session:{model:config.model,delegation:{type:'client'}}});await flush();
  emit('session.input_transcript.delta',{event_id:'u1',delta:'帮我找资料',start_ms:0,end_ms:400});
  emit('session.delegation.created',provider==='qwen'?{offset_ms:400,delegation_id:'d'}:{offset_ms:400,delegation:{id:'d',target:'client'}});
  t.mock.timers.tick(1200);await flush();assert.equal(typeof settle,'function');
  assert.ok(!frames.some(x=>x.type==='session.thinking.append'&&x.content===''));
- t.mock.timers.tick(4999);assert.equal(waitCues().length,0);
- call.playback(.3);t.mock.timers.tick(1);assert.equal(waitCues().length,0);
- t.mock.timers.tick(2000);assert.equal(waitCues().length,1);
- assert.match(waitCues()[0].content,/第一人称.*只说有依据的进度/);
- assert.doesNotMatch(waitCues()[0].content,/说明还在等/);
- t.mock.timers.tick(10_000);assert.equal(waitCues().length,2);
+ assert.match(frames[0].session.instructions,/等结果时不用反复报进度/);
+ assert.doesNotMatch(frames[0].session.instructions,/概括说自己还在处理/);
+ t.mock.timers.tick(5000);await flush();assert.equal(waitCues().length,0);
+ t.mock.timers.tick(15000);await flush();assert.equal(waitCues().length,0);
  emit('session.input_transcript.delta',{event_id:'u2',delta:'等下',start_ms:21000,end_ms:21200});
- t.mock.timers.tick(12000);assert.equal(waitCues().length,2);
+ t.mock.timers.tick(60000);await flush();assert.equal(waitCues().length,0);
  settle({text:'已找到',relay:true});await flush();assert.equal(frames.filter(x=>x.type==='session.commentary.append'&&x.content.includes('已找到')).length,1);
  call.stop();emit('session.closed');await call.done;assert.deepEqual(issues,[]);
+});
+
+for(const mode of ['final','hangup','timeout'])test('linked voice task keeps its original request without intermediate speech: '+mode,async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:1000});
+ const flush=async()=>{for(let i=0;i<32;i++)await Promise.resolve();};
+ const frames=[],issues=[],submits=[],reads=[];
+ const ws={readyState:1,send(s){frames.push(JSON.parse(s));},close(){this.readyState=3;}};
+ let final=false;
+ const rpc=async(m,args)=>{
+   const a=args[0];
+   if(m==='view')return {generation:'g',sequence:1,messages:[]};
+   if(a?.kind==='seed')return {identity:{},rows:[]};
+   if(m==='send'){submits.push(a.requestId);return 'accepted';}
+   if(m==='voice-alpha-reply'){
+     reads.push(a);
+     if(reads.length===1)return null;
+     if(reads.length===3)throw Error('transient read failure');
+     if(final)return {text:'Windows CPU 12%',hasFiles:false,relay:true};
+     return {pending:true,text:reads.length===2?'':'已交给 Windows',hasFiles:false};
+   }
+   return true;
+ };
+ const call=new DirectCall(rpc,c,{connected:async()=>{},issue:s=>issues.push(s)},randomUUID,()=>ws);
+ const emit=(type,other={})=>ws.onmessage({data:JSON.stringify({type,...other})});
+ const tick=async(ms)=>{t.mock.timers.tick(ms);await flush();};
+ const spoken=()=>frames.filter(x=>x.type==='session.commentary.append');
+ await call.start();ws.onopen();emit('session.updated',{session:{model:c.model,delegation:{type:'client'}}});await flush();
+ emit('session.input_transcript.delta',{event_id:'u1',delta:'查一下 Windows 负载',start_ms:0,end_ms:400});
+ emit('session.delegation.created',{offset_ms:400,delegation_id:'d'});
+ await tick(1200);await tick(800);assert.equal(reads.length,2);
+ await tick(2999);assert.equal(reads.length,2);
+ await tick(1);await tick(3000);assert.equal(reads.length,4);
+ await tick(90_000);assert.equal(reads.length,5);
+ assert.deepEqual(issues,[]);assert.deepEqual(spoken(),[]);
+ if(mode==='timeout'){
+   await tick(600_000-96_800-1);assert.deepEqual(issues,[]);
+   await tick(1);assert.deepEqual(issues,['已提交，尚未收到结果']);
+ }
+ if(mode==='hangup'){call.stop();emit('session.closed');await call.done;}
+ const before=reads.length;final=true;await tick(3000);await tick(600_000);
+ assert.equal(submits.length,1);
+ for(const read of reads)assert.deepEqual(read,{generation:'g',requestId:submits[0]});
+ if(mode==='final'){
+   assert.equal(reads.length,before+1);assert.equal(spoken().length,1);
+   assert.equal(spoken()[0].delegation_id,'d');assert.match(spoken()[0].content,/Windows CPU 12%/);
+ }else{assert.equal(reads.length,before);assert.deepEqual(spoken(),[]);}
+ if(mode!=='timeout')assert.deepEqual(issues,[]);
+ if(mode!=='hangup'){call.stop();emit('session.closed');await call.done;}
+});
+
+for(const ended of [false,true])test('voice result deadline is independent of a stuck RPC; hangup='+ended,async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:1000});
+ const flush=async()=>{for(let i=0;i<32;i++)await Promise.resolve();};
+ const frames=[],issues=[],submits=[],reads=[],records=[];
+ let respond;
+ const ws={readyState:1,send(s){frames.push(JSON.parse(s));},close(){this.readyState=3;}};
+ const rpc=async(m,args,timeout)=>{
+   const arg=args[0];
+   if(m==='view')return {generation:'g',sequence:1,messages:[]};
+   if(arg?.kind==='seed')return {identity:{},rows:[]};
+   if(arg?.record)records.push(arg.record);
+   if(m==='send'){submits.push(arg.requestId);return 'accepted';}
+   if(m==='voice-alpha-reply'){reads.push([arg.requestId,timeout]);return new Promise(r=>{respond=r;});}
+   return true;
+ };
+ const call=new DirectCall(rpc,c,{connected:async()=>{},issue:s=>issues.push(s)},randomUUID,()=>ws);
+ const emit=(type,other={})=>ws.onmessage({data:JSON.stringify({type,...other})});
+ await call.start();ws.onopen();emit('session.updated',{session:{model:c.model,delegation:{type:'client'}}});await flush();
+ emit('session.input_transcript.delta',{event_id:'u',delta:'帮我找资料',start_ms:0,end_ms:400});
+ emit('session.delegation.created',{offset_ms:400,delegation_id:'d'});
+ t.mock.timers.tick(1200);await flush();assert.equal(submits.length,1);assert.deepEqual(reads,[[submits[0],10000]]);
+ if(ended){call.stop();emit('session.closed');await call.done;}
+ t.mock.timers.tick(90_000);await flush();
+ assert.deepEqual(issues,ended?[]:['已提交，尚未收到结果']);
+ respond({text:'late unique body',relay:true});await flush();
+ assert.ok(!JSON.stringify(frames).includes('late unique body'));
+ assert.equal(submits.length,1);assert.equal(reads.length,1);
+ if(!ended){call.stop();emit('session.closed');await call.done;}
+ assert.deepEqual(records.at(-1).diagnostics.map(x=>x.stage),['native','accepted',...(ended?[]:['timeout'])]);
+});
+
+test('three exact mobile receipts survive rejection, repeated error, wrong ACK type and retryable read error',async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:1000});
+ const flush=async()=>{for(let i=0;i<32;i++)await Promise.resolve();};
+ const frames=[],issues=[],requests=[],records=[],attempts=new Map();
+ const ws={readyState:1,send(s){frames.push(JSON.parse(s));},close(){this.readyState=3;}};
+ const rpc=async(m,args)=>{
+   const arg=args[0];
+   if(m==='view')return {generation:'g',sequence:1,messages:[]};
+   if(arg?.kind==='seed')return {identity:{},rows:[]};
+   if(arg?.record)records.push(arg.record);
+   if(m==='send'){requests.push(arg.requestId);return 'accepted';}
+   if(m==='voice-alpha-reply'){
+     const count=(attempts.get(arg.requestId)??0)+1;attempts.set(arg.requestId,count);
+     if(count===1)throw Error('temporary host read error');
+     const i=requests.indexOf(arg.requestId)+1;
+     return i===2?{text:'written only',published:true,delivery:'chat'}:{text:'verified '+i,relay:true};
+   }
+   return true;
+ };
+ const call=new DirectCall(rpc,c,{connected:async()=>{},issue:s=>issues.push(s)},randomUUID,()=>ws);
+ const emit=(type,other={})=>ws.onmessage({data:JSON.stringify({type,...other})});
+ await call.start();ws.onopen();emit('session.updated',{session:{model:c.model,delegation:{type:'client'}}});await flush();
+ for(let i=1;i<=3;i++){
+   emit('session.input_transcript.delta',{event_id:'u'+i,delta:'帮我找第 '+i+' 条',start_ms:10000*i,end_ms:10000*i+400});
+   emit('session.delegation.created',{offset_ms:10000*i+400,delegation_id:'d'+i});
+   t.mock.timers.tick(1200);await flush();t.mock.timers.tick(800);await flush();
+   const results=frames.filter(f=>f.delegation_id==='d'+i);
+   assert.equal(results.length,1);
+   assert.equal(results[0].type,i===2?'session.thinking.append':'session.commentary.append');
+   const id=results[0].event_id;
+   if(i===1){
+     emit('session.thinking.appended',{client_event_id:id});
+     emit('error',{error:{client_event_id:id,message:'private provider reason'}});
+     emit('error',{client_event_id:id});
+   }else{
+     emit(i===2?'session.thinking.appended':'session.commentary.appended',{client_event_id:id});
+     emit('error',{client_event_id:id});
+   }
+   await flush();
+ }
+ assert.deepEqual([...attempts.values()],[2,2,2]);assert.equal(requests.length,3);
+ assert.deepEqual(issues,['语音端未能接收这条结果，原请求没有重复提交。']);
+ call.stop();emit('session.closed');await call.done;
+ const diagnostics=records.at(-1).diagnostics.filter(x=>x.stage.startsWith('result-'));
+ assert.deepEqual(diagnostics.map(x=>[x.stage,x.requestId]),[
+   ['result-sent',requests[0]],['result-rejected',requests[0]],
+   ['result-sent',requests[1]],['result-acked',requests[1]],
+   ['result-sent',requests[2]],['result-acked',requests[2]],
+ ]);
+ assert.doesNotMatch(JSON.stringify(diagnostics),/private provider reason|written only|verified/);
+});
+
+test('only verified ordinary text on the same active GPT call is synced silently once',async()=>{
+ for(const provider of ['openai','qwen']){
+  const config={...c,provider,model:provider==='qwen'?c.model:'gpt-live-1.1'};
+  const frames=[],reads=[],issues=[];
+  const ws={readyState:1,send(s){frames.push(JSON.parse(s));},close(){}};
+  const rpc=async(m,args)=>{
+    if(m==='view')return {generation:'g',sequence:3,messages:[]};
+    if(args[0]?.kind==='seed')return {identity:{},rows:[]};
+    if(m==='voice-alpha-input'){
+      const ref=args[0];reads.push(ref);assert.ok(ref.id);
+      return ref.requestId==='foreign'?null:{accepted:true,imageCount:ref.requestId==='image'?1:0};
+    }
+    if(m==='voice-alpha-reply'){
+      assert.deepEqual(args,[{generation:'g',requestId:'approved'}]);
+      return {text:'主机确认结果',hasFiles:false};
+    }
+    if(m==='send')throw Error('must not send again');
+    return true;
+  };
+  const call=new DirectCall(rpc,config,{connected:async()=>{},issue:x=>issues.push(x)},randomUUID,()=>ws);
+  const emit=d=>ws.onmessage({data:JSON.stringify(d)});
+  await call.start();ws.onopen();
+  emit({type:provider==='openai'?'session.started':'session.updated',session:{model:config.model,delegation:{type:'client'}}});
+  await new Promise(r=>setTimeout(r,0));
+  try{
+    await call.absorbTyped({generation:'old',requestId:'other-generation',text:'不可分享'});
+    await call.absorbTyped({generation:'g',requestId:'foreign',text:'另一台设备'});
+    await call.absorbTyped({generation:'g',requestId:'image',text:'图片'});
+    const candidate={generation:'g',requestId:'approved',text:'确认过的文字 api_key=unsafe-example'};
+    await Promise.all([call.absorbTyped(candidate),call.absorbTyped(candidate)]);
+    await call.absorbTyped(candidate);
+    await new Promise(r=>setTimeout(r,0));
+    const silent=frames.filter(x=>x.type==='session.thinking.append');
+    assert.ok(!frames.some(x=>x.type==='session.commentary.append'));
+    if(provider==='openai'){
+      assert.deepEqual(reads.map(x=>x.requestId),['foreign','image','approved']);
+      assert.equal(silent.length,2);assert.ok(silent.every(x=>x.delegation_id===null));
+      assert.match(silent[0].content,/确认过的文字/);assert.match(silent[1].content,/主机确认结果/);
+      assert.doesNotMatch(JSON.stringify(silent),/unsafe-example|另一台设备/);
+      emit({type:'error',client_event_id:silent[0].event_id});
+      assert.deepEqual(issues,[]);
+    }else {assert.deepEqual(reads,[]);assert.deepEqual(silent,[]);}
+  }finally{call.stop();emit({type:'session.closed'});await call.done;}
+ }
+});
+
+for(const provider of ['openai','qwen'])test('inline '+provider+' relay is independent of archive lag and keeps the original request identity',async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:1000});
+ const flush=async()=>{for(let i=0;i<32;i++)await Promise.resolve();};
+ const frames=[],requests=[],archives=[];
+ const ws={readyState:1,send(s){frames.push(JSON.parse(s));},close(){this.readyState=3;}};
+ const hold=Promise.withResolvers();
+ const rpc=async(m,[arg])=>{
+   requests.push([m,arg]);
+   if(m==='view')return {generation:'gen',sequence:1,messages:[],supportsVoiceHandoff:true};
+   if(arg?.kind==='seed')return {identity:{},rows:[]};
+   if(arg?.record){archives.push(arg.record);if(arg.record.fragments.length)await hold.promise;}
+   if(m==='send')return 'accepted';
+   if(m==='voice-alpha-reply')return {text:'已取到原文'.repeat(300),relay:true};
+   return true;
+ };
+ const call=new DirectCall(rpc,{...c,provider},{connected:async()=>{},issue:()=>{}},randomUUID,()=>ws);
+ const emit=(type,other={})=>ws.onmessage({data:JSON.stringify({type,...other})});
+ await call.start();ws.onopen();emit(provider==='openai'?'session.started':'session.updated',{session:{model:c.model,delegation:{type:'client'}}});await flush();
+ assert.match(JSON.stringify(frames[0]),/initiate native client delegation in the same turn/);
+ assert.doesNotMatch(JSON.stringify(frames[0]),/Before delegating, briefly acknowledge/);
+ emit('session.input_transcript.delta',{event_id:'u',delta:' 查一下资料 ',start_ms:0,end_ms:400});
+ emit('session.delegation.created',{offset_ms:400,delegation_id:'d',delegation:{id:'d',target:'client'}});
+ t.mock.timers.tick(800);await flush();t.mock.timers.tick(400);await flush();
+ assert.equal(requests.filter(([m])=>m==='view').length,1);
+ const sends=requests.filter(([m])=>m==='send');assert.equal(sends.length,1);const send=sends[0][1];
+ assert.equal(send.text,' 查一下资料 ');assert.equal(send.voiceHandoff.callId,archives[0].id);
+ assert.deepEqual(send.voiceHandoff.refs,['u']);assert.equal(send.voiceHandoff.fragments[0].text,send.text);
+ assert.deepEqual(requests.find(([m])=>m==='voice-alpha-reply')[1],{generation:'gen',requestId:send.requestId,waitMs:4000,linked:false});
+ const append=frames.find(e=>e.type==='session.commentary.append');
+ assert.match(append.content,/已取到原文/);
+ if(provider==='openai')assert.ok(Buffer.byteLength(append.content)<=500);
+ emit('error',{error:{client_event_id:append.event_id,code:'invalid_event',message:'do not store this'}});
+ hold.resolve(true);call.stop();emit('session.closed');await call.done;
+ const diagnostic=archives.at(-1).diagnostics.at(-1);
+ assert.equal(diagnostic.providerCode,'invalid_event');assert.equal(diagnostic.stage,'result-rejected');
+ assert.ok(!JSON.stringify(archives).includes('do not store this'));
 });

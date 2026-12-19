@@ -1,0 +1,18 @@
+// 本地验收入口：可重跑 Expo prebuild，不修改源码版本、包名或签名。
+gradle.beforeProject { project ->
+    project.plugins.withId("com.android.application") {
+        if (project.path != ":app") return
+        def version = project.providers.gradleProperty("easyMintInternalVersion").get()
+        def code = project.providers.gradleProperty("easyMintBaseVersionCode").get()
+        if (!(version ==~ /(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-(?:dev|rc)\.[1-9]\d*/) ||
+            !(code ==~ /[1-9]\d*/) || code.toLong() > 2100000000L) {
+            throw new GradleException("Invalid EasyMint internal Android version")
+        }
+        // Keep Android's monotonic install counter tied to app.json rather than
+        // consuming public version codes for dev/rc builds.
+        project.androidComponents.finalizeDsl { dsl ->
+            dsl.defaultConfig.versionName = version
+            dsl.defaultConfig.versionCode = code.toInteger()
+        }
+    }
+}

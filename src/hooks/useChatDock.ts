@@ -1,16 +1,35 @@
-import { useCallback, useLayoutEffect, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, View, type LayoutChangeEvent } from 'react-native';
+import type { ComponentType, ReactNode } from 'react';
+import { createElement, useCallback, useLayoutEffect, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, View, type ViewProps, type KeyboardAvoidingViewProps, type LayoutChangeEvent } from 'react-native';
 
-// iOS 仍用系统 will 事件与原有 padding 动画。Android 的 did 事件没有动画时长，
-// 以一份键盘位置同时更新视口和底栏间距，避免两套监听分两次提交布局。
+import { requireNativeViewManager, requireOptionalNativeModule } from 'expo-modules-core';
+
 const ios = Platform.OS === 'ios';
-export const ChatViewport = ios ? KeyboardAvoidingView : View;
+const useNativeInsets = Platform.OS === 'android' && Number(Platform.Version) >= 30 &&
+  requireOptionalNativeModule<{ supportsChatImeDock?: boolean }>('MintLens')?.supportsChatImeDock;
+const NativeDock = useNativeInsets
+  ? requireNativeViewManager<ViewProps & { tabInset?: number }>('MintLens', 'ChatImeDock')
+  : null;
+type ChatViewportProps = ViewProps & { tabInset?: number; behavior?: KeyboardAvoidingViewProps['behavior'] };
+export const ChatViewport: ComponentType<ChatViewportProps> = ios ? KeyboardAvoidingView : NativeDock ?? View;
+
+// Only these two planes move with the IME; backdrops, headers and the tab bar stay stationary.
+export function chatImePlane(layer: 'transcript' | 'dock', children: ReactNode): ReactNode {
+  if (!NativeDock) return children;
+  return createElement(View, layer === 'transcript'
+    ? { testID: 'chat-ime-transcript', collapsable: false, style: { flex: 1 } }
+    : { testID: 'chat-ime-dock', collapsable: false, pointerEvents: 'box-none', style: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } },
+  children);
+}
 
 export function useChatDock(tabHeight: number) {
-  const [keyboard, setKeyboard] = useState(() => Keyboard.metrics());
+  const [keyboard, setKeyboard] = useState(() => NativeDock ? undefined : Keyboard.metrics());
   const [viewportBottom, setViewportBottom] = useState<number>();
   const [floatingHeight, setFloatingHeight] = useState(0);
   useLayoutEffect(() => {
+    if (NativeDock) return;
+    // 离屏期间不会收到键盘事件，恢复 Activity 时按当前键盘位置重新对齐。
+    setKeyboard(Keyboard.metrics());
     const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', event => setKeyboard(event.endCoordinates));
     const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboard(undefined));
     return () => { show.remove(); hide.remove(); };
@@ -26,6 +45,7 @@ export function useChatDock(tabHeight: number) {
   const floaterBottom = ios ? (keyboard?.height ? 0 : tabHeight) : Math.max(0, tabHeight - overlap);
   const viewportProps = ios
     ? { behavior: 'padding' as const, style: { flex: 1 } }
+    : NativeDock ? { tabInset: tabHeight, style: { flex: 1 } }
     : { onLayout: onViewportLayout, style: { flex: 1, paddingBottom: overlap } };
 
   // 首次挂载在布局提交时量出整张卡，避免先按 0 留白再把消息推上去。

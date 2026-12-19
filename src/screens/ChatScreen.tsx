@@ -17,7 +17,7 @@ import type { BackgroundAgent, BackgroundShell, PendingAsk } from '../protocol/t
 import type { DisplayMessage } from '../session/messages';
 import { makeCommonStyles } from '../theme/commonStyles';
 import { tabBarHeight } from '../theme/layout';
-import { ChatViewport, useChatDock } from '../hooks/useChatDock';
+import { ChatViewport, chatImePlane, useChatDock } from '../hooks/useChatDock';
 import { MistNeutralScope, useThemedStyles } from '../theme/theme-context';
 import type { AskAnswer, ConnectionStatus } from '../types';
 
@@ -78,15 +78,16 @@ function ChatScreenBody(props: ChatScreenProps) {
             A second gradient here would resize with the chat viewport and expose a seam. */}
         {Platform.OS === 'android' && <AmbientBackground style={{ bottom: -insets.bottom }} />}
         <ContentEdgeMask topInset={insets.top + HEADER_HEIGHT} bottomInset={floaterBottom}>
-          <ErrorBoundary label="消息区渲染出错"><MessageList messages={props.messages} running={props.running}
+          {chatImePlane('transcript', <ErrorBoundary label="消息区渲染出错"><MessageList messages={props.messages} running={props.running}
             actionsRef={chatActions} awayFromBottom={awayFromBottom} onAwayFromBottomChange={setAwayFromBottom}
             askId={props.pendingAsk?.requestId} tail={tail} bottomInset={floatingHeight + floaterBottom} topInset={HEADER_HEIGHT + insets.top}
             // 状态文案只在运行中给；具体渲不渲染由 MessageList 判断（有 live 过程时由回合行承担）
-            statusText={props.running ? props.mintStatus : ''} statusIcon={props.mintIcon} /></ErrorBoundary>
+            statusText={props.running ? props.mintStatus : ''} statusIcon={props.mintIcon} /></ErrorBoundary>)}
         </ContentEdgeMask>
       </BlurTargetView>
       <FloatingHeader chatTint topInset={insets.top} blurTarget={blurTarget} title={props.title}
         onBack={props.onBack} onOpenSettings={props.onOpenSettings} />
+      {chatImePlane('dock', <>
       {awayFromBottom && floatingHeight > 0 && <ChatJumpButton blurTarget={blurTarget}
         bottom={floatingHeight + floaterBottom + 8} onPress={() => chatActions.current?.scrollToBottom()} />}
       <View style={[styles.floating, { bottom: floaterBottom }]} pointerEvents="box-none"
@@ -95,6 +96,7 @@ function ChatScreenBody(props: ChatScreenProps) {
           onOpenShellOutput={props.onOpenShellOutput} onStopShell={props.onStopShell} onStopAgent={props.onStopAgent} />
         <Composer {...props.composer} blurTarget={blurTarget} />
       </View>
+      </>)}
     </View>
   </ChatViewport>;
 }

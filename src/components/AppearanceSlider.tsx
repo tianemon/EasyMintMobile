@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
-import { Text } from './Typography';
+import { SettingsText, useSettingsColor } from '../theme/SettingsThemePaint';
 import type { ThemeMode } from '../theme/theme-preference';
 import type { ThemeColors } from '../theme/tokens';
 import { fontSize, radius } from '../theme/tokens';
-import { useTheme, useThemedStyles } from '../theme/theme-context';
+import { useTheme, useThemeMode, useThemedStyles } from '../theme/theme-context';
 import { advanceJelly, JELLY_OVERHANG, jellyScale, jellyStrength, jellyTurnCarry } from '../theme/appearance-jelly';
 import { LensBackdrop } from './LensBackdrop';
 import { AppearanceIcon } from './icons';
@@ -32,7 +32,9 @@ const THUMB_HEIGHT = HEIGHT - PADDING * 2;
  * - 读屏：每段仍是 button + selected
  */
 export function AppearanceSlider() {
-  const { mode, setMode, colors, effectiveMode } = useTheme();
+  const { mode, setMode } = useThemeMode();
+  const { colors, effectiveMode } = useTheme();
+  const trackColor = useSettingsColor('glassFillStrong');
   const styles = useThemedStyles(makeStyles);
   const [width, setWidth] = useState(0);
   const trackTarget = useRef<View>(null);
@@ -157,7 +159,7 @@ export function AppearanceSlider() {
   return <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} {...responder.panHandlers}>
     <View style={styles.track}>
       <View ref={trackTarget} collapsable={false} pointerEvents="box-none" style={styles.opticalTarget}>
-        <View style={[styles.trackInner, styles.trackFill]}>
+        <Animated.View style={[styles.trackInner, styles.trackFill, trackColor && { backgroundColor: trackColor }]}>
           <View pointerEvents="none" style={styles.trackRim} />
           <View style={styles.items}>
             {ITEMS.map((item) => {
@@ -165,11 +167,11 @@ export function AppearanceSlider() {
               return <Pressable key={item.mode} accessibilityRole="button" accessibilityState={{ selected }}
                 onPress={() => setMode(item.mode)} style={styles.segment}>
                 <AppearanceIcon mode={item.mode} size={17} color={selected ? colors.accent : colors.textSecondary} />
-                <Text style={[styles.label, selected && styles.labelActive]}>{item.label}</Text>
+                <SettingsText tone={selected ? 'accent' : 'textSecondary'} style={[styles.label, selected && styles.labelActive]}>{item.label}</SettingsText>
               </Pressable>;
             })}
           </View>
-        </View>
+        </Animated.View>
       </View>
       {width > PADDING * 2 && <Animated.View pointerEvents="none" collapsable={false}
         style={[styles.thumb, { width: scale, transform: [{ translateX }, { scaleX }, { scaleY }] }]}>

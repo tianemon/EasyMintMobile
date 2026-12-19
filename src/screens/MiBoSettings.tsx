@@ -1,3 +1,4 @@
+import { CredentialInput } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import type { MiBoStatus } from "../mibo/types";
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -7,7 +8,7 @@ import { Glass } from '../components/Glass';
 import { SettingsDisclosure } from '../components/SettingsDisclosure';
 import { ChevronIcon } from '../components/icons';
 import { Button } from '../components/Button';
-import { MiBoAvatar } from '../components/MiBoAvatar';
+import { MiBoAppearance } from '../components/MiBoAppearance';
 import type { MiBoCredential } from '../mibo/credential-store';
 import type { MintBotProfile, MintBotRoleSnapshot } from '../mibo/types';
 import type { ThemeColors } from '../theme/tokens';
@@ -21,6 +22,9 @@ import { MiBoLocalVoiceSettings } from './MiBoLocalVoiceSettings';
 import { MiBoHostWebSettings } from './MiBoHostWebSettings';
 import { modelKeyChange, type HostModelProviders } from '../mibo/host-model-settings';
 
+import { habitLabels, interactionPreview, toggleHabit, editCharacter, maintenanceState, type Avatar,
+  type InteractionEdit, type InteractionSettings, type InteractionSnapshot } from '../mibo/interaction';
+
 type MemoryDocument = { file: string; content: string; hash: string };
 
 const STYLE_LABELS: Record<MintBotProfile['style'], string> = {
@@ -32,7 +36,9 @@ type MiBoSettingsProps = {
   rpc: <T>(method: string, args?: unknown[]) => Promise<T> | undefined;
   rpcForHost: <T>(instanceId: string | undefined, method: string, args?: unknown[]) => Promise<T> | undefined;
   revision: number;
+  settingsRevision: number;
   embedded?: boolean;
+  working?: boolean;
   /** 主机列表（原「主机」段并入这里） */
   hosts: MiBoCredential[];
   activeHostId?: string;
@@ -47,7 +53,7 @@ type MiBoSettingsProps = {
 export function MiBoSettings(props: MiBoSettingsProps) {
   return <HostSettings key={props.activeHostId ?? 'unpaired'} {...props} />;
 }
-function HostSettings({ rpc, rpcForHost, revision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded }: MiBoSettingsProps) {
+function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded, working }: MiBoSettingsProps) {
   const styles = useThemedStyles(makeStyles);
   const { colors, effectiveMode } = useTheme();
   const [profile, setProfile] = useState<MintBotProfile>();
@@ -67,10 +73,11 @@ function HostSettings({ rpc, rpcForHost, revision, hosts, activeHostId, hostStat
   const savedContentRef = useRef('');
   const memoryBaseHash = useRef('');
   const loadSequence = useRef(0);
+  const phone = hosts.find(host => host.instanceId === activeHostId);
   const manage = mayEditHostSettings(hostStatus, activeHostId);
   const canEditRole = mayEditHostRole(hostStatus, activeHostId);
   const [identity, editIdentity] = useState<{ base: MintBotProfile; name: string; style: MintBotProfile['style'] }>();
-  const [persona, editPersona] = useState<{ base: MintBotRoleSnapshot; personality: string; rules: string }>();
+  const [persona, editPersona] = useState<{ base: MintBotRoleSnapshot; rules: string }>();
   const [savingPart, setSavingPart] = useState<'identity' | 'role'>();
   const [editError, setEditError] = useState('');
   async function savePart(part: 'identity' | 'role') {
@@ -86,7 +93,7 @@ function HostSettings({ rpc, rpcForHost, revision, hosts, activeHostId, hostStat
         }
         editIdentity(undefined);
       } else if (part === 'role' && persona) {
-        const saved = await rpc<MintBotRoleSnapshot>('save-role-settings', [roleEdit(persona.base, persona.personality, persona.rules)]);
+        const saved = await rpcForHost<MintBotRoleSnapshot>(activeHostId,'save-role-settings', [roleEdit(persona.base, persona.rules)]);
         if (!saved) throw new Error('未连接 MiBo，修改未保存');
         ++loadSequence.current; setRole(saved); editPersona(undefined);
       }
@@ -188,11 +195,11 @@ function HostSettings({ rpc, rpcForHost, revision, hosts, activeHostId, hostStat
         <Text style={styles.groupLabel}>个性化</Text>
         <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
           <View style={styles.identity}>
-            {profile ? <MiBoAvatar size={48} style={profile.style} /> : <View style={styles.avatarFallback} />}
+            {profile && phone ? <MiBoAppearance key={phone.deviceId} deviceId={phone.deviceId} working={!!working} /> : <View style={styles.avatarFallback} />}
             <View style={styles.identityText}>
               <Text numberOfLines={1} style={styles.title}>{profile?.name ?? 'MiBo'}</Text>
               <Text numberOfLines={1} style={styles.subtitle}>
-                {profile ? STYLE_LABELS[profile.style] ?? profile.style : '未载入形象'}
+                {profile ? '本机 · 女仆' : '未载入形象'}
               </Text>
             </View>
             {manage && profile && !identity && <Button compact secondary label="编辑形象"
@@ -201,10 +208,11 @@ function HostSettings({ rpc, rpcForHost, revision, hosts, activeHostId, hostStat
           {manage && profile && identity && <View style={styles.editor}>
             <Text style={styles.rowLabel}>昵称</Text>
             <TextInput accessibilityLabel="MiBo 昵称" maxLength={60} value={identity.name} onChangeText={name => editIdentity({ ...identity, name })} editable={!savingPart} style={styles.field} />
+            <Text style={styles.rowLabel}>桌面形象</Text>
             <View style={styles.choices}>{(Object.keys(STYLE_LABELS) as MintBotProfile['style'][]).map(style =>
               <Pressable key={style} accessibilityRole="radio" accessibilityLabel={STYLE_LABELS[style]} accessibilityState={{ checked: identity.style === style }}
                 disabled={!!savingPart} onPress={() => editIdentity({ ...identity, style })} style={[styles.choice, identity.style === style && styles.selected]}>
-                <MiBoAvatar size={32} style={style} /><Text style={styles.subtitle}>{STYLE_LABELS[style]}</Text>
+                <Text style={styles.subtitle}>{STYLE_LABELS[style]}</Text>
               </Pressable>)}</View>
             <View style={styles.actions}>{action('取消', () => { editIdentity(undefined); setEditError(''); }, !!savingPart)}
               {action(savingPart === 'identity' ? '保存中…' : '保存形象', () => void savePart('identity'), !!savingPart || !identity.name.trim())}</View>
@@ -212,12 +220,8 @@ function HostSettings({ rpc, rpcForHost, revision, hosts, activeHostId, hostStat
           {!manage && !!profile && <Text style={styles.settingsHint}>{hostStatus ? '此设备仅可查看昵称和形象' : '连接主机后，根据设备权限显示编辑选项'}</Text>}
           <View style={styles.divider} />
           {persona ? <View style={styles.roleEditor}>
-            <Text style={styles.rowLabel}>人格</Text>
-            <TextInput accessibilityLabel="人格" multiline editable={canEditRole && !savingPart} value={persona.personality}
-              style={styles.roleInput} placeholder="MiBo 的性格和说话方式" placeholderTextColor={colors.textMuted}
-              keyboardAppearance={effectiveMode} onChangeText={personality => editPersona({ ...persona, personality })} />
-            <Text style={styles.rowLabel}>规则</Text>
-            <TextInput accessibilityLabel="规则" multiline editable={canEditRole && !savingPart} value={persona.rules}
+            <Text style={styles.rowLabel}>工作规则</Text>
+            <TextInput accessibilityLabel="工作规则" multiline editable={canEditRole && !savingPart} value={persona.rules}
               style={styles.roleInput} placeholder="MiBo 做事时要遵循的规则" placeholderTextColor={colors.textMuted}
               keyboardAppearance={effectiveMode} onChangeText={rules => editPersona({ ...persona, rules })} />
             {conflict && <Text accessibilityRole="alert" style={styles.error}>其他设备已修改设置，取消后重新打开可查看新版</Text>}
@@ -231,12 +235,20 @@ function HostSettings({ rpc, rpcForHost, revision, hosts, activeHostId, hostStat
             style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => {
               if (!role) return;
               setEditError('');
-              editPersona({ base: role, personality: role.personality, rules: role.rules });
+              editPersona({ base: role, rules: role.rules });
             }}>
-            <Text style={styles.rowLabel}>人格与规则</Text>
+            <Text style={styles.rowLabel}>工作规则</Text>
             {!role ? <Text style={styles.rowValue}>未载入</Text> : <ChevronIcon color={colors.textSecondary} size={15} />}
           </Pressable>}
           <View style={styles.divider} />
+          {manage && activeHostId && <>
+            <BackgroundPersonalization rpc={rpcForHost} host={activeHostId} revision={settingsRevision} />
+            <View style={styles.divider} />
+            <SettingsDisclosure label="相处方式">
+              {profile && <InteractionPanel rpc={rpcForHost} host={activeHostId} style={profile.style} settingsRevision={settingsRevision} />}
+            </SettingsDisclosure>
+            <View style={styles.divider} />
+          </>}
           <SettingsDisclosure label="记忆">
             {editingMemory ? (
               <>
@@ -283,9 +295,9 @@ function HostSettings({ rpc, rpcForHost, revision, hosts, activeHostId, hostStat
                 </View>
                 {providers && manage && provider.authType !== "oauth" && <View style={styles.editor}>
                   {modelEdit?.id === id ? <>
-                    <TextInput value={modelEdit.key} onChangeText={key => setModelEdit({ ...modelEdit, key })}
+                    <CredentialInput configured={!!provider.keyConfigured} value={modelEdit.key} onChangeText={key => setModelEdit({ ...modelEdit, key })}
                       style={[styles.field, styles.keyField]} placeholderTextColor={colors.textMuted} accessibilityLabel={(provider.name ?? id) + " API Key"}
-                      placeholder={provider.keyConfigured ? "••••••••" : "输入新的 API Key"} secureTextEntry autoCapitalize="none"
+                      placeholder="输入新的 API Key" autoCapitalize="none"
                       autoCorrect={false} maxLength={512} editable={!modelSaving} />
                     <View style={styles.actions}>
                       {action("取消", () => { setModelEdit(undefined); setModelNote(""); }, modelSaving)}
@@ -444,6 +456,134 @@ function BackgroundCalls({ requirePermission }: { requirePermission: () => Promi
     <Text style={styles.settingsHint}>锁屏或切到其他应用时，也能继续通话</Text>
     {!!hint && <Text accessibilityLiveRegion="polite" style={styles.settingsHint}>{uiCopy(hint)}</Text>}
   </Glass>;
+}
+
+type HostControls = {rpc:MiBoSettingsProps['rpcForHost'];host:string};
+function BackgroundPersonalization({rpc,host,revision}:HostControls & {revision:number}) {
+  const styles=useThemedStyles(makeStyles);
+  const [state,setState]=useState<ReturnType<typeof maintenanceState>>();
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const [writeFailed,setWriteFailed]=useState(false);
+  const [retry,setRetry]=useState(0);
+  useEffect(()=>{
+    if(busy)return;
+    let live=true;
+    void Promise.resolve(rpc<MiBoStatus>(host,'background-personalization')).then(response=>{
+      if(!live)return;
+      if(!response)throw new Error();
+      setState(maintenanceState(response));setFailed(false);
+    }).catch(()=>{if(live)setFailed(true);});
+    return ()=>{live=false;};
+  },[rpc,host,revision,retry,busy]);
+  async function toggle(enabled:boolean){
+    setBusy(true);setWriteFailed(false);
+    try{
+      const response=await rpc<MiBoStatus>(host,'background-personalization',[enabled]);
+      if(!response)throw new Error();
+      setState(maintenanceState(response,enabled));setFailed(false);
+    }catch{setWriteFailed(true);}
+    finally{setBusy(false);}
+  }
+  return <View style={styles.editor}>
+    <View style={styles.row}>
+      <Text style={styles.rowLabel}>后台个性化</Text>
+      <Switch accessibilityLabel="后台个性化" value={!!state?.configured}
+        disabled={busy||failed||!state||(!state.memoryEnabled&&!state.configured)} onValueChange={enabled=>void toggle(enabled)}/>
+    </View>
+    <Text style={styles.subtitle}>同一主机的所有设备共用。主机可整理新聊天、更新记忆和已开启的形象成长，调用模型可能计费。没有新聊天不调用。</Text>
+    {state&&!state.memoryEnabled&&<Text style={styles.subtitle}>主机关闭了记忆，后台整理已暂停。</Text>}
+    {writeFailed&&<Text style={styles.error}>未能确认更改，请核对主机当前开关。</Text>}
+    {failed&&<Button compact secondary label="无法确认设置，重新读取" onPress={()=>setRetry(n=>n+1)}/>}
+  </View>;
+}
+
+function InteractionPanel({rpc,host,style,settingsRevision}:HostControls & {style:MintBotProfile['style'];settingsRevision:number}) {
+  const styles = useThemedStyles(makeStyles);
+  const avatar:Avatar=style==='catgirl-nap'?'catgirl':style;
+  const [saved, setSaved] = useState<InteractionSnapshot>();
+  const [draft, setDraft] = useState<InteractionSettings>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!reveal) return;
+    const timer = setTimeout(() => setReveal(false), 7000);
+    const change = AppState.addEventListener('change', state => { if (state !== 'active') setReveal(false); });
+    return () => { clearTimeout(timer); change.remove(); };
+  }, [reveal]);
+  const dirty=JSON.stringify(draft)!==JSON.stringify(saved?.settings);
+  const [reload,setReload]=useState(0);
+  const adopt=(next:InteractionSnapshot)=>{
+    setSaved(next); setDraft(next.settings); setReveal(false); setError(false);
+  };
+  useEffect(()=>{
+    if(busy||dirty)return;
+    let active=true;
+    void Promise.resolve(rpc<InteractionSnapshot>(host,'persona-settings')).then(next=>{
+      if(active)next?.bases && Array.isArray(next.unavailable) ? adopt(next) : setError(true);
+    },()=>{if(active)setError(true);});
+    return ()=>{active=false;};
+  },[host,rpc,reload,settingsRevision,busy,dirty]);
+  async function apply(edit: InteractionEdit) {
+    if (busy) return;
+    Keyboard.dismiss(); setBusy(true); setError(false); setNotice('');
+    try {
+      const result = await rpc<InteractionSnapshot>(host, 'save-persona-settings', [edit]);
+      if (!result) throw new Error();
+      adopt(result);
+      setNotice('已保存到当前主机');
+    } catch { setError(true); }
+    finally { setBusy(false); }
+  }
+  if(error&&!draft)return <Button compact secondary label="无法读取，重试" onPress={()=>setReload(n=>n+1)}/>;
+  if (!saved || !draft) return <Text style={styles.settingsHint}>正在载入…</Text>;
+  const {revision}=saved;
+  const character=draft.characters?.[avatar];
+  return <View style={styles.editor}>
+    {error&&<View>
+      <Text style={styles.error}>无法同步，草稿已保留。可重试或放弃草稿并载入主机设置。</Text>
+      <Button compact secondary label="重新载入" onPress={()=>{setDraft(saved.settings);setReload(n=>n+1);}}/>
+    </View>}
+    <Text style={styles.rowLabel}>{STYLE_LABELS[avatar]} · 当前主机</Text>
+    {saved.unavailable.includes(avatar)?<Text style={styles.error}>当前形象档案暂时无法读取</Text>:<>
+      {character?.mode==='detailed'||character?.baseOnly&&character.description?
+        <Text style={styles.subtitle}>{character.baseOnly?'已暂停手动定制':'详细定制'} · 请在电脑端编辑分项和模式</Text>:
+        <TextInput accessibilityLabel="自由编辑" multiline maxLength={2000} editable={!busy} style={styles.roleInput}
+          placeholder="用自己的话描述整体个性" value={character?.description??''}
+          onChangeText={description=>setDraft(editCharacter(draft,avatar,{description}))}/>}
+      <View style={styles.row}>
+        <Text style={styles.rowLabel}>自由成长</Text>
+        <Switch accessibilityLabel="自由成长" disabled={busy} value={!!character?.enabled&&character.growing}
+          onValueChange={growing=>setDraft(editCharacter(draft,avatar,{growing}))}/>
+      </View>
+      {!!character?.growthText&&<Text style={styles.memoryPreview}>{character.growthText}</Text>}
+    </>}
+    <Text style={styles.rowLabel}>通用偏好</Text>
+    <Text style={styles.memoryPreview}>{interactionPreview(draft, reveal)}</Text>
+    <TextInput style={styles.field} placeholder="试试一个私下的称呼" accessibilityLabel="私下的称呼"
+      secureTextEntry={!reveal} autoComplete="off" editable={!busy} maxLength={28} value={draft.privateName}
+      onChangeText={privateName => setDraft({ ...draft, privateName })} />
+    <Button compact secondary label={reveal ? '收起' : '试叫一次'} disabled={!reveal && !draft.privateName.trim()} onPress={() => setReveal(!reveal)} />
+    <Text style={styles.subtitle}>保存后可在电脑主聊天点眼睛，临时在输入框显示称呼。不会写入聊天记录、语音或通知</Text>
+    {([
+      ['工作时', ['brief', 'quiet']],
+      ['私下闲聊', ['playful']],
+      ['日常交流', ['own_mistakes', 'listen']],
+    ] as const).map(([label, options]) => <View key={label}>
+      <Text style={styles.subtitle}>{label}</Text>
+      {options.map(h => <View key={h} style={styles.row}>
+      <Text style={styles.rowLabel}>{habitLabels[h]}</Text>
+      <Switch accessibilityLabel={habitLabels[h]} value={draft.habits.includes(h)}
+        disabled={busy} onValueChange={() => setDraft(toggleHabit(draft, h))} />
+      </View>)}
+    </View>)}
+    {!dirty && !!notice && <Text style={styles.subtitle}>{notice}</Text>}
+    <View style={styles.actions}>
+      <Button compact label="保存到主机" disabled={busy||!dirty} onPress={() => void apply({ action: 'save', revision, settings: draft })} />
+    </View>
+  </View>;
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({

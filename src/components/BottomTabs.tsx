@@ -1,21 +1,31 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
-import type { RefObject } from 'react';
+import { CloudAssetsIcon, ProjectTabIcon } from './icons';
+import { MiBoTabIcon, miboTabPortrait } from './MiBoTabIcon';
+import type { MintBotStyle } from '../mibo/types';
+import { useLayoutEffect, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { tabSlideOffset, useTabPan } from './TabPan';
 import { NavigationBarBackdrop } from './NavigationBarBackdrop';
 import type { ThemeColors } from '../theme/tokens';
-import { tabBarHeight } from '../theme/layout';
-import { fontSize, miboNeutral, radius, space } from '../theme/tokens';
+import { bottomTabIconSize, bottomTabPositions, miboTabRightEdge, tabBarHeight } from '../theme/layout';
+import { bottomTabColors, fontSize, radius, space } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 
-export type TabKey = 'project' | 'mibo';
+export type TabKey = 'project' | 'mibo' | 'cloud-assets';
+
+const PILL_WIDTH = 58;
+const PILL_HEIGHT = 44;
+const TAB_INDICES = [0, 1, 2];
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'mibo', label: 'MiBo' },
   { key: 'project', label: '项目' },
+  { key: 'cloud-assets', label: '云端资产' },
 ];
 
 type BottomTabsProps = {
   active: TabKey;
+  miboStyle?: MintBotStyle;
   onHeightChange?: (height: number) => void;
   onChange: (tab: TabKey) => void;
   /** 各 tab 的未读数：大于 0 才画角标（MiBo 的回复数减去本机已读位置） */
@@ -25,33 +35,119 @@ type BottomTabsProps = {
 };
 
 /**
- * 全局底部切换栏：项目 / MiBo。
+ * 全局底部切换栏：MiBo / 项目 / 云端资产。
  *
  * 绝对定位在内容上方；把实测高度通知页面，用来避让输入卡与列表的悬浮按钮。
  * 切换不销毁另一侧的状态——项目侧的页面层级与会话运行态都留在 App 的状态里。
  */
-export function BottomTabs({ active, onChange, badges, blurTarget, onHeightChange }: BottomTabsProps) {
+function tabIcon(tab: TabKey, color: string, miboStyle?: MintBotStyle) {
+  const size = bottomTabIconSize[tab];
+  return tab === 'mibo' ? <MiBoTabIcon style={miboStyle} size={size} color={color} />
+    : tab === 'project' ? <ProjectTabIcon size={size} color={color} />
+      : <CloudAssetsIcon size={size} color={color} />;
+}
+
+export function BottomTabs({ active, miboStyle, onChange, badges, blurTarget, onHeightChange }: BottomTabsProps) {
   const styles = useThemedStyles(makeStyles);
+  const [width, setWidth] = useState(0);
   const { effectiveMode } = useTheme();
+  const palette = bottomTabColors[effectiveMode];
+  const { centers, touchWidth } = bottomTabPositions(width, space.s4, space.s2, miboTabRightEdge[miboTabPortrait(miboStyle)]);
+  const currentIndex = TABS.findIndex(tab => tab.key === active);
+  const position = useMemo(() => new Animated.Value(currentIndex), []);
+  const translateX = useMemo(() => position.interpolate({
+    inputRange: TAB_INDICES, outputRange: centers, extrapolate: 'clamp',
+  }), [position, centers[0], centers[1], centers[2]]);
+  const [inkIndex, setInkIndex] = useState(currentIndex);
+  const inkRef = useRef(currentIndex);
+  const measuredWidth = useRef(0);
+  const reducedMotion = useRef(false);
+  const latest = useRef({ centers, currentIndex });
+  latest.current = { centers, currentIndex };
+
+  const settle = useMemo(() => (index: number) => {
+    if (reducedMotion.current) { position.setValue(index); return; }
+    Animated.timing(position, {
+      toValue: index, duration: 235, easing: Easing.out(Easing.cubic), useNativeDriver: true, isInteraction: false,
+    }).start();
+  }, [position]);
+
+  const { drag, panHandlers } = useTabPan(position, {
+    centers: width > 0 ? centers : [], selected: currentIndex,
+    onSelect: index => onChange(TABS[index].key), onSettle: settle,
+  });
+
+  useEffect(() => {
+    let mounted = true;
+    let changed = false;
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
+      changed = true;
+      reducedMotion.current = value;
+      if (value && !drag.current) position.setValue(latest.current.currentIndex);
+    });
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => {
+      if (mounted && !changed) reducedMotion.current = value;
+    }).catch(() => {});
+    const listener = position.addListener(({ value }) => {
+      const x = tabSlideOffset(latest.current.centers, value);
+      const index = latest.current.centers.findIndex((center, i) =>
+        Math.abs(center - x) <= (PILL_WIDTH - bottomTabIconSize[TABS[i].key]) / 2 + 2);
+      if (inkRef.current !== index) {
+        inkRef.current = index;
+        setInkIndex(index);
+      }
+    });
+    return () => {
+      mounted = false;
+      drag.current = null;
+      subscription.remove();
+      position.removeListener(listener);
+      position.stopAnimation();
+    };
+  }, [drag, position]);
+
+  useLayoutEffect(() => {
+    if (!width) return;
+    if (measuredWidth.current !== width) {
+      measuredWidth.current = width;
+      drag.current = null;
+      inkRef.current = currentIndex;
+      setInkIndex(currentIndex);
+      position.setValue(currentIndex);
+      return;
+    }
+    if (!drag.current) settle(currentIndex);
+  }, [width, currentIndex, position, settle, drag]);
+
   return (
-    <View style={styles.bar} onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height)}>
+    <View style={styles.bar} onLayout={({ nativeEvent: { layout } }) => {
+      setWidth(layout.width);
+      onHeightChange?.(layout.height);
+    }}>
       <NavigationBarBackdrop blurTarget={blurTarget} />
-      {TABS.map((tab) => {
-        const selected = tab.key === active;
-        const unread = badges?.[tab.key] ?? 0;
-        return (
-          <Pressable key={tab.key} accessibilityRole="tab" accessibilityState={{ selected }}
-            style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]} onPress={() => onChange(tab.key)}>
-            <View style={styles.labelRow}>
-              <Text style={[styles.label, selected ? styles.labelActive : { color: miboNeutral[effectiveMode].textSecondary }]}>{tab.label}</Text>
-              {unread > 0 && (
-                <View style={styles.badge}><Text style={styles.badgeText}>{unread > 99 ? '99+' : unread}</Text></View>
-              )}
-            </View>
-            <View style={[styles.indicator, selected && styles.indicatorOn]} />
-          </Pressable>
-        );
-      })}
+      {width > 0 && <>
+        <Animated.View pointerEvents="none" accessibilityElementsHidden testID="bottom-tab-selection"
+          style={[styles.pill, { backgroundColor: palette.selectedFill, transform: [{ translateX }] }]} />
+        {TABS.map((tab, index) => {
+          const selected = tab.key === active;
+          return <View key={tab.key} style={[styles.tab, { left: centers[index] - touchWidth / 2, width: touchWidth }]}
+            {...(selected ? panHandlers : {})}>
+            <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
+              style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+              onPress={() => { if (!selected && !drag.current) onChange(tab.key); }}>
+              {tabIcon(tab.key, index === inkIndex ? palette.selectedInk : palette.idleInk, miboStyle)}
+            </Pressable>
+          </View>;
+        })}
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.overlay}>
+          {TABS.map((tab, index) => {
+            const unread = badges?.[tab.key] ?? 0;
+            return unread > 0 && <View key={tab.key} style={[styles.badge, { left: centers[index] + 8 }]}>
+              <Text style={styles.badgeText}>{unread > 99 ? '99+' : unread}</Text>
+            </View>;
+          })}
+        </View>
+      </>}
     </View>
   );
 }
@@ -62,17 +158,13 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   // 页面的避让取实际布局高度，tabBarHeight 只作为初次测量前的值。
   bar: {
     position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: tabBarHeight,
-    flexDirection: 'row', alignItems: 'center', gap: space.s2,
-    paddingHorizontal: space.s4, backgroundColor: 'transparent',
+    backgroundColor: 'transparent',
   },
-  // 选中不再铺一块灰色方块：文字变色 + 底下一条短指示条，按压只降透明度
-  tab: { flex: 1, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center', gap: 4 },
-  tabPressed: { opacity: 0.55 },
-  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  label: { color: colors.textSecondary, fontSize: fontSize.body },
-  labelActive: { color: colors.accent, fontWeight: '600' },
-  indicator: { width: 14, height: 3, borderRadius: 2, backgroundColor: 'transparent' },
-  indicatorOn: { backgroundColor: colors.accent },
-  badge: { minWidth: 18, paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.accent, alignItems: 'center' },
+  tab: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', alignItems: 'center' },
+  button: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.6 },
+  overlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
+  pill: { position: 'absolute', top: '50%', marginTop: -PILL_HEIGHT / 2, left: -PILL_WIDTH / 2, width: PILL_WIDTH, height: PILL_HEIGHT, borderRadius: radius.full },
+  badge: { position: 'absolute', top: '50%', transform: [{ translateY: -17 }], minWidth: 18, paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.accent, alignItems: 'center' },
   badgeText: { color: colors.textInverse, fontSize: fontSize.xxs, fontWeight: '700' },
 });

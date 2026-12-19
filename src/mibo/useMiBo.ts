@@ -1,3 +1,4 @@
+import type {TypedVoiceInput} from './live-direct';
 import { useTransientNotice } from '../components/useTransientNotice';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as Network from 'expo-network';
@@ -13,6 +14,9 @@ import { hasReadReceipt, newestFirst, READ_RECEIPT_MS, sendArgs } from './chat-a
 import { attachmentFormat, base64Bytes, checkAttachmentCount, checkAttachmentSize } from './attachments';
 import type { PickedFile } from './pick';
 import * as Crypto from 'expo-crypto';
+import type { WatchThrows } from './pet-throw';
+import * as SecureStore from 'expo-secure-store';
+import { bindMobilePet, mobilePetKey, registerMobilePet } from './mobile-pet';
 import type { MiBoStatus, MintBotQuote, MintBotView } from './types';
 
 /**
@@ -73,6 +77,7 @@ export function useMiBo() {
   /** 动作（发送 / 打断）失败的原因：就地在输入卡上方显示，与连接诊断的 `error` 分开。 */
   const [actionError, setActionError] = useTransientNotice();
   /** 每次 `view` 成功更新就 +1：任务/设置页靠它重拉（`view.sequence` 不会因任务变化而变）。 */
+  const [connectionRevision, setConnectionRevision] = useState(0);
   const [revision, setRevision] = useState(0);
   /** 主机记的未读数（`unread` = replyCount − 它持久化的 repliesRead）；本地推算在重启后必错。 */
   const [unreadCount, setUnreadCount] = useState(0);
@@ -280,6 +285,7 @@ export function useMiBo() {
       onEvent: (event) => {
         // 设备事件也会改变 /status 中当前凭证的权限。
         if (linkRef.current === link && event.channel === 'mintbot:devices-changed') void refreshStatus();
+        if (linkRef.current === link && event.channel === 'mintbot:settings-changed') setConnectionRevision(value => value + 1);
         if (event.channel === 'mintbot:changed' || event.channel === 'mintbot:tasks-changed'
           || event.channel === 'mintbot:companion-changed' || event.channel === 'mintbot:settings-changed'
           || event.channel === 'mintbot:devices-changed' || event.channel === 'memory:changed') void refreshView();
@@ -291,6 +297,7 @@ export function useMiBo() {
         eventEpoch.current = open ? {} : null;
         setLiveSnapshot(undefined);
         if (!open) { if (phaseRef.current !== 'revoked') setPhase('offline'); return; }
+        setConnectionRevision(value => value + 1);
         void refreshStatus();
         void refreshView();
       },
@@ -336,7 +343,7 @@ export function useMiBo() {
     finally { if (linkRef.current === link) void refreshView(); }
   }, [outbox,refreshView]);
 
-  const send = useCallback(async (text: string, options: { replyQuote?: MintBotQuote; replyToNotice?: string; onQueued?: () => void } = {}): Promise<boolean> => {
+  const send = useCallback(async (text: string, options: { replyQuote?: MintBotQuote; replyToNotice?: string; onQueued?: () => void; onAccepted?: (input:TypedVoiceInput)=>void } = {}): Promise<boolean> => {
     const current = viewRef.current, link = linkRef.current;
     if (!current || currentOutbox.current !== outbox || !active || !link?.matchesInstance(active.instanceId) || phaseRef.current !== 'connected') return false;
     if (current.supportsContinuousChat !== true && outbox.snapshot().some(r => r.status === 'pending')) return false;
@@ -344,7 +351,13 @@ export function useMiBo() {
     if (!text.trim() && !attachments.length) return false;
     const id = Crypto.randomUUID();
     const args = sendArgs(current, text, { replyToRef: options.replyQuote?.ref, replyToNotice: options.replyToNotice, attachmentIds: attachments.map(a => a.id), requestId:id });
-    const result = outbox.enqueue({id, text:text.trim(), attachments, args, timestamp:Date.now(), quote:options.replyQuote}, delivery(link));
+    const deliver=delivery(link);
+    const result = outbox.enqueue({id, text:text.trim(), attachments, args, timestamp:Date.now(), quote:options.replyQuote}, async pending=>{
+      const ack=await deliver(pending);
+      if((ack==='accepted'||ack==='recorded')&&!attachments.length&&text.trim()&&linkRef.current===link&&currentOutbox.current===outbox)
+        options.onAccepted?.({generation:current.generation,requestId:id,text:text.trim()});
+      return ack;
+    });
     setReceiptState(prior => ({ box: outbox, ids: new Set(prior?.box === outbox ? prior.ids : []).add(id) }));
     options.onQueued?.();
     setActionError('');
@@ -436,8 +449,32 @@ export function useMiBo() {
     [view?.messages, outgoing],
   );
 
+  // Never advertise cached history. Rotate the subscription on every socket epoch or chat reset.
+  const liveEpoch = phase === 'connected' && view && view === liveSnapshot ? eventEpoch.current : null;
+  const chatGeneration = view?.generation;
+  const watchThrows = useMemo<WatchThrows | undefined>(() => {
+    if (!active || !liveEpoch || !chatGeneration || Platform.OS !== 'android') return;
+    return (receive, play) => {
+      const link = linkRef.current;
+      const valid = () => linkRef.current === link && activeRef.current === active && eventEpoch.current === liveEpoch &&
+        viewRef.current?.generation === chatGeneration && phaseRef.current === 'connected';
+      if (!link || !valid()) return;
+      const subscription = Crypto.randomUUID();
+      const stop = link.watchThrows(chatGeneration, subscription, fileId => { if (valid()) receive(fileId); });
+      let closed = false, unregister: (() => void) | undefined;
+      if (play && stop) void SecureStore.getItemAsync(mobilePetKey(active.deviceId)).then(enabled => {
+        if (enabled !== '1' || closed || !valid()) return;
+        unregister = registerMobilePet(active.instanceId, plan => valid() && !closed ? play(plan) : Promise.resolve(false));
+        const bound = bindMobilePet(active.instanceId);
+        if (bound && hostStatus?.instanceId === active.instanceId && hostStatus.mobilePetProtocol === 2)
+          return link.enablePet(chatGeneration, subscription, bound);
+      }).catch(() => {});
+      return () => { closed = true; unregister?.(); stop?.(); };
+    };
+  }, [active, liveEpoch, chatGeneration, hostStatus?.instanceId, hostStatus?.mobilePetProtocol]);
 
   return {
+    watchThrows,
     phase, view, error, actionError, sending, hostStatus: (phase === 'connected' || phase === 'needs-model') && hostStatus?.instanceId === active?.instanceId ? hostStatus : undefined, links: book.links, active,
     hasLiveView: phase === 'connected' && !!view && view === liveSnapshot,
     messages: optimisticMessages, outgoing, retrySend,
@@ -448,12 +485,16 @@ export function useMiBo() {
     /** 底部 tab 的未读角标（主机给的数，重启后仍然准确） */
     unread: unreadCount,
     /** 任务/设置页据此重拉（view.sequence 不会因任务变化而变） */
-    revision,
+    revision, connectionRevision,
     reload, switchTo, remove, retry, refreshView, loadOlder, send, stopReply, markRead, setUserReaction,
     addAttachments, removeAttachment, attachmentImage, openDelivery,
     rpc: useCallback(<T,>(method: string, args: unknown[] = []) => linkRef.current?.rpc<T>(method, args), []),
-    rpcForHost: useCallback(<T,>(instanceId: string|undefined, method: string, args: unknown[] = []) =>
+    // Pin write-only channel credentials to this specific pairing, even on a re-pair of the same instance.
+    rpcForPairing: useCallback((pairing: MiBoCredential, method: string, args: unknown[] = []) =>
+      activeRef.current === pairing && linkRef.current?.matchesPairing(pairing)
+        ? linkRef.current.rpc<unknown>(method, args) : undefined, []),
+    rpcForHost: useCallback(<T,>(instanceId: string|undefined, method: string, args: unknown[] = [], timeoutMs?:number) =>
       instanceId&&activeRef.current?.instanceId===instanceId&&linkRef.current?.matchesInstance(instanceId)===true
-        ? linkRef.current.rpc<T>(method,args) : undefined, []),
+        ? linkRef.current.rpc<T>(method,args,timeoutMs) : undefined, []),
   };
 }

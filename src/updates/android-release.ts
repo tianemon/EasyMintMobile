@@ -7,6 +7,9 @@ function parts(value: string) {
   const numbers = value.split('.').map(Number);
   return numbers.every(Number.isSafeInteger) ? numbers : null;
 }
+export function canCheckAndroidStableUpdate(version: string | null | undefined): boolean {
+  return !!version && parts(version) !== null;
+}
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 export type AndroidUpdate = { version: string; url: string };
@@ -32,6 +35,7 @@ export function newerAndroidApk(installed: string | null, release: unknown) {
 }
 
 export async function fetchAndroidUpdate(installed: string | null, request: typeof fetch, signal: AbortSignal) {
+  if (!canCheckAndroidStableUpdate(installed)) return undefined;
   try {
     const response = await request(latestReleaseApi, { headers: { Accept: 'application/vnd.github+json' }, signal });
     if (!response.ok || (response.url && response.url !== latestReleaseApi)) return undefined;

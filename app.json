@@ -3,7 +3,7 @@
     "name": "EasyMint",
     "slug": "easymint-mobile",
     "scheme": "easymint",
-    "version": "0.4.0",
+    "version": "0.4.1",
     "orientation": "portrait",
     "icon": "./assets/brand/appicon.png",
     "userInterfaceStyle": "automatic",
@@ -20,15 +20,15 @@
     },
     "android": {
       "package": "com.easymint.mobile",
-      "versionCode": 6,
+      "versionCode": 7,
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.ACCESS_WIFI_STATE"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#C5EAD9",
-        "foregroundImage": "./assets/brand/appicon-light.png"
+        "backgroundColor": "#000000",
+        "foregroundImage": "./assets/brand/appicon-adaptive-foreground.png"
       },
       "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false,
@@ -79,7 +79,7 @@
           "dark": {
             "backgroundColor": "#141414"
           },
-          "image": "./assets/brand/appicon-light.png",
+          "image": "./assets/brand/splash-logo.png",
           "imageWidth": 112,
           "resizeMode": "contain"
         }

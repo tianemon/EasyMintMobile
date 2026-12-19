@@ -1,26 +1,38 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useColorScheme } from 'react-native';
-import { darkColors, darkShadow, lightColors, lightShadow, miboNeutral } from './tokens';
+import { useColorScheme, type Animated } from 'react-native';
 import type { ThemeColors, ThemeShadow } from './tokens';
 import { loadThemeMode, saveThemeMode } from './theme-preference';
 import type { ThemeMode } from './theme-preference';
+import { useThemeMotion } from './useThemeMotion';
+import { mistPalettes, themeSteps } from './theme-palettes';
+import { darkColors, darkShadow, lightColors, lightShadow } from './tokens';
 
 export type { ThemeMode };
 
 export type ThemeValue = {
   colors: ThemeColors;
   shadow: ThemeShadow;
-  /** 用户偏好（可能是 auto） */
-  mode: ThemeMode;
   /** 实际生效的明暗（auto 已按系统解析） */
   effectiveMode: 'light' | 'dark';
-  setMode: (mode: ThemeMode) => void;
   /** 偏好是否已从存储读出——false 时不要渲染主题化界面，否则会先亮后暗闪一下 */
   ready: boolean;
 };
 
 const ThemeContext = createContext<ThemeValue | null>(null);
+const ThemeMotionContext = createContext<{ progress: Animated.Value; active: boolean } | null>(null);
+
+const ThemeModeContext = createContext<{ mode: ThemeMode; setMode: (mode: ThemeMode) => void } | null>(null);
+
+export function useThemeMode() {
+  const preference = useContext(ThemeModeContext);
+  if (!preference) throw new Error('useThemeMode 必须在 ThemeProvider 内使用');
+  return preference;
+}
+
+export function useThemeTransition() {
+  return useContext(ThemeMotionContext);
+}
 
 /**
  * 主题提供者。挂在 App 最外层；偏好读取完成前 `ready=false`，
@@ -47,18 +59,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // system 为 null（平台未上报）时按亮色处理
-  const effectiveMode: 'light' | 'dark' = mode === 'auto' ? (system === 'dark' ? 'dark' : 'light') : mode;
+  const target = mode === 'auto' ? (system === 'dark' ? 'dark' : 'light') : mode;
+  const { effectiveMode, progress, active } = useThemeMotion(target, ready);
   const dark = effectiveMode === 'dark';
+  const preference = useMemo(() => ({ mode, setMode }), [mode, setMode]);
+  const transition = useMemo(() => ({ progress, active }), [progress, active]);
   const value = useMemo<ThemeValue>(() => ({
     colors: dark ? darkColors : lightColors,
     shadow: dark ? darkShadow : lightShadow,
-    mode,
     effectiveMode,
-    setMode,
     ready,
-  }), [dark, effectiveMode, mode, ready, setMode]);
+  }), [dark, effectiveMode, ready]);
 
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return <ThemeContext.Provider value={value}>
+    <ThemeMotionContext.Provider value={transition}>
+      <ThemeModeContext.Provider value={preference}>{children}</ThemeModeContext.Provider>
+    </ThemeMotionContext.Provider>
+  </ThemeContext.Provider>;
 }
 
 export function useTheme(): ThemeValue {
@@ -67,23 +84,14 @@ export function useTheme(): ThemeValue {
   return value;
 }
 
-const mistColors = {
-  light: { ...lightColors, ...miboNeutral.light, toolTitle: miboNeutral.light.textMuted,
-    systemLabel: miboNeutral.light.textSecondary, logText: miboNeutral.light.textSecondary,
-    projectChevron: miboNeutral.light.textSecondary },
-  dark: { ...darkColors, ...miboNeutral.dark, toolTitle: miboNeutral.dark.textMuted,
-    systemLabel: miboNeutral.dark.textSecondary, logText: miboNeutral.dark.textSecondary,
-    projectChevron: miboNeutral.dark.textSecondary },
-};
-
 export function MistNeutralScope({ children }: { children: ReactNode }) {
   const base = useTheme();
-  const value = useMemo(() => ({ ...base, colors: mistColors[base.effectiveMode] }), [base]);
+  const value = useMemo(() => ({ ...base, colors: mistPalettes[base.effectiveMode === 'dark' ? themeSteps : 0] }), [base]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 /**
- * 样式表按 (factory, 配色表) 缓存：factory 是模块级稳定引用，配色表只有亮/深两个对象，
+ * 样式表按 (factory, 配色表) 缓存：factory 是模块级稳定引用，配色表只在亮/深端点更换，
  * 所以每个组件每种主题只会 StyleSheet.create 一次——列表里成百上千个实例共享同一份。
  */
 const styleCache = new WeakMap<object, WeakMap<object, unknown>>();

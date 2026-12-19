@@ -26,6 +26,9 @@ declare class MiBoLinkModule extends NativeModule<MiBoLinkEvents> {
   download(url:string,headers:Record<string,string>,fingerprint:string,name:string,size:number,sha256:string):Promise<string>;
   /** 建立事件通道（WebSocket）；帧走 `onMessage`，断开走 `onClose` / `onFailure`。 */
   connect(url: string, headers: Record<string, string>, fingerprint: string): Promise<void>;
+  subscribePetThrows?(generation: string | null, subscriptionId: string | null): Promise<boolean>;
+  subscribePetStage?(generation:string, subscriptionId:string): Promise<boolean>;
+  confirmPetStart?(id:string, subscriptionId:string, started:boolean): Promise<boolean>;
   close(): void;
   enableBackgroundNotifications(url: string, instanceId: string, credential: string, fingerprint: string): Promise<void>;
   restoreBackgroundNotifications(url: string, instanceId: string, credential: string, fingerprint: string): Promise<void>;

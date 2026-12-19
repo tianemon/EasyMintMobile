@@ -44,7 +44,7 @@ test('an unbound or incorrect host receipt cannot silently show an empty list or
 test('mobile keeps its two left header actions and mirrors the desktop list-bot geometry',()=>{
   const screen=readFileSync(new URL('../src/screens/MiBoScreen.tsx',import.meta.url),'utf8');
   const icons=readFileSync(new URL('../src/components/icons.tsx',import.meta.url),'utf8');
-  assert.match(screen,/left=\{segment === 'chat' \? <>[\s\S]*label="待办"[\s\S]*label="任务"/);
+  assert.match(screen,/left=\{<>[\s\S]*label="待办"[\s\S]*label="任务"/);
   assert.match(screen,/rpc=\{phoneRpc\}[\s\S]*supportsTodos/);
   const header=readFileSync(new URL('../src/components/Header.tsx',import.meta.url),'utf8');
   const devices=readFileSync(new URL('../src/screens/HomeScreen.tsx',import.meta.url),'utf8');

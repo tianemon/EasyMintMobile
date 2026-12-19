@@ -9,6 +9,8 @@ import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
 import { NewSessionFab } from '../components/NewSessionFab';
 import { ProjectTitle } from '../components/ProjectTitle';
 import { SessionRow } from '../components/SessionRow';
+import { isProjectSessionRunning, type ProjectSessionActivity } from '../session/project-session-activity';
+import { useVisibleSessionActivity } from '../session/useProjectSessionActivity';
 import type { OpenProject, SessionListItem } from '../protocol/types';
 import { makeCommonStyles } from '../theme/commonStyles';
 import type { ThemeColors } from '../theme/tokens';
@@ -19,6 +21,7 @@ import type { ConnectionStatus } from '../types';
 type SessionsScreenProps = {
   blurTarget: RefObject<View | null>;
   project: OpenProject | null;
+  activity: ProjectSessionActivity;
   connection: ConnectionStatus;
   sessions: SessionListItem[];
   refreshing: boolean;
@@ -47,6 +50,7 @@ function SessionsScreenBody(props: SessionsScreenProps) {
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);
   const { colors } = useTheme();
+  const status = useVisibleSessionActivity(props.activity, connection === 'connected' ? project?.id : undefined);
   const visible = sessions.filter((item) => !item.archivedAt);
 
   return <View style={commonStyles.fill}>
@@ -63,6 +67,7 @@ function SessionsScreenBody(props: SessionsScreenProps) {
             tintColor={colors.textMuted} colors={[colors.textMuted]} />}
           ListEmptyComponent={<Text style={commonStyles.empty}>当前项目还没有会话</Text>}
           renderItem={({ item }) => <SessionRow session={item}
+            running={connection === 'connected' && isProjectSessionRunning(item, status)}
             onPress={() => props.onOpenSession(item)} onLongPress={() => props.onLongPressSession(item)} />}
         />
       </BottomPull>

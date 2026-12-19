@@ -1,7 +1,8 @@
+import { CredentialInput } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '../components/Typography';
+import { Text } from '../components/Typography';
 import { Button } from '../components/Button';
 import { useThemedStyles } from '../theme/theme-context';
 import { fontSize, radius, space, type ThemeColors } from '../theme/tokens';
@@ -101,9 +102,9 @@ export function MiBoHostWebSettings({ instanceId, manage, rpcForHost }: {
         {searchOptions.map(id => <View key={id}>
           <Text style={styles.label}>{providers[id]} API Key · {saved.configured[id] ? '已配置' : '未配置'}</Text>
           <View style={styles.keyRow}>
-            <TextInput style={styles.field} placeholderTextColor={styles.hint.color}
-              accessibilityLabel={providers[id] + ' API Key'} placeholder={saved.configured[id] ? '••••••••' : '输入新的 API Key'}
-              secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={512} editable={!busy}
+            <CredentialInput inline configured={saved.configured[id]} style={styles.field} placeholderTextColor={styles.hint.color}
+              accessibilityLabel={providers[id] + ' API Key'} placeholder="输入新的 API Key"
+              autoCapitalize="none" autoCorrect={false} maxLength={512} editable={!busy}
               value={drafts[id] ?? ''} onChangeText={key => setDrafts(previous => ({ ...previous, [id]: key }))} />
             <Button secondary label={operation === id ? '保存中…' : '保存'} disabled={busy || !drafts[id]?.trim()} onPress={() => void save(id)} />
           </View>

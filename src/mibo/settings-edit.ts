@@ -13,6 +13,6 @@ export function identityEdit(original: MintBotProfile, name: string, style: Mint
   return { ...(trimmed !== original.name && { name: trimmed }), ...(style !== original.style && { preferences: { style } }) };
 }
 
-export function roleEdit(original: MintBotRoleSnapshot, personality: string, rules: string) {
-  return { role: { personality, rules }, revision: original.revision };
+export function roleEdit(original: MintBotRoleSnapshot, rules: string) {
+  return { role: { rules }, revision: original.revision };
 }

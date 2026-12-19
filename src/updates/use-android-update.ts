@@ -3,7 +3,7 @@ import { Alert, AppState, Linking, Platform } from 'react-native';
 import { nativeApplicationVersion } from 'expo-application';
 import * as SecureStore from 'expo-secure-store';
 import { supportedCpuArchitectures } from 'expo-device';
-import { fetchAndroidUpdate, type AndroidUpdate } from './android-release';
+import { canCheckAndroidStableUpdate, fetchAndroidUpdate, type AndroidUpdate } from './android-release';
 
 const checkKey = 'easymint.android-release.checked';
 const promptKey = 'easymint.android-release.prompt';
@@ -12,6 +12,7 @@ const recent = (timestamp: number, interval: number) => timestamp > 0 && Date.no
 
 // Official EasyMint-v*.apk builds target arm64-v8a only.
 const compatible = supportedCpuArchitectures?.includes('arm64-v8a') === true;
+export const androidStableUpdatesEnabled = canCheckAndroidStableUpdate(nativeApplicationVersion);
 async function checkRelease(controller: AbortController) {
   const timer = setTimeout(() => controller.abort(), 8000);
   try { return await fetchAndroidUpdate(nativeApplicationVersion, fetch, controller.signal); }
@@ -30,7 +31,7 @@ export function useManualAndroidUpdate() {
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => { pending.current?.abort(); pending.current = null; }, []);
   async function check() {
-    if (pending.current || Platform.OS !== 'android') return;
+    if (pending.current || Platform.OS !== 'android' || !androidStableUpdatesEnabled) return;
     if (!compatible) { setResult('unsupported'); return; }
     const controller = new AbortController();
     pending.current = controller;
@@ -49,7 +50,7 @@ export function useManualAndroidUpdate() {
 export function useAndroidUpdate(ready: boolean) {
   const lastAttempt = useRef(0);
   useEffect(() => {
-    if (!ready || Platform.OS !== 'android' || !nativeApplicationVersion || !compatible) return;
+    if (!ready || Platform.OS !== 'android' || !androidStableUpdatesEnabled || !compatible) return;
     let closed = false, busy = false;
     let controller: AbortController | undefined;
     const active = () => !closed && AppState.currentState === 'active';

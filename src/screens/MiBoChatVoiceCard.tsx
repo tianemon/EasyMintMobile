@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../components/Typography';
-import Svg, { Path } from 'react-native-svg';
+import { ChevronUp, Phone } from 'lucide-react-native';
 import { ChevronIcon } from '../components/icons';
 import { formatVoiceTranscript, type MobileVoiceLine } from '../mibo/voice-transcript';
 import type { MobileVoiceCard } from '../mibo/voice-cards';
@@ -9,7 +9,7 @@ import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { fontSize, radius, space, type ThemeColors } from '../theme/tokens';
 
 type Rpc = <T>(method: string, args?: unknown[]) => Promise<T> | undefined;
-type Detail = { fragments: MobileVoiceLine[]; queryResults?: { text: string }[] };
+type Detail = { queryPending?:boolean; fragments: MobileVoiceLine[]; queryResults?: { text: string }[] };
 
 export function MiBoChatVoiceCard({ card, rpc }: { card: MobileVoiceCard; rpc: Rpc }) {
   const { colors } = useTheme();
@@ -22,7 +22,7 @@ export function MiBoChatVoiceCard({ card, rpc }: { card: MobileVoiceCard; rpc: R
   const time = card.endedAt === undefined ? new Date(card.started).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
     : [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
   async function load() {
-    if (pending.current || detail) return;
+    if (pending.current || (detail&&!detail.queryPending)) return;
     pending.current = true;
     setFailed(false);
     try {
@@ -35,21 +35,30 @@ export function MiBoChatVoiceCard({ card, rpc }: { card: MobileVoiceCard; rpc: R
       pending.current = false;
     }
   }
+  useEffect(()=>{if(open&&detail?.queryPending)void load();},[card,open]);
+  const heading = <>
+    <Phone size={17} viewBox="-6 -6 36 36" color={colors.textSecondary} strokeWidth={2.4}
+      style={{ transform: [{ rotate: '135deg' }] }} accessible={false} />
+    <Text style={styles.meta}>{time}</Text><Text style={styles.title}>通话结束</Text>
+  </>;
+  const toggle = () => {
+    setOpen(!open);
+    if (!open) void load();
+  };
   return <View style={styles.frame}>
-    <View style={styles.card}>
-      <View style={styles.heading}>
-        <Svg width={17} height={17} viewBox="-6 -6 36 36" fill="none" stroke={colors.textSecondary} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
-          <Path transform="rotate(135 12 12)" d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" />
-        </Svg>
-        <Text style={styles.meta}>{time}</Text><Text style={styles.title}>通话结束</Text>
-      </View>
-      {!!card.summary && <Text selectable style={styles.body}>{card.summary}</Text>}
-      {card.count > 0 && !card.complete && <Text style={styles.meta}>转写可能不全</Text>}
-      {card.count > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.toggle}
-        onPress={() => { setOpen(!open); if (!open) void load(); }}>
+    <View style={[styles.card, open && styles.expanded]}>
+      {card.count > 0 ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
+        accessibilityLabel={time + '，通话结束，' + (open ? '收起完整转写' : '展开完整转写')}
+        style={[styles.heading, styles.toggle]} onPress={toggle}>
+        {heading}
         <ChevronIcon size={13} direction={open ? 'down' : 'right'} color={colors.textSecondary} />
-        <Text style={styles.meta}>完整转写</Text>
-      </Pressable>}
+      </Pressable> : <View style={styles.heading}>{heading}</View>}
+      {!!card.summary && <Text selectable style={styles.body}>{card.summary}</Text>}
+      {!!card.queryPreview&&(!open||!detail?.queryResults?.length)&&<>
+        <Text style={styles.title}>通话中取得的答复</Text>
+        <Text selectable style={styles.body}>{card.queryPreview}</Text>
+      </>}
+      {card.count > 0 && !card.complete && <Text style={styles.meta}>转写可能不全</Text>}
       {open && (failed ? <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.toggle}>
         <Text style={styles.meta}>读取失败，点此重试</Text>
       </Pressable> : detail ? <>
@@ -59,17 +68,24 @@ export function MiBoChatVoiceCard({ card, rpc }: { card: MobileVoiceCard; rpc: R
           {detail.queryResults.map((result, index) => <Text selectable key={index} style={styles.body}>{result.text}</Text>)}
         </>}
       </> : <ActivityIndicator style={styles.loading} size="small" color={colors.accent} accessibilityLabel="正在读取转写" />)}
+      {open && <Pressable accessibilityRole="button" accessibilityLabel="收起完整转写"
+        style={[styles.footer, styles.toggle]} onPress={() => setOpen(false)}>
+        <ChevronUp size={13} color={colors.textSecondary} accessible={false} />
+        <Text style={styles.meta}>收起转写</Text>
+      </Pressable>}
     </View>
   </View>;
 }
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   frame: { alignItems: 'flex-start', paddingBottom: space.s3 },
-  card: { width: '88%', paddingHorizontal: space.s4, paddingVertical: space.s3, gap: space.s2,
+  card: { maxWidth: '76%', paddingHorizontal: space.s3, paddingVertical: space.s2, gap: space.s1,
     backgroundColor: colors.agentBubbleBg, borderRadius: radius.lg },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
+  expanded: { width: '88%', maxWidth: '88%' },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: space.s2, flexWrap: 'wrap' },
   title: { color: colors.textPrimary, fontSize: fontSize.caption, fontWeight: '600' },
   meta: { color: colors.textSecondary, fontSize: fontSize.caption },
   body: { color: colors.textPrimary, fontSize: fontSize.base, lineHeight: 23 },
-  toggle: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.s2 },
+  toggle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.s2 },
+  footer: { alignSelf: 'flex-start' },
   loading: { alignSelf: 'flex-start' },
 });

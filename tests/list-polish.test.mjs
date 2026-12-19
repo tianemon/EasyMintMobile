@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as layout from '../src/theme/layout.ts';
 import * as clock from '../src/session/session-time.ts';
+import { ProjectSessionActivity, isProjectSessionRunning } from '../src/session/project-session-activity.ts';
 
 // Render the actual row and screen functions. Only platform views and theme hooks are stubbed.
 function component(path, stubs = {}) {
@@ -21,23 +22,34 @@ function component(path, stubs = {}) {
     '../theme/theme-context': { useTheme: () => ({ colors: {} }), useThemedStyles: () => ({}) },
     './icons': { iconSize: { nav: 14 } },    '../components/Header': { HEADER_HEIGHT: 44 },    '../theme/layout': layout,
     '../session/session-time': clock,
+    '../session/project-session-activity': { isProjectSessionRunning },
+    '../session/useProjectSessionActivity': { useVisibleSessionActivity: (activity, projectId) => activity.snapshot(projectId) },
     ...stubs,
   };
   vm.runInNewContext(js, { exports, require: name => deps[name] ?? {} });
   return exports;
 }
 
-test('session rows show only the title and time; neither a snippet nor a count is used as a fallback', () => {
+test('session rows reserve one running status slot without adding snippets or counts', () => {
   const { SessionRow } = component('components/SessionRow');
   for (const [title, expected] of [['  版本\n发布  ', '版本 发布'], ['  ', '未命名会话']]) {
     const session = { title, updatedAt: Date.now(), messageCount: 27, lastMessage: 'private context' };
     const row = SessionRow({ session });
-    const [name, time] = row.props.children;
+    const [name, meta] = row.props.children;
+    const [status, time] = meta.props.children;
+    assert.equal(status.props.children, false);
     assert.equal(name.props.children, expected);
     assert.equal(name.props.numberOfLines, 1);
     assert.match(time.props.children, /^\d{2}:\d{2}$/);
     assert.equal(row.props.children.length, 2);
     assert.equal(row.props.delayLongPress, 450);
+    const running = SessionRow({ session, running: true });
+    const [runningSlot, runningTime] = running.props.children[1].props.children;
+    assert.equal(runningSlot.props.style, status.props.style);
+    assert.equal(running.props.accessibilityState.busy, true);
+    assert.match(running.props.accessibilityLabel, /正在执行/);
+    assert.equal(typeof runningSlot.props.children.type, 'function');
+    assert.equal(runningTime.props.children, time.props.children);
   }
 });
 
@@ -46,7 +58,10 @@ test('project/session entry points preserve opening, refresh, archive filtering 
   const project = { id: 'p', name: 'EasyMint', open: true, status: 'development' };
   const current = { sessionId: 's', title: '整理文档' };
   const events = [];
-  const props = {
+  const activity = new ProjectSessionActivity();
+  activity.receive({ channel: 'session:running-changed', eventSequence: 19,
+    data: { projectId: 'p', sessionId: 's', running: true } }, { projectId: 'p', sessionId: 's' });
+  const props = { activity, connection: 'connected',
     projects: [project], project, sessions: [current, { sessionId: 'x', archivedAt: 1 }],
     onOpenProject: p => events.push(p.id), onRefresh: () => events.push('refresh'),
     onOpenSession: s => events.push(s.sessionId), onLongPressSession: s => events.push('menu:' + s.sessionId),
@@ -71,6 +86,9 @@ test('project/session entry points preserve opening, refresh, archive filtering 
   assert.equal(JSON.stringify(folder.children).includes('development'), false);
   folder.onPress();
   const [list, row] = getList('SessionsScreen');
+  assert.equal(row.accessibilityState.busy, true);
+  props.connection = 'disconnected';
+  assert.equal(getList('SessionsScreen')[1].accessibilityState, undefined);
   list.refreshControl.props.onRefresh();
   row.onPress();
   row.onLongPress();
@@ -96,4 +114,11 @@ test('only Android builds with the new native view replace platform overscroll',
       assert.equal(wrapper.props.pullEnabled, false);
     }
   }
+});
+
+
+test('the add-device action uses Lucide Scan Square while opening the same pairing scanner', () => {
+  const home = readFileSync(new URL('../src/screens/HomeScreen.tsx',import.meta.url),'utf8');
+  assert.match(home, /import \{ ScanSquare \} from 'lucide-react-native'/);
+  assert.match(home, /<PressableScale accessibilityLabel="添加设备" onPress=\{props\.onAddDevice\}[^>]*>[\s\S]*?<ScanSquare size=\{22\} strokeWidth=\{2\}/);
 });

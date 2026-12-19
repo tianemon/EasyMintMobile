@@ -26,7 +26,7 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before 
 - **设计 token 单一来源**：`src/theme/tokens.ts`，亮/深两套配色都镜像桌面端 `app/renderer/src/index.css`（亮色段取自 `:root`，深色段取自 `[data-theme="dark"]`）。`App.tsx` 与 `src/` 下除 tokens.ts 外不得出现裸色值（hex）
 - **圆角只有两档**：`radius.lg`(8) 与 `radius.full`（全站统一，不要再引入中间档）
 - **原生控件默认色**：`TextInput` 必须显式给 `placeholderTextColor`（用主题的 `textMuted`）与文字 `color`——不给会落到系统主题色，深色系统下是白字白底（见 `Composer`、`commonStyles.answerInput`）
-- **品牌图标**：`assets/brand/appicon.png` / `appicon-light.png` 复制自桌面端 `assets/`，桌面端换图标时需同步
+- **品牌图标**： 正式图标、Android 自适应前景、闪屏标志和网页 favicon 从 EasyMint 的 `assets/icon/` 定稿生成。用桌面仓库的 `scripts/gen-appicon.py --mobile ../EasyMintMobile` 同步，不改 Mint 头像。
 - **数据边界**：除系统安全存储中的配对凭证与外观偏好外，App 不把任何业务数据写入文件/数据库/缓存
 
 ## 主题（亮色 / 深色）

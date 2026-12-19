@@ -1,21 +1,35 @@
-import { useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, FlatList, Pressable, ScrollView, StyleSheet, useAnimatedValue, View } from 'react-native';
+import { useReduceMotion } from './useReduceMotion';
 import { Text, TextInput } from './Typography';
 import type { ComponentProps, ReactNode, RefObject } from 'react';
 import { Glass } from './Glass';
 import { CopyIcon } from './icons';
 import { reactionEmojiData } from '../mibo/reaction-emoji-data';
-import Svg, { Path } from 'react-native-svg';
+import { ChevronLeft, CornerDownLeft, Plus, SmilePlus } from 'lucide-react-native';
 import { fontSize, radius, space, type ThemeColors } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 
 export const replyReactionChoices = ['❤️', '👍', '👎', '‼️', '😂', '✅', '👀', '🔥', '😊', '😮', '🙏'] as const;
 
-function QuoteIcon({ color }: { color: string }) {
-  return <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={color}
-    strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
-    <Path d="m9 10-4 4 4 4m-4-4h9a5 5 0 0 0 5-5V6" />
-  </Svg>;
+// 先测量长按菜单再入场；表情搜索、重新定位和系统偏好更新不重播。
+function usePanelEntrance(page: 'menu' | 'quick' | 'expanded' | undefined) {
+  const reduceMotion = useReduceMotion();
+  const progress = useAnimatedValue(0);
+  const previous = useRef<typeof page>(undefined);
+  useLayoutEffect(() => {
+    if (!page) return;
+    if (page !== previous.current) progress.setValue(0);
+    previous.current = page;
+    if (reduceMotion) { progress.setValue(1); return; }
+    const enter = Animated.timing(progress, {
+      toValue: 1, duration: 160, easing: Easing.out(Easing.cubic),
+      useNativeDriver: true, isInteraction: false,
+    });
+    enter.start();
+    return () => enter.stop();
+  }, [progress, page, reduceMotion]);
+  return progress;
 }
 
 function FrostedMessagePanel({ blurTarget, children, style, contentStyle }: {
@@ -50,6 +64,8 @@ export function UserMessageMenu({ point, blurTarget, safeTop, safeBottom, onClos
   const preferred = !point ? ((layout?.height ?? 0) - height) / 2
     : point.y >= height + safeTop + 18 ? point.y - height - 10 : point.y + 10;
   const top = Math.max(safeTop + 8, Math.min(preferred, (layout?.height ?? 0) - height - safeBottom - 8));
+  const entrance = usePanelEntrance(menu ? 'menu' : undefined);
+  const fromY = point && top < point.y ? 6 : -6;
   if (!onCopy && !onQuote) return null;
   const action = (label: string, icon: ReactNode, run: () => void) =>
     <Pressable accessibilityRole="button" onPress={() => { onClose(); run(); }}
@@ -59,24 +75,22 @@ export function UserMessageMenu({ point, blurTarget, safeTop, safeBottom, onClos
   return <View style={styles.menuOverlay} accessibilityViewIsModal
     onLayout={({nativeEvent:{layout: frame}}) => setLayout(frame)}>
     <Pressable accessibilityLabel="关闭消息菜单" style={StyleSheet.absoluteFill} onPress={onClose} />
-    {layout && maxWidth > 0 && <View style={[styles.userMenu, { left, top, maxWidth, opacity: menu ? 1 : 0 }]}
+    {layout && maxWidth > 0 && <Animated.View style={[styles.userMenu, { left, top, maxWidth, opacity: entrance,
+      transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [fromY, 0] }) }] }]}
       onLayout={({nativeEvent:{layout: {width, height}}}) => setMenu(previous =>
         previous?.width === width && previous.height === height ? previous : { width, height })}>
       <FrostedMessagePanel blurTarget={blurTarget} contentStyle={styles.menuContent}>
-        {onQuote && action('引用', <QuoteIcon color={colors.textPrimary} />, onQuote)}
+        {onQuote && action('引用', <CornerDownLeft size={16} color={colors.textPrimary} strokeWidth={1.75} />, onQuote)}
         {onCopy && action('复制', <CopyIcon size={16} color={colors.textPrimary} />, onCopy)}
       </FrostedMessagePanel>
-    </View>}
+    </Animated.View>}
   </View>;
 }
 
 export function QuoteMessageAction({ onPress }: { onPress: () => void }) {
   const { colors } = useTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel="引用这条消息" hitSlop={5} style={base.action} onPress={onPress}>
-    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={colors.textSecondary}
-      strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="m9 10-4 4 4 4m-4-4h9a5 5 0 0 0 5-5V6" />
-    </Svg>
+    <CornerDownLeft size={14} color={colors.textSecondary} strokeWidth={1.75} />
   </Pressable>;
 }
 
@@ -84,10 +98,7 @@ export function ReactionMessageAction({ onPress }: { onPress: () => void }) {
   const { colors } = useTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel="添加表情回应"
     hitSlop={5} style={base.action} onPress={onPress}>
-    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={colors.textSecondary}
-      strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M22 11v1a10 10 0 1 1-9-10M17 5h6M20 2v6M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" />
-    </Svg>
+    <SmilePlus size={15} color={colors.textSecondary} strokeWidth={1.6} />
   </Pressable>;
 }
 
@@ -113,6 +124,7 @@ export function ReactionPicker({ value, onChange, onClose, blurTarget }: {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [expanded, setExpanded] = useState(false);
+  const entrance = usePanelEntrance(expanded ? 'expanded' : 'quick');
   const [group, setGroup] = useState(groups[0]);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -149,54 +161,50 @@ export function ReactionPicker({ value, onChange, onClose, blurTarget }: {
 
   return <View style={styles.overlay} accessibilityViewIsModal>
     <Pressable accessibilityLabel="关闭表情选择" style={StyleSheet.absoluteFill} onPress={onClose} />
-    <FrostedMessagePanel blurTarget={blurTarget}
-      style={[styles.panel, !expanded && styles.quickPanel]} contentStyle={styles.content}>
-      {!expanded ? <>
-        <View style={styles.options}>
-          {replyReactionChoices.map(emoji => option(emoji))}
-          <Pressable accessibilityRole="button" accessibilityLabel="更多表情" style={styles.option}
-            onPress={() => setExpanded(true)}>
-            <View style={styles.moreCircle}>
-              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={colors.textPrimary}
-                strokeWidth={1.8} strokeLinecap="round">
-                <Path d="M12 5v14M5 12h14" />
-              </Svg>
-            </View>
-          </Pressable>
-        </View>
-      </> : <>
-        <View style={styles.search}>
-          <Pressable accessibilityRole="button" accessibilityLabel="返回快捷表情" style={styles.back}
-            onPress={() => { setExpanded(false); setQuery(''); }}>
-            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.textSecondary}
-              strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-              <Path d="m15 18-6-6 6-6" />
-            </Svg>
-          </Pressable>
-          <TextInput value={query} onChangeText={setQuery} placeholder="搜索表情"
-            accessibilityLabel="搜索表情" placeholderTextColor={colors.textMuted}
-            autoCorrect={false} autoCapitalize="none" maxLength={64} style={styles.searchInput} />
-        </View>
-        {!search && <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
-          style={styles.categories} contentContainerStyle={styles.categoryList}>
-          {groups.map(id => <Pressable key={id} accessibilityRole="button" accessibilityState={{selected: group === id}}
-            style={[styles.category, group === id && styles.selected]} onPress={() => setGroup(id)}>
-            <Text style={[styles.moreLabel, group !== id && styles.inactiveLabel]}>{groupLabels[id]}</Text>
-          </Pressable>)}
-        </ScrollView>}
-        <FlatList key={search ? 'search:' + search : group} data={rows} keyExtractor={row => row[0][0]}
-          style={styles.grid} keyboardShouldPersistTaps="handled" initialNumToRender={7} windowSize={5}
-          getItemLayout={(_data, index) => ({length: ROW_HEIGHT, offset: ROW_HEIGHT * index, index})}
-          renderItem={({item}) => <View style={styles.gridRow}>{item.map(([emoji, name]) => option(emoji, name))}</View>}
-          ListEmptyComponent={<Text style={styles.empty}>没有找到相关表情</Text>} />
-      </>}
-      {(error || !!value) && <View style={styles.footer}>
-        {error && <Text accessibilityLiveRegion="polite" style={styles.error}>未能保存表情回应，请重试</Text>}
-        {!!value && <Pressable accessibilityRole="button" disabled={busy} style={styles.remove} onPress={() => void choose(null)}>
-          <Text style={styles.moreLabel}>移除表情</Text>
-        </Pressable>}
-      </View>}
-    </FrostedMessagePanel>
+    <Animated.View style={[styles.panel, !expanded && styles.quickPanel, { opacity: entrance,
+      transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>
+      <FrostedMessagePanel blurTarget={blurTarget} style={styles.panel} contentStyle={styles.content}>
+        {!expanded ? <>
+          <View style={styles.options}>
+            {replyReactionChoices.map(emoji => option(emoji))}
+            <Pressable accessibilityRole="button" accessibilityLabel="更多表情" style={styles.option}
+              onPress={() => setExpanded(true)}>
+              <View style={styles.moreCircle}>
+                <Plus size={15} color={colors.textPrimary} strokeWidth={1.8} />
+              </View>
+            </Pressable>
+          </View>
+        </> : <>
+          <View style={styles.search}>
+            <Pressable accessibilityRole="button" accessibilityLabel="返回快捷表情" style={styles.back}
+              onPress={() => { setExpanded(false); setQuery(''); }}>
+              <ChevronLeft size={18} color={colors.textSecondary} strokeWidth={1.8} />
+            </Pressable>
+            <TextInput value={query} onChangeText={setQuery} placeholder="搜索表情"
+              accessibilityLabel="搜索表情" placeholderTextColor={colors.textMuted}
+              autoCorrect={false} autoCapitalize="none" maxLength={64} style={styles.searchInput} />
+          </View>
+          {!search && <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
+            style={styles.categories} contentContainerStyle={styles.categoryList}>
+            {groups.map(id => <Pressable key={id} accessibilityRole="button" accessibilityState={{selected: group === id}}
+              style={[styles.category, group === id && styles.selected]} onPress={() => setGroup(id)}>
+              <Text style={[styles.moreLabel, group !== id && styles.inactiveLabel]}>{groupLabels[id]}</Text>
+            </Pressable>)}
+          </ScrollView>}
+          <FlatList key={search ? 'search:' + search : group} data={rows} keyExtractor={row => row[0][0]}
+            style={styles.grid} keyboardShouldPersistTaps="handled" initialNumToRender={7} windowSize={5}
+            getItemLayout={(_data, index) => ({length: ROW_HEIGHT, offset: ROW_HEIGHT * index, index})}
+            renderItem={({item}) => <View style={styles.gridRow}>{item.map(([emoji, name]) => option(emoji, name))}</View>}
+            ListEmptyComponent={<Text style={styles.empty}>没有找到相关表情</Text>} />
+        </>}
+        {(error || !!value) && <View style={styles.footer}>
+          {error && <Text accessibilityLiveRegion="polite" style={styles.error}>未能保存表情回应，请重试</Text>}
+          {!!value && <Pressable accessibilityRole="button" disabled={busy} style={styles.remove} onPress={() => void choose(null)}>
+            <Text style={styles.moreLabel}>移除表情</Text>
+          </Pressable>}
+        </View>}
+      </FrostedMessagePanel>
+    </Animated.View>
   </View>;
 }
 

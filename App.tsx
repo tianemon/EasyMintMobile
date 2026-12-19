@@ -1,13 +1,16 @@
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Alert, Animated, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import type { View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BlurTargetView } from 'expo-blur';
 import { AmbientBackground } from './src/components/AmbientBackground';
 import { BottomTabs } from './src/components/BottomTabs';
 import type { TabKey } from './src/components/BottomTabs';
+import { RetainedTabScenes } from './src/components/RetainedTabScenes';
+import { useAppMotion, useSettingsMotion } from './src/components/useAppMotion';
 import { LoadingView } from './src/components/LoadingView';
 import { MobileTypography } from './src/components/Typography';
 import type { ComposerProps } from './src/components/Composer';
@@ -20,6 +23,7 @@ import type {
   BackgroundAgent, BackgroundShell, ModelCapabilities, OpenProject, PendingAsk, PermissionMode,
   SessionListItem, SessionSnapshot,
 } from './src/protocol/types';
+import { FeatureHubScreen } from './src/screens/CloudAssetsScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ProjectsScreen } from './src/screens/ProjectsScreen';
@@ -28,6 +32,8 @@ import { SessionMenuModal } from './src/screens/SessionMenuModal';
 import { SessionsScreen } from './src/screens/SessionsScreen';
 import { SettingsScreen, type SettingsSection } from './src/screens/SettingsScreen';
 import { MiBoSettings } from './src/screens/MiBoSettings';
+import type { ConnectionTarget } from './src/mibo/host-connections';
+import { MiBoConnections } from './src/screens/MiBoConnections';
 import { tabBarHeight } from './src/theme/layout';
 import { ShellOutputSheet } from './src/screens/ShellOutputSheet';
 import {
@@ -42,6 +48,7 @@ import type { PatchRuntime, SessionRuntime } from './src/session/runtime';
 import { appendAttachments, pickAttachments } from './src/session/attachments';
 import type { AttachmentKind, DraftAttachment } from './src/session/attachments';
 import { THINKING_ORDER, resolveThinkingLevel } from './src/session/thinking';
+import { useProjectSessionActivity } from './src/session/useProjectSessionActivity';
 import { useRemoteEvents } from './src/session/useRemoteEvents';
 import type { RemoteEventsStore } from './src/session/useRemoteEvents';
 import { useSessionActions } from './src/session/useSessionActions';
@@ -69,9 +76,14 @@ function AppContent() {
   const { effectiveMode, ready: themeReady } = useTheme();
   const commonStyles = useThemedStyles(makeCommonStyles);
   const [page, setPage] = useState<Page>('home');
-  /** 底部两 tab：项目侧沿用原有页面栈，MiBo 侧是独立的三段页 */
+  /** 底部三 tab：项目侧沿用原有页面栈，MiBo 侧是独立的三段页 */
   // 默认落在 MiBo：手机端的主用途就是跟它对话，项目侧是偶尔才进
   const [tab, setTab] = useState<TabKey>('mibo');
+  const selectedTab = useRef(tab);
+  useLayoutEffect(() => {
+    if (selectedTab.current !== tab) Keyboard.dismiss();
+    selectedTab.current = tab;
+  }, [tab]);
   /** 底部栏玻璃的模糊目标（页面内容） */
   const shellBlur = useRef<View>(null);
   const [devices, setDevices] = useState<StoredDevice[]>([]);
@@ -79,6 +91,7 @@ function AppContent() {
   const [selfName, setSelfName] = useState('');
   const [activePcId, setActivePcId] = useState<string | null>(null);
   const [client, setClient] = useState<RemoteClient | null>(null);
+  const sessionActivity = useProjectSessionActivity(client);
   const [connection, setConnection] = useState<ConnectionStatus>('disconnected');
   const [bootReady, setBootReady] = useState(false);
   // busy 只用于「点下去要等结果」的跳转（项目/会话列表、配对）；首屏不再阻塞：
@@ -104,13 +117,18 @@ function AppContent() {
   const [models, setModels] = useState<ModelCapabilities | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  const [channelTarget, setChannelTarget] = useState<ConnectionTarget>();
+  const openChannel = useCallback((target: ConnectionTarget) => {
+    Keyboard.dismiss(); setChannelTarget(target); setSettingsSection('connections');
+  }, []);
+  useEffect(() => { if (settingsSection !== 'connections') setChannelTarget(undefined); }, [settingsSection]);
   // 设置页由用户主动检查，避免同时弹出启动更新提示。
   useAndroidUpdate(bootReady && themeReady && settingsSection === null);
   const [bottomNavHeight, setBottomNavHeight] = useState(tabBarHeight);
   const scanReturnPage = useRef<Page | null>(null);
   const openGeneralSettings = useCallback(() => { Keyboard.dismiss(); setSettingsSection('general'); }, []);
   const openMiBoSettings = useCallback(() => { Keyboard.dismiss(); setSettingsSection('mibo'); }, []);
-  const openSettingsScanner = useCallback(() => { scanReturnPage.current = page; setPage('scanner'); }, [page]);
+  const openScanner = useCallback(() => { scanReturnPage.current = page; setPage('scanner'); }, [page]);
   const [composerControl, setComposerControl] = useState<ComposerControl>(null);
   const [renameTitle, setRenameTitle] = useState('');
   const sessionBackdrop = useRef<View>(null);
@@ -415,7 +433,7 @@ function AppContent() {
   /** MiBo 页内部的返回处理（任务详情）：App 的返回键先问它 */
   const miBoBackRef = useRef<(() => boolean) | null>(null);
   const registerMiBoBack = useCallback((handler: (() => boolean) | null) => { miBoBackRef.current = handler; }, []);
-  /** MiBo 草稿放这里：切到底部另一个 tab 时 MiBoScreen 会被卸载 */
+  /** 草稿留在 App 层，扫码等全屏流程也不会丢掉。 */
   const [miBoDraft, setMiBoDraft] = useState('');
   /** 别的 App 分享进来的文字：交给 MiBo 输入卡追加到草稿 */
   const [sharedText, setSharedText] = useState<{ text: string; nonce: number }>();
@@ -452,11 +470,12 @@ function AppContent() {
         // 只比对端口，不比对地址：MiBo 码里的 host 来自主机的局域网地址表，与配对凭证里的地址列表
         // 在多网卡/地址顺序不同时会对不上——那会把「已经配对好」误判成没配对。端口足以确认是这条路。
         if (!client || connection !== 'connected' || !credential || credential.port !== target.port) {
-          throw new Error('请先在电脑的「手机访问」里完成配对并连上这台电脑');
+          throw new Error('先连上这台电脑，再扫 MiBo 码。已配对请到「项目」点选电脑；首次配对请先扫「工具箱 → 连接手机」的二维码。');
         }
         setBusyHint('等待电脑确认');
         await pairMiBoFromPc({ client, deviceName: reportedName });
         await mibo.reload();
+        setSettingsSection(null);
         setTab('mibo');
         return;
       }
@@ -466,7 +485,7 @@ function AppContent() {
       });
       const book = await saveDevice(stored);
       setDevices(book.devices); setActivePcId(book.activePcId);
-      setPairCode(''); setPage('home');
+      setPairCode(''); setSettingsSection(null); setTab('project'); setPage('home');
     } catch (e) { setPairCode(''); fail(e); } finally { setBusy(false); setBusyHint(''); }
   }, [fail, client, connection, credential, mibo.reload]);
 
@@ -537,14 +556,26 @@ function AppContent() {
     ]);
   }, [client, credential, fail, resetDeviceState]);
 
+  const showsSettings = settingsSection !== null && !busy && !pairCode;
+  const dismissSettings = useCallback(() => setSettingsSection(null), []);
+  const { close: closeSettings, closing, style: settingsStyle, underlay: settingsUnderlay } = useSettingsMotion(
+    showsSettings && page !== 'scanner', dismissSettings,
+  );
+  const { loading, style: pageStyle } = useAppMotion(page, tab, !!pairCode, busy);
+
   const goBack = useCallback(() => {
+    if (pairCode) return true;
     if (settingsOpen) { setSettingsOpen(false); setMenuSession(null); return true; }
     if (page === 'scanner') {
       setPage(scanReturnPage.current ?? 'home');
       scanReturnPage.current = null;
       return true;
     }
-    if (settingsSection) { setSettingsSection(null); return true; }
+    if (settingsSection) { closeSettings(); return true; }
+    if (tab === 'cloud-assets') {
+      setTab('mibo');
+      return true;
+    }
     // MiBo 侧先让它自己处理（任务详情开着就先关详情），处理不了才回到项目侧
     if (tab === 'mibo') { if (miBoBackRef.current?.()) return true; setTab('project'); return true; }
     if (page === 'chat') {
@@ -555,7 +586,7 @@ function AppContent() {
     // 二级页一律回设备列表：项目列表是从会话页标题进的，因此它也只回设备列表
     if (page === 'sessions' || page === 'projects') { setPage('home'); return true; }
     return false;
-  }, [chatOrigin, page, project, refreshHomeSessions, refreshSessions, settingsOpen, settingsSection, tab]);
+  }, [chatOrigin, page, pairCode, project, refreshHomeSessions, refreshSessions, settingsOpen, settingsSection, tab, closeSettings]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -639,17 +670,19 @@ function AppContent() {
   if (!bootReady || !themeReady) return null;
   if (page === 'scanner') return <SafeAreaProvider>
     <AmbientBackground />
-    <ScannerScreen onCancel={goBack} onScanned={(data) => void handleScan(data)} />
+    <Animated.View style={[commonStyles.fill, pageStyle]}>
+      <ScannerScreen onCancel={goBack} onScanned={(data) => void handleScan(data)} />
+    </Animated.View>
   </SafeAreaProvider>;
 
-  let content: ReactNode;
-  if (busy) content = <LoadingView spinner title={busyHint || '正在加载 EasyMint'} subtitle={busyHint ? '请在电脑弹出的窗口里点「允许」' : undefined} />;
-  else if (tab === 'mibo') content = <MiBoScreen mibo={mibo} onScan={() => setPage('scanner')} bottomInset={bottomNavHeight} registerBack={registerMiBoBack} onOpenSettings={openGeneralSettings} onOpenMiBoSettings={openMiBoSettings} coveredBySettings={settingsSection !== null}
-          sharedText={sharedText} draft={miBoDraft} onDraftChange={setMiBoDraft}
-          onSharedTextConsumed={() => setSharedText(undefined)} />;
-  else if (page === 'home') content = <HomeScreen
+  const cloudTab = <FeatureHubScreen bottomInset={bottomNavHeight} />;
+  const miboTab = <MiBoScreen pcConnected={connection === 'connected'} hasPc={!!devices.length} onProjects={() => { setPage('home'); setTab('project'); }} onOpenChannel={openChannel} mibo={mibo} onScan={openScanner} bottomInset={bottomNavHeight} registerBack={registerMiBoBack} onOpenSettings={openGeneralSettings} onOpenMiBoSettings={openMiBoSettings} coveredBySettings={settingsSection !== null}
+    sharedText={sharedText} draft={miBoDraft} onDraftChange={setMiBoDraft}
+    onSharedTextConsumed={() => setSharedText(undefined)} />;
+  let projectTab: ReactNode;
+  if (pairCode || page === 'home') projectTab = <HomeScreen
     devices={devices} activePcId={activePcId} connection={connection} refreshing={pulling}
-    pairCode={pairCode} error={error}
+    pairCode={pairCode} error={error} onMiBo={mibo.phase === 'unpaired' ? () => setTab('mibo') : undefined}
     onRefresh={() => {
       // 离线时下拉的意图是「再试一次」，不是「再查一次接口」——别让用户吃一张 command 失败弹窗
       if (connection !== 'connected') { void client?.connect().catch(fail); return; }
@@ -657,16 +690,16 @@ function AppContent() {
       void refreshHomeSessions().finally(() => setPulling(false));
     }}
     onOpenDevice={(device) => void openDevice(device)}
-    onAddDevice={() => setPage('scanner')}
+    onAddDevice={openScanner}
     onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} />;
-  else if (page === 'projects') content = <ProjectsScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} projects={projects} statusLabel={statusLabel}
+  else if (page === 'projects') projectTab = <ProjectsScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} projects={projects} statusLabel={statusLabel}
     onBack={() => setPage('home')} onOpenProject={(item) => void refreshSessions(item)} />;
-  else if (page === 'sessions') content = <SessionsScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} blurTarget={sessionBackdrop} project={project} connection={connection} sessions={sessions}
+  else if (page === 'sessions') projectTab = <SessionsScreen activity={sessionActivity} onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} blurTarget={sessionBackdrop} project={project} connection={connection} sessions={sessions}
     refreshing={reloading}
     onRefresh={() => { setReloading(true); void reloadSessions().finally(() => setReloading(false)); }}
     onBack={goBack} onSwitchProject={() => void refreshProjects()} onOpenSession={(item) => void actions.openSession(item)}
     onLongPressSession={openSessionMenu} onNewSession={() => void actions.startNewSession()} />;
-  else content = <ChatScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} title={session?.title ?? '新会话'} connection={connection} messages={messages}
+  else projectTab = <ChatScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} title={session?.title ?? '新会话'} connection={connection} messages={messages}
     pendingAsk={pendingAsk}
     onAnswerSubmit={submitAsk}
     backgroundShells={backgroundShells} backgroundAgents={backgroundAgents}
@@ -678,22 +711,30 @@ function AppContent() {
   // 状态栏图标明暗跟主题走：深色主题上用浅色图标（PC 亦然）
   // 各业务页的玻璃页头统一延伸到系统状态栏，页头在内部避开顶端安全区。
   const safeEdges = ['bottom', 'left', 'right'] as const;
-  const showsSettings = settingsSection !== null && !busy;
   return <SafeAreaProvider>
     <AmbientBackground />
     <SafeAreaView style={commonStyles.safe} edges={safeEdges}>
       <StatusBar style={effectiveMode === 'dark' ? 'light' : 'dark'} />
       {/* 内容铺满整页、底栏绝对定位浮在它上面：列表能滚到栏下面，栏的玻璃才有东西可模糊 */}
-      <View style={commonStyles.fill} pointerEvents={showsSettings ? 'none' : 'auto'}
+      <Animated.View style={[commonStyles.fill, settingsUnderlay]} pointerEvents={showsSettings ? 'none' : 'auto'}
         accessibilityElementsHidden={showsSettings}
         importantForAccessibility={showsSettings ? 'no-hide-descendants' : 'auto'}>
-        <BlurTargetView ref={shellBlur} style={commonStyles.fill}>{content}</BlurTargetView>
-        <BottomTabs onHeightChange={setBottomNavHeight} active={tab} onChange={setTab} badges={{ mibo: mibo.unread }} blurTarget={shellBlur} />
-      </View>
+        <BlurTargetView ref={shellBlur} style={commonStyles.fill}>
+          <Animated.View style={[commonStyles.fill, pageStyle]} pointerEvents={busy && !loading ? 'none' : 'auto'}
+            accessibilityElementsHidden={busy && !loading}
+            importantForAccessibility={busy && !loading ? 'no-hide-descendants' : 'auto'}>
+            <RetainedTabScenes active={loading || pairCode ? null : tab}
+              scenes={{ mibo: miboTab, project: projectTab, 'cloud-assets': cloudTab }} />
+            {loading ? <LoadingView spinner title={busyHint || '正在加载 EasyMint'} subtitle={busyHint ? '请在电脑弹出的窗口里点「允许」' : undefined} />
+              : pairCode ? projectTab : null}
+          </Animated.View>
+        </BlurTargetView>
+        {!pairCode && <BottomTabs onHeightChange={setBottomNavHeight} active={tab} miboStyle={mibo.view?.profile.style} onChange={setTab} badges={{ mibo: mibo.unread }} blurTarget={shellBlur} />}
+      </Animated.View>
     </SafeAreaView>
     {showsSettings && settingsSection !== null && (
-      <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
-        <AmbientBackground />
+      <Animated.View style={[StyleSheet.absoluteFill, settingsStyle]} accessibilityViewIsModal
+        pointerEvents={closing ? 'none' : 'auto'}>
         <SafeAreaView style={commonStyles.safe} edges={safeEdges}>
           <KeyboardAvoidingView style={commonStyles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <SettingsScreen section={settingsSection} onSectionChange={setSettingsSection}
@@ -706,16 +747,18 @@ function AppContent() {
                 setDevices(book.devices);
               })().catch(fail);
             }}
-            onBack={() => setSettingsSection(null)} onRepair={openSettingsScanner} onForget={forgetPc}
-            miboContent={<MiBoSettings embedded key={mibo.active?.instanceId} rpc={mibo.rpc} rpcForHost={mibo.rpcForHost} revision={mibo.revision}
+            onBack={closeSettings} onRepair={openScanner} onForget={forgetPc}
+            connectionsContent={<MiBoConnections connectionRevision={mibo.connectionRevision} target={channelTarget} active={mibo.active} status={mibo.hostStatus} phase={mibo.phase}
+              rpcForPairing={mibo.rpcForPairing} onManageHost={openMiBoSettings} onRetry={mibo.retry} />}
+            miboContent={<MiBoSettings settingsRevision={mibo.connectionRevision} embedded working={mibo.hasLiveView && !!mibo.view?.busy} key={mibo.active?.instanceId} rpc={mibo.rpc} rpcForHost={mibo.rpcForHost} revision={mibo.revision}
               hosts={mibo.links} activeHostId={mibo.active?.instanceId} hostStatus={mibo.hostStatus}
-              onScanHost={openSettingsScanner}
+              onScanHost={openScanner}
               onSwitchHost={(id) => { void mibo.switchTo(id).catch(fail); }}
               onRemoveHost={(id) => { void mibo.remove(id).catch(fail); }}
               connectionError={mibo.error} />} />
           </KeyboardAvoidingView>
         </SafeAreaView>
-      </View>
+      </Animated.View>
     )}
     <SessionMenuModal blurTarget={sessionBackdrop} visible={settingsOpen} session={menuSession} renameTitle={renameTitle}
       onRenameTitleChange={setRenameTitle}

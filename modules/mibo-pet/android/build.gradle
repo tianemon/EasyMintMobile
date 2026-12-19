@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'em.pet'
+version = '1.0.0'
+
+def petDir = layout.buildDirectory.dir("generated/maid")
+def moduleRoot = projectDir.parentFile
+def engine = tasks.register('bundleMiBoPet', Exec) {
+  inputs.files(fileTree(moduleRoot) { include '*.mjs' }, new File(moduleRoot, '../../package-lock.json'))
+  outputs.dir(petDir)
+  workingDir moduleRoot
+  commandLine 'node', 'bundle.mjs', petDir.get().asFile.absolutePath
+}
+
+android {
+  namespace 'em.pet'
+  defaultConfig { versionName '1.0.0' }
+  sourceSets.main.assets.srcDir(petDir)
+}
+tasks.named('preBuild').configure { dependsOn(engine) }

@@ -5,7 +5,7 @@ import type { ViewProps } from 'react-native';
 import { requireNativeViewManager, requireOptionalNativeModule } from 'expo-modules-core';
 
 const Lens = Platform.OS === 'android' && Number(Platform.Version) >= 33 && requireOptionalNativeModule('MintLens')
-  ? requireNativeViewManager<ViewProps & { radius: number; targetTag: number; selection?: boolean; composerOptics?: boolean; composerContour?: boolean; opticsTheme?: string }>('MintLens')
+  ? requireNativeViewManager<ViewProps & { radius: number; targetTag: number; freezeSampling?: boolean; selection?: boolean; composerOptics?: boolean; composerContour?: boolean; opticsTheme?: string }>('MintLens')
   : null;
 
 export const hasNativeLens = Lens !== null;
@@ -25,12 +25,12 @@ export function ComposerCastShade({ radius }: { radius: number }) {
     style={[StyleSheet.absoluteFill, { top: -CAST_SHADE_TOP_OUTSET, bottom: -CAST_SHADE_BOTTOM_OUTSET, left: -CAST_SHADE_SIDE_OUTSET, right: -CAST_SHADE_SIDE_OUTSET }]} /> : null;
 }
 
-export function LensBackdrop({ radius, target, selection, composerOptics, composerContour, opticsTheme, children }: PropsWithChildren<{ radius: number; selection?: boolean; composerOptics?: boolean; composerContour?: boolean; opticsTheme?: string; target?: RefObject<View | null> }>) {
+export function LensBackdrop({ radius, target, selection, composerOptics, composerContour, opticsTheme, freezeSampling, children }: PropsWithChildren<{ radius: number; selection?: boolean; composerOptics?: boolean; composerContour?: boolean; opticsTheme?: string; freezeSampling?: boolean; target?: RefObject<View | null> }>) {
   const [targetTag, setTargetTag] = useState<number | null>(null);
   useLayoutEffect(() => {
     setTargetTag(target?.current ? findNodeHandle(target.current) : null);
   }, [target]);
   return Lens && targetTag !== null
-    ? <Lens pointerEvents="none" radius={radius} selection={selection ?? false} composerOptics={composerOptics ?? false} composerContour={composerContour ?? false} opticsTheme={opticsTheme} targetTag={targetTag} style={StyleSheet.absoluteFill} />
+    ? <Lens pointerEvents="none" radius={radius} selection={selection ?? false} composerOptics={composerOptics ?? false} composerContour={composerContour ?? false} opticsTheme={opticsTheme} freezeSampling={freezeSampling ?? false} targetTag={targetTag} style={StyleSheet.absoluteFill} />
     : <>{children}</>;
 }

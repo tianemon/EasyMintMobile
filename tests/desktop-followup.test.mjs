@@ -209,3 +209,9 @@ test('压缩态超时兜底：到点才回调，正常结束/快照重置后不�
 
   clearAllCompacting();
 });
+
+test('keeps the new and historical delegation tool display aligned', () => {
+  assert.equal(toolStatus('subAgent'), toolStatus('task'));
+  assert.equal(toolLabel('subAgent'), toolLabel('task'));
+  assert.equal(toolActivityIcon('subAgent'), 'subAgent');
+});

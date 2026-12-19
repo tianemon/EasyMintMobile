@@ -35,7 +35,7 @@ export function BackgroundPills({ shells, agents, onOpenShellOutput, onStopShell
   if (!shells.length && !agents.length) return null;
   return <View style={styles.backgroundWrap}>
     <View style={styles.backgroundBar}>
-      {!!agents.length && <Pressable style={styles.backgroundPill} onPress={() => setExpanded((value) => value === 'agent' ? null : 'agent')}><ToolIcon name="task" color={colors.textSecondary} /><Text style={styles.backgroundPillText}>Agent · {agents.length}</Text></Pressable>}
+      {!!agents.length && <Pressable style={styles.backgroundPill} onPress={() => setExpanded((value) => value === 'agent' ? null : 'agent')}><ToolIcon name="subAgent" color={colors.textSecondary} /><Text style={styles.backgroundPillText}>Agent · {agents.length}</Text></Pressable>}
       {!!shells.length && <Pressable style={[styles.backgroundPill, styles.shellPill]} onPress={() => setExpanded((value) => value === 'shell' ? null : 'shell')}><ToolIcon name="bash" color={colors.success} /><Text style={[styles.backgroundPillText, styles.shellPillText]}>Shell · {shells.length}</Text></Pressable>}
     </View>
     {expanded === 'agent' && <View style={styles.backgroundPanel}>

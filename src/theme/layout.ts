@@ -11,3 +11,20 @@ export const listFabSize = 58;
 export const listFabGap = 12;
 export const listBottomPadding = (navHeight: number, hasFab: boolean) =>
   navHeight + (hasFab ? listFabSize + listFabGap + 4 : 20);
+
+export const bottomTabIconSize = { mibo: 28, project: 23, 'cloud-assets': 22 } as const;
+
+// 有嘴 SVG 在 1024px 透明画布中的右边界（含描边）；其余两枚取 SVG 的几何边界。
+export const miboTabRightEdge = {
+  maid: 916, energy: 984, overtime: 953, builder: 981, teacher: 931, catgirl: 916,
+} as const;
+export function bottomTabPositions(width: number, originalPadding: number, originalGap: number, miboRight: number) {
+  const old = (width - originalPadding * 2 + originalGap) / 3;
+  const project = bottomTabIconSize.project * 11 / 24;
+  const assets = bottomTabIconSize['cloud-assets'] * 10 / 24;
+  const mibo = bottomTabIconSize.mibo * (miboRight / 1024 - 0.5);
+  const left = old - Math.max(0, old - project - mibo) / 3;
+  const right = old - Math.max(0, old - project - assets) / 3;
+  return { centers: [width / 2 - left, width / 2, width / 2 + right],
+    touchWidth: Math.min(72, Math.max(0, Math.min(left, right))) };
+}

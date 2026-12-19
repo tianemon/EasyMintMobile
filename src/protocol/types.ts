@@ -81,6 +81,9 @@ export interface SessionListItem {
   archivedAt?: number;
   /** PC 侧由 sessionAgentTypes 标记的会话类型（mint/builder/evaluator/designer） */
   agentType?: string;
+  /** 电脑端实时运行态；旧桌面未提供时不显示执行标记。 */
+  running?: boolean;
+  runningEventSequence?: number;
 }
 
 export interface PendingAsk {

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useMiBoPanel } from './useMiBoPanel';
 import { Text } from '../components/Typography';
 import { ListRow } from '../components/ListRow';
 import { MarkdownView } from '../components/markdown/MarkdownView';
@@ -23,6 +24,7 @@ export type MiBoTaskDetail =
   | { kind: 'task'; task: MintBotTaskSummary; conversation: MintBotMessage[] };
 
 type MiBoTasksProps = {
+  active: boolean;
   rpc: <T>(method: string, args?: unknown[]) => Promise<T> | undefined;
   /** 任务/主题有变化时由外部递增，触发重新拉列表 */
   revision: number;
@@ -36,13 +38,18 @@ type MiBoTasksProps = {
 };
 
 /** MiBo 任务面板：主题与任务两张清单，点进去看过程与对话。 */
-export function MiBoTasks({ rpc, revision, detail, onDetailChange, initialTopicId, onTopicOpened }: MiBoTasksProps) {
+export function MiBoTasks({ active, rpc, revision, detail: selected, onDetailChange, initialTopicId, onTopicOpened }: MiBoTasksProps) {
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);
   const [topics, setTopics] = useState<MintBotTopicSummary[]>([]);
   const [tasks, setTasks] = useState<MintBotTaskSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const detailPage = useMiBoPanel(selected, 'detail');
+  const detail = detailPage.displayed;
+  // 退出动画期间组件仍在；旧请求（包括连续点两个条目）不能把详情重新打开。
+  const request = useRef(0);
+  useLayoutEffect(() => () => { request.current++; }, [active, rpc]);
 
   const load = useCallback(async () => {
     if (!rpc) return;
@@ -59,16 +66,17 @@ export function MiBoTasks({ rpc, revision, detail, onDetailChange, initialTopicI
     } finally { setLoading(false); }
   }, [rpc]);
 
-  useEffect(() => { void load(); }, [load, revision]);
+  useEffect(() => { if (active) void load(); }, [active, load, revision]);
 
   const openTopic = useCallback(async (id: string) => {
+    const ticket = ++request.current;
     try {
       const view = await rpc<MintBotTopicView>('topic', [{ topicId: id, historyLimit: 80 }]);
-      if (view) onDetailChange({ kind: 'topic', view });
+      if (ticket === request.current && view) onDetailChange({ kind: 'topic', view });
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
   }, [rpc, onDetailChange]);
 
-  const scheduleTopicId = detail?.kind === 'topic' ? detail.view.topic.scheduleId : undefined;
+  const scheduleTopicId = active && selected?.kind === 'topic' ? selected.view.topic.scheduleId : undefined;
   useEffect(() => {
     if (!scheduleTopicId) return;
     let current = true;
@@ -80,78 +88,86 @@ export function MiBoTasks({ rpc, revision, detail, onDetailChange, initialTopicI
 
   // 聊天里点「↪ 话题」跳进来：直接把这个主题的详情打开（桌面端 topicJump 同款）
   useEffect(() => {
-    if (!initialTopicId) return;
+    if (!active || !initialTopicId) return;
     void openTopic(initialTopicId);
     onTopicOpened?.();
-  }, [initialTopicId, onTopicOpened, openTopic]);
+  }, [active, initialTopicId, onTopicOpened, openTopic]);
 
   const openTask = useCallback(async (task: MintBotTaskSummary) => {
-    try { onDetailChange({ kind: 'task', task, conversation: await rpc<MintBotMessage[]>('task-conversation', [{ taskId: task.id, runId: task.runId }]) ?? [] }); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    const ticket = ++request.current;
+    try {
+      const conversation = await rpc<MintBotMessage[]>('task-conversation', [{ taskId: task.id, runId: task.runId }]);
+      if (ticket === request.current) onDetailChange({ kind: 'task', task, conversation: conversation ?? [] });
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
   }, [rpc, onDetailChange]);
 
   const stopTask = useCallback(async (task: MintBotTaskSummary) => {
+    const ticket = ++request.current;
     try { await rpc('stop-task', [{ taskId: task.id, runId: task.runId }]); }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    if (ticket !== request.current) return;
     onDetailChange(undefined);
     void load();
   }, [rpc, load, onDetailChange]);
 
-  if (loading) return <View style={commonStyles.center}><ActivityIndicator /></View>;
-  if (detail?.kind === 'topic') {
-    return (
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        {!!error && <Text role="alert" style={styles.error}>{error}</Text>}
-        <Text style={styles.detailTitle}>{detail.view.topic.title}</Text>
-        <Text style={commonStyles.muted}>{TOPIC_STATE_LABELS[detail.view.topic.state]}</Text>
-        {!!detail.view.topic.summary && <MarkdownView text={detail.view.topic.summary} />}
-        {detail.view.topic.progress.map((item) => (
-          <View key={item.id} style={styles.card}>
-            <MarkdownView text={item.text} />
-          </View>
-        ))}
-        <Pressable style={styles.back} onPress={() => onDetailChange(undefined)}><Text style={styles.backText}>返回</Text></Pressable>
-      </ScrollView>
-    );
-  }
-  if (detail?.kind === 'task') {
-    return (
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <Text style={styles.detailTitle}>{detail.task.title}</Text>
-        <Text style={commonStyles.muted}>{TASK_STATE_LABELS[detail.task.state]}{detail.task.projectName ? ` · ${detail.task.projectName}` : ''}</Text>
-        <MarkdownView text={detail.task.instruction} />
-        {detail.conversation.map((message, index) => (
-          <View key={`${index}-${message.role}`} style={styles.card}>
-            <Text style={styles.role}>{message.role === 'user' ? '你' : 'MiBo'}</Text>
-            {!!message.text && <MarkdownView text={message.text} />}
-          </View>
-        ))}
-        <View style={styles.actions}>
+  return <View style={commonStyles.fill}>
+    <Animated.View style={[commonStyles.fill, detailPage.underlay]} pointerEvents={detail ? 'none' : 'auto'}
+      accessibilityElementsHidden={!!detail} importantForAccessibility={detail ? 'no-hide-descendants' : 'auto'}>
+      {loading ? <View style={commonStyles.center}><ActivityIndicator /></View> : (
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+          {!!error && <Text role="alert" style={styles.error}>{error}</Text>}
+          <Text style={styles.section}>主题</Text>
+          {topics.length === 0 && <Text style={commonStyles.muted}>暂无主题</Text>}
+          {topics.map((topic, index) => (
+            <ListRow key={topic.id} flat first={index === 0} title={topic.title}
+              subtitle={topic.scheduleId ? topic.summary : `${TOPIC_STATE_LABELS[topic.state]}${topic.summary ? ` · ${topic.summary}` : ''}`}
+              titleLines={1} subtitleLines={2} onPress={() => void openTopic(topic.id)} />
+          ))}
+          <Text style={styles.section}>任务</Text>
+          {tasks.length === 0 && <Text style={commonStyles.muted}>暂无任务</Text>}
+          {tasks.map((task, index) => (
+            <ListRow key={`${task.id}-${task.runId}`} flat first={index === 0} title={task.title}
+              subtitle={`${TASK_STATE_LABELS[task.state]}${task.projectName ? ` · ${task.projectName}` : ''}`}
+              titleLines={1} subtitleLines={1} onPress={() => void openTask(task)} />
+          ))}
+        </ScrollView>
+      )}
+    </Animated.View>
+    {detail && <Animated.View style={[StyleSheet.absoluteFill, detailPage.panel]}
+      pointerEvents={selected ? 'auto' : 'none'} accessibilityElementsHidden={!selected}
+      importantForAccessibility={selected ? 'auto' : 'no-hide-descendants'}>
+      {detail.kind === 'topic' ? (
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+          {!!error && <Text role="alert" style={styles.error}>{error}</Text>}
+          <Text style={styles.detailTitle}>{detail.view.topic.title}</Text>
+          <Text style={commonStyles.muted}>{TOPIC_STATE_LABELS[detail.view.topic.state]}</Text>
+          {!!detail.view.topic.summary && <MarkdownView text={detail.view.topic.summary} />}
+          {detail.view.topic.progress.map((item) => (
+            <View key={item.id} style={styles.card}>
+              <MarkdownView text={item.text} />
+            </View>
+          ))}
           <Pressable style={styles.back} onPress={() => onDetailChange(undefined)}><Text style={styles.backText}>返回</Text></Pressable>
-          <Pressable style={styles.stop} onPress={() => void stopTask(detail.task)}><Text style={styles.stopText}>停止</Text></Pressable>
-        </View>
-      </ScrollView>
-    );
-  }
-  return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-      {!!error && <Text role="alert" style={styles.error}>{error}</Text>}
-      <Text style={styles.section}>主题</Text>
-      {topics.length === 0 && <Text style={commonStyles.muted}>暂无主题</Text>}
-      {topics.map((topic, index) => (
-        <ListRow key={topic.id} flat first={index === 0} title={topic.title}
-          subtitle={topic.scheduleId ? topic.summary : `${TOPIC_STATE_LABELS[topic.state]}${topic.summary ? ` · ${topic.summary}` : ''}`}
-          titleLines={1} subtitleLines={2} onPress={() => void openTopic(topic.id)} />
-      ))}
-      <Text style={styles.section}>任务</Text>
-      {tasks.length === 0 && <Text style={commonStyles.muted}>暂无任务</Text>}
-      {tasks.map((task, index) => (
-        <ListRow key={`${task.id}-${task.runId}`} flat first={index === 0} title={task.title}
-          subtitle={`${TASK_STATE_LABELS[task.state]}${task.projectName ? ` · ${task.projectName}` : ''}`}
-          titleLines={1} subtitleLines={1} onPress={() => void openTask(task)} />
-      ))}
-    </ScrollView>
-  );
+        </ScrollView>
+      ) : (
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+          <Text style={styles.detailTitle}>{detail.task.title}</Text>
+          <Text style={commonStyles.muted}>{TASK_STATE_LABELS[detail.task.state]}{detail.task.projectName ? ` · ${detail.task.projectName}` : ''}</Text>
+          <MarkdownView text={detail.task.instruction} />
+          {detail.conversation.map((message, index) => (
+            <View key={`${index}-${message.role}`} style={styles.card}>
+              <Text style={styles.role}>{message.role === 'user' ? '你' : 'MiBo'}</Text>
+              {!!message.text && <MarkdownView text={message.text} />}
+            </View>
+          ))}
+          <View style={styles.actions}>
+            <Pressable style={styles.back} onPress={() => onDetailChange(undefined)}><Text style={styles.backText}>返回</Text></Pressable>
+            <Pressable style={styles.stop} onPress={() => void stopTask(detail.task)}><Text style={styles.stopText}>停止</Text></Pressable>
+          </View>
+        </ScrollView>
+      )}
+    </Animated.View>}
+  </View>;
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({

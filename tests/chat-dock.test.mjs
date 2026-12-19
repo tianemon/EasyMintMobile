@@ -4,10 +4,11 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as scroll from '../src/session/chat-scroll.ts';
+import * as petThrow from '../src/mibo/pet-throw.ts';
 import * as timeline from '../src/mibo/voice-cards.ts';
 
 // Exercise the production hook and list with in-memory native events, not a real keyboard or timer.
-function harness(source, os = 'android', metrics) {
+function harness(source, os = 'android', metrics, native = false) {
   const js = ts.transpileModule(readFileSync(new URL('../src/' + source, import.meta.url), 'utf8'), {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -21,17 +22,21 @@ function harness(source, os = 'android', metrics) {
   }
   const modules = {
     react: {
-      memo: fn => fn, useCallback: fn => fn, useMemo: fn => fn(), useState: slot,
+      createElement: jsx, memo: fn => fn, useCallback: fn => fn, useMemo: fn => fn(), useState: slot,
       useRef: initial => slot({ current: initial })[0], useImperativeHandle() {},
       useLayoutEffect: fn => slot(fn), useEffect: fn => fn(),
     },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': {
-      Platform: { OS: os }, View: 'View', KeyboardAvoidingView: 'KAV', FlatList: 'FlatList',
+      Platform: { OS: os, Version: 35 }, View: 'View', KeyboardAvoidingView: 'KAV', FlatList: 'FlatList',
       Keyboard: { metrics: () => metrics, addListener: (name, fn) => events.set(name, fn) },
     },
+    'expo-modules-core': {
+      requireOptionalNativeModule: () => native ? { supportsChatImeDock: true } : null,
+      requireNativeViewManager: (module, view) => module + '.' + view,
+    },
     '../theme/theme-context': { useThemedStyles: () => ({}) },
-    '../session/chat-scroll': scroll, '../mibo/voice-cards': timeline,
+    '../session/chat-scroll': scroll, '../mibo/voice-cards': timeline, '../mibo/pet-throw': petThrow,
   };
   vm.runInNewContext(js, { exports, require: name => modules[name] ?? {} });
   return { events, exports, render(fn, props) { index = 0; return fn(props); } };
@@ -82,7 +87,7 @@ test('remount with visible keyboard, and iOS retains native padding animation', 
 test('late MiBo transcript keeps history anchored, never forces a jump; outgoing reply explicitly returns to bottom', () => {
   const h = harness('screens/MiBoChat.tsx');
   const props = { messages: [{ref:'old', timestamp: 100}], voiceCards: [], activity: {}, outgoing: [] };
-  const render = () => h.render(h.exports.MiBoChat, props).props.children.props;
+  const render = () => h.render(h.exports.MiBoChat, props).props.children[0].props.children.props;
   const first = render(), jumps = [];
   first.ref.current = { scrollToOffset: ({offset}) => jumps.push(offset) };
   assert.equal(first.inverted, true);
@@ -99,4 +104,23 @@ test('late MiBo transcript keeps history anchored, never forces a jump; outgoing
   render().onScroll({nativeEvent: {contentOffset: {y: 0}}});
   assert.equal(render().maintainVisibleContentPosition, undefined);
   assert.deepEqual(jumps, [0]);
+});
+
+
+test('Android native dock does not also apply JS keyboard metrics or subscribe to endpoint events', () => {
+  const h = harness('hooks/useChatDock.ts', 'android', { screenY: 500, height: 320 }, true);
+  const dock = h.render(h.exports.useChatDock, 49);
+  assert.equal(h.exports.ChatViewport, 'MintLens.ChatImeDock');
+  assert.equal(dock.viewportProps.tabInset, 49);
+  assert.equal(dock.viewportProps.style.paddingBottom, undefined);
+  assert.equal(dock.floaterBottom, 49);
+  assert.equal(h.events.size, 0);
+  const transcript = h.exports.chatImePlane('transcript', 'chat-history');
+  const floating = h.exports.chatImePlane('dock', 'composer-and-jump-button');
+  assert.equal(transcript.props.testID, 'chat-ime-transcript');
+  assert.equal(floating.props.testID, 'chat-ime-dock');
+  assert.equal(floating.props.pointerEvents, 'box-none');
+  assert.equal(transcript.props.collapsable, false);
+  const ios = harness('hooks/useChatDock.ts', 'ios', undefined, true);
+  assert.equal(ios.exports.chatImePlane('dock', 'same native keyboard avoidance'), 'same native keyboard avoidance');
 });

@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { ComposerCastShade, hasNativeLens, LensBackdrop } from './LensBackdrop';
 import { SystemGlassBackdrop, useSystemGlass } from './SystemGlass';
@@ -20,6 +20,7 @@ type GlassProps = {
   variant?: GlassVariant;
   /** 是否做背景模糊。默认关：容器背景是平滑环境色，模糊它没有收益，只有每帧取景的成本 */
   blur?: boolean;
+  freezeBackdrop?: boolean;
   intensity?: number;
   /** Match the settings thumb’s optical profile while retaining blur. Android only. */
   composerOptics?: boolean;
@@ -27,6 +28,8 @@ type GlassProps = {
   composerCastShade?: boolean;
   radius?: number;
   fill?: string;
+  animatedFill?: Animated.AnimatedInterpolation<string>;
+  animatedRim?: Animated.AnimatedInterpolation<string>;
   /** Android 必需：BlurView 只能模糊显式指定的 BlurTargetView，不传会静默退化为不模糊 */
   blurTarget?: RefObject<View | null>;
   /** 是否抬升。背景层必须 false：Android elevation 会改变绘制顺序，画到同级内容之上并吃掉触摸 */
@@ -58,8 +61,8 @@ type GlassProps = {
  * 所有材质层都 pointerEvents="none"，点击仍落在 children 上。
  */
 export function Glass({
-  children, style, variant = 'frosted', blur = false, intensity = 44, composerOptics = false, composerCastShade = false, radius = 20,
-  fill, blurTarget, elevated = true, lens = true, rim = 'gradient', topSheen = false, contentStyle, sheen = true,
+  children, style, variant = 'frosted', blur = false, freezeBackdrop, intensity = 44, composerOptics = false, composerCastShade = false, radius = 20,
+  fill, animatedFill, animatedRim, blurTarget, elevated = true, lens = true, rim = 'gradient', topSheen = false, contentStyle, sheen = true,
 }: GlassProps) {
   const { colors, effectiveMode } = useTheme();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -99,14 +102,17 @@ export function Glass({
     <View style={[styles.clip, { borderRadius: radius }]}>
       {/* 材质层都不接触摸 */}
       {nativeGlass && <SystemGlassBackdrop radius={radius} colorScheme={effectiveMode} />}
-      {blur && !nativeGlass && systemGlass !== 'opaque' && <LensBackdrop radius={liquidDecorations ? radius : 0} target={blurTarget} composerOptics={sharedOptics} composerContour={composerCastShade} opticsTheme={sharedOptics ? effectiveMode : undefined}>
+      {blur && !nativeGlass && systemGlass !== 'opaque' && <LensBackdrop radius={liquidDecorations ? radius : 0} target={blurTarget} freezeSampling={freezeBackdrop} composerOptics={sharedOptics} composerContour={composerCastShade} opticsTheme={sharedOptics ? effectiveMode : undefined}>
         <BlurView pointerEvents="none" tint={tint} intensity={liquidFallback ? 44 : intensity} blurTarget={blurTarget}
           blurMethod="dimezisBlurViewSdk31Plus" style={StyleSheet.absoluteFill} />
       </LensBackdrop>}
-      {!nativeGlass && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: background }]} />}
+      {!nativeGlass && (animatedFill
+        ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: animatedFill }]} />
+        : <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: background }]} />)}
 
-      {(variant === 'frosted' || liquidFallback) && opticalRim !== 'none' && <View pointerEvents="none"
-        style={[styles.border, { borderRadius: radius, borderColor: colors.glassRim, opacity: 0.5 }]} />}
+      {(variant === 'frosted' || liquidFallback) && opticalRim !== 'none' && (animatedRim
+        ? <Animated.View pointerEvents="none" style={[styles.border, { borderRadius: radius, borderColor: animatedRim, opacity: 0.5 }]} />
+        : <View pointerEvents="none" style={[styles.border, { borderRadius: radius, borderColor: colors.glassRim, opacity: 0.5 }]} />)}
 
       {liquidDecorations && <>
         {/*

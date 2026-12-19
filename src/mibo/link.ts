@@ -1,4 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import { PET_THROW, throwReceiver, validGeneration } from './pet-throw';
+import { maintenancePatch } from './interaction';
 import { singleFlight } from './delivery-card';
 import MiBoLinkNative from '../../modules/mibo-link';
 import type { MiBoCredential } from './credential-store';
@@ -64,6 +66,10 @@ const RECONNECT_DELAYS_MS = [2_500, 5_000, 10_000, 30_000];
  */
 export class MiBoLink {
   private after = 0;
+  private stage?: {
+    generation:string; subscriptionId:string; play:(raw:unknown)=>Promise<boolean>; ticket?:string;
+  };
+  private onThrow?: (frame: unknown) => void;
   private stopped = true;
   /** 设备完全断网时为 true：只停重连排程，连接本身仍由对端 close / 网络失败来结束。 */
   private suspended = false;
@@ -72,6 +78,7 @@ export class MiBoLink {
   private open: (() => void) | undefined;
 
   constructor(private readonly link: MiBoCredential) {}
+  matchesPairing(pairing: MiBoCredential): boolean { return this.link === pairing; }
   matchesInstance(id:string):boolean { return this.link.instanceId===id; }
 
   private headers(): Record<string, string> {
@@ -105,10 +112,56 @@ export class MiBoLink {
 
   /** `POST /chat { method, args }`；`args` 最多两项（主机 `miboRequest` 的约束）。 */
   async rpc<T>(method: string, args: unknown[] = [], timeoutMs?: number): Promise<T> {
-    const response = await MiBoLinkNative.request(`${this.link.url}/chat`, 'POST',
+    // Attach only at send time. No credential/target is saved with the draft or replayed after reconnect.
+    const stage = this.stage;
+    if (method === 'send' && stage && !this.stopped && !this.suspended) {
+      const input = args[0] as { requestId?:string; boundary?:{ generation?:string } } | undefined;
+      if (input?.requestId && input.boundary?.generation === stage.generation) {
+        stage.ticket = input.requestId;
+        args = [{ ...input, petTicket:{ id:input.requestId, persona:'free', protocol:2,
+          phone:{ generation:stage.generation, subscriptionId:stage.subscriptionId } } }];
+      }
+    }
+    const maintenance = method === 'background-personalization';
+    const enabled = args[0];
+    if (maintenance && enabled !== undefined && typeof enabled !== 'boolean') throw new Error('后台个性化开关无效');
+    const payload = maintenance ? maintenancePatch(typeof enabled === 'boolean' ? enabled : undefined) : { method, args };
+    const response = await MiBoLinkNative.request(this.link.url + (maintenance ? '/config' : '/chat'), 'POST',
       { ...this.headers(), 'content-type': 'application/json' },
-      JSON.stringify({ method, args }), this.link.fingerprint, timeoutMs);
+      JSON.stringify(payload), this.link.fingerprint, timeoutMs);
+    if (response.status >= 300 && response.status < 400) throw new MiBoError('MiBo 连接地址发生重定向，请核对主机地址', response.status);
     return parseResult(response.status, response.body) as T;
+  }
+
+  async enablePet(generation:string, subscriptionId:string, play:(raw:unknown)=>Promise<boolean>) {
+    const scope = this.onThrow;
+    if (!scope || !MiBoLinkNative.confirmPetStart || !MiBoLinkNative.subscribePetStage) return;
+    const enabled = await MiBoLinkNative.subscribePetStage(generation, subscriptionId);
+    if (enabled && this.onThrow === scope && !this.stopped && !this.suspended)
+      this.stage = { generation, subscriptionId, play };
+  }
+
+  private async onPet(frame: { id?:unknown; value?:{id?:unknown;generation?:unknown;subscriptionId?:unknown;performance?:unknown} }) {
+    const stage = this.stage, value = frame.value;
+    if (!stage || !stage.ticket || 'id' in frame || !value || value.subscriptionId !== stage.subscriptionId ||
+      value.generation !== stage.generation || value.id !== stage.ticket) return;
+    const id = stage.ticket;
+    stage.ticket = undefined;
+    const started = await stage.play(value.performance).catch(() => false);
+    if (stage === this.stage) await MiBoLinkNative.confirmPetStart?.(id, stage.subscriptionId, started);
+  }
+
+  watchThrows(generation: string, subscriptionId: string, receive: (fileId: string) => void) {
+    if (this.stopped || this.suspended || !MiBoLinkNative.subscribePetThrows || !validGeneration(generation)) return;
+    const accept = throwReceiver(this.link.instanceId, generation, subscriptionId, receive);
+    this.stage = undefined;
+    this.onThrow = accept;
+    void MiBoLinkNative.subscribePetThrows(generation, subscriptionId).catch(() => {});
+    return () => {
+      if (this.onThrow !== accept) return;
+      this.stage = undefined; this.onThrow = undefined;
+      void MiBoLinkNative.subscribePetThrows?.(null, null).catch(() => {});
+    };
   }
 
   /**
@@ -129,6 +182,7 @@ export class MiBoLink {
     };
     this.open = () => {
       if (this.stopped || this.suspended) return;
+      this.stage = undefined; this.onThrow = undefined;
       const url = `${this.link.url.replace(/^http/, 'ws')}/events?after=${this.after}`;
       void MiBoLinkNative.connect(url, this.headers(), this.link.fingerprint).then(() => {
         if (this.stopped) return;
@@ -144,7 +198,11 @@ export class MiBoLink {
     const subscriptions = [
       MiBoLinkNative.addListener('onMessage', (payload: { data?: unknown }) => {
         try {
-          const event = JSON.parse(String(payload.data ?? '')) as MiBoEvent;
+          const frame = JSON.parse(String(payload.data ?? ''));
+          // Ephemeral hints never consume an event cursor, even if a malformed frame carries one.
+          if (frame?.channel === 'mintbot:pet-perform') { void this.onPet(frame).catch(() => {}); return; }
+          if (frame?.channel === PET_THROW) { this.onThrow?.(frame); return; }
+          const event = frame as MiBoEvent;
           // 游标只前进：重连补发会带上旧帧，重复应用会让界面闪回。
           if (typeof event.id !== 'number' || event.id <= this.after) return;
           this.after = event.id;
@@ -153,11 +211,13 @@ export class MiBoLink {
       }),
       MiBoLinkNative.addListener('onClose', () => {
         if (this.stopped) return;
+        this.stage = undefined;
         handlers.onState(false);
         schedule();
       }),
       MiBoLinkNative.addListener('onFailure', (payload: { message?: unknown }) => {
         if (this.stopped) return;
+        this.stage = undefined;
         handlers.onState(false);
         handlers.onFailure(String(payload.message ?? 'MiBo 事件通道断开。'));
         schedule();
@@ -166,6 +226,7 @@ export class MiBoLink {
     this.open();
     return () => {
       this.stopped = true;
+      this.stage = undefined; this.onThrow = undefined;
       this.open = undefined;
       clearTimeout(this.retry);
       subscriptions.forEach((subscription) => subscription.remove());
@@ -189,6 +250,7 @@ export class MiBoLink {
   /** 设备完全断网时暂停重连排程：空转只会反复等到超时。 */
   suspend(): void {
     this.suspended = true;
+    this.stage = undefined; this.onThrow = undefined;
     clearTimeout(this.retry);
   }
 }

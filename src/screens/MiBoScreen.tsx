@@ -1,18 +1,23 @@
+import type {TypedVoiceInput} from '../mibo/live-direct';
+import { Button } from '../components/Button';
+import { MiBoAppearanceSheet } from '../components/MiBoAppearance';
+import { canRenderPet, MIBO_CHAT_PET_HEIGHT, MiBoPreview } from '../components/MiBoActor';
 import { uiCopy } from '../components/ui-copy';
 import * as Clipboard from 'expo-clipboard';
+import type { ConnectionTarget } from '../mibo/host-connections';
 import type { MintBotChatMessage, MintBotQuote } from '../mibo/types';
 import { useTransientNotice } from '../components/useTransientNotice';
 import { ContentEdgeMask } from '../components/ContentEdgeMask';
 import { dictationComposer } from '../voice/dictation-send';
 import { singleFlight } from '../mibo/delivery-card';
 import { MiBoLiveCall } from "../mibo/MiBoLiveCall";
-import { useCallback, useMemo, useEffect, useRef, useState } from 'react';
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BlurTargetView } from 'expo-blur';
 import { AmbientBackground } from '../components/AmbientBackground';
 import { ChatJumpButton } from '../components/ChatJumpButton';
-import { Icon, MiBoTodosIcon, TasksIcon } from '../components/icons';
-import { FloatingHeader, Header, HeaderAction, HEADER_HEIGHT, HEADER_ACTION_ICON_SIZE } from '../components/Header';
-import { Alert, ActivityIndicator, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ChevronIcon, Icon, MiBoTodosIcon, TasksIcon } from '../components/icons';
+import { FloatingHeader, Header, HeaderAction, HEADER_HEIGHT, HEADER_ICON_SIZE, HEADER_ACTION_ICON_SIZE } from '../components/Header';
+import { Alert, ActivityIndicator, Animated, Keyboard, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReactionPicker, UserMessageMenu, type MessageMenuPoint } from '../components/MiBoMessageActions';
@@ -26,15 +31,15 @@ import { cancelRecording, discardRecording, startRecording, stopRecording, trans
 import type { VoicePhase } from '../voice/voice-input';
 import type { Dispatch, SetStateAction } from 'react';
 import { loadVoiceKey } from '../security/voice-key-store';
-import { ChatViewport, useChatDock } from '../hooks/useChatDock';
+import { ChatViewport, chatImePlane, useChatDock } from '../hooks/useChatDock';
 import { makeCommonStyles } from '../theme/commonStyles';
 import type { ThemeColors } from '../theme/tokens';
 import { tabBarHeight } from '../theme/layout';
 import { chatInset, darkColors, fontSize, radius, space } from '../theme/tokens';
 import { MistNeutralScope, useTheme, useThemedStyles } from '../theme/theme-context';
-import { miboChatActivity } from '../mibo/chat-outbox';
 import { MiBoChat, type MiBoChatActions } from './MiBoChat';
 import { useChatVoiceCards } from '../mibo/useChatVoiceCards';
+import { useMiBoPanel } from './useMiBoPanel';
 import { MiBoTasks } from './MiBoTasks';
 import { MiBoTodos } from './MiBoTodos';
 import type { MiBoTaskDetail } from './MiBoTasks';
@@ -42,6 +47,11 @@ import type { MiBoTaskDetail } from './MiBoTasks';
 const noReadReceipts = new Set<string>();
 
 type Segment = 'chat' | 'tasks' | 'todos';
+
+// 保留倒置列表的原生滚动位置。退到后台的第一帧先解绑抛接，之后不再投递新消息或触发贴底。
+const Transcript = memo(function Transcript({ children }: { active: boolean; children: ReactNode }) {
+  return children;
+}, (previous, next) => !previous.active && !next.active);
 
 /** 主机没连上时给用户的话：只说「现在不能发」，原因留在下面那句里。 */
 /** 草稿末尾是英文/数字时，转写文本前要补一个空格；中文之间不加。 */
@@ -60,16 +70,20 @@ type MiBoScreenProps = {
   mibo: ReturnType<typeof useMiBo>;
   /** 去扫码（MiBo 码只带电脑地址，连接信息由电脑确认后下发） */
   onScan: () => void;
+  pcConnected: boolean;
+  hasPc: boolean;
+  onProjects: () => void;
   /** 底部切换栏占的高度，列表要留出等量内边距 */
   bottomInset: number;
   onOpenSettings?: () => void;
   onOpenMiBoSettings?: () => void;
+  onOpenChannel?: (target: ConnectionTarget) => void;
   coveredBySettings?: boolean;
   /** 注册「MiBo 内部先自己处理返回」：任务详情开着时，返回键先关详情而不是把整个 tab 切走 */
   registerBack?: (handler: (() => boolean) | null) => void;
   /** 别的 App 分享进来的文字：追加到草稿 */
   sharedText?: { text: string; nonce: number };
-  /** 草稿放在 App：切 tab 会卸载本页，状态留着才不会把没发出去的字弄丢 */
+  /** 草稿放在 App：扫码等全屏流程也不会丢掉。 */
   draft: string;
   onDraftChange: Dispatch<SetStateAction<string>>;
   /** 已把分享内容追加进草稿：让 App 清掉，否则重挂时会再追加一遍 */
@@ -87,8 +101,7 @@ export function MiBoScreen(props: MiBoScreenProps) {
   return <MistNeutralScope><MiBoScreenBody {...props} /></MistNeutralScope>;
 }
 
-function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettings, onOpenMiBoSettings, coveredBySettings, registerBack, sharedText, draft, onDraftChange, onSharedTextConsumed }: MiBoScreenProps) {
-  const activity = useMemo(() => miboChatActivity(mibo.hasLiveView, mibo.view), [mibo.hasLiveView, mibo.view]);
+function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomInset = tabBarHeight, onOpenSettings, onOpenMiBoSettings, onOpenChannel, coveredBySettings, registerBack, sharedText, draft, onDraftChange, onSharedTextConsumed }: MiBoScreenProps) {
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);
   const insets = useSafeAreaInsets();
@@ -98,10 +111,15 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
   const blurTarget = useRef<View>(null);
   const chatActions = useRef<MiBoChatActions>(null);
   const [segment, setSegment] = useState<Segment>('chat');
+  const page = useMiBoPanel(segment === 'chat' ? undefined : segment, 'corner');
+  const chatActive = segment === 'chat' && !page.displayed && !coveredBySettings;
+  const [appearanceId, showAppearance] = useState<string>();
   const [olderViewFor, setOlderViewFor] = useState<string>();
   const instanceId = mibo.active?.instanceId;
-  const phoneRpc=useCallback(<T,>(method:string,args:unknown[]=[])=>mibo.rpcForHost<T>(instanceId,method,args),[instanceId,mibo.rpcForHost]);
-  const cards = useChatVoiceCards(phoneRpc, instanceId, mibo.view?.generation, mibo.revision);
+  const phoneRpc=useCallback(<T,>(method:string,args:unknown[]=[],timeoutMs?:number)=>mibo.rpcForHost<T>(instanceId,method,args,timeoutMs),[instanceId,mibo.rpcForHost]);
+  const voiceCardsRpc = useCallback(<T,>(method: string, args?: unknown[]) =>
+    chatActive ? phoneRpc<T>(method, args) : undefined, [chatActive, phoneRpc]);
+  const cards = useChatVoiceCards(voiceCardsRpc, instanceId, mibo.view?.generation, mibo.revision);
   const onAwayFromBottomChange = useCallback((away: boolean) => {
     setOlderViewFor(away ? instanceId : undefined);
   }, [instanceId]);
@@ -139,15 +157,16 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
   const [voice, setVoice] = useState<VoicePhase>('idle');
   const [voiceError, setVoiceError] = useTransientNotice();
   const [attachmentNotice, setAttachmentNotice] = useTransientNotice();
-  const segmentRef = useRef(segment);
-  segmentRef.current = segment;
+  const pageRef = useRef(page.displayed);
+  pageRef.current = page.displayed;
   const dictationOwner=JSON.stringify([instanceId,mibo.active?.deviceId,mibo.view?.generation,segment,!!coveredBySettings]);
   const latest=useRef({owner:dictationOwner,mibo,draft,quoted,setDraft});
   latest.current={owner:dictationOwner,mibo,draft,quoted,setDraft};
+  const typedSink=useRef<((input:TypedVoiceInput)=>void)|null>(null);
   const sendDraft=(text:string)=>{
     const {owner,mibo:host,quoted:quote,setDraft:update}=latest.current;
     if(!host.canSend || (host.view?.supportsContinuousChat !== true && host.sending))return;
-    void host.send(text,{replyQuote:quote?.preview,replyToNotice:quote?.noticeId,onQueued:()=>{
+    void host.send(text,{replyQuote:quote?.preview,replyToNotice:quote?.noticeId,onAccepted:input=>{if(latest.current.owner===owner)typedSink.current?.(input);},onQueued:()=>{
       if(latest.current.owner!==owner)return;
       if(latest.current.draft===text)latest.current.draft='';
       if(latest.current.quoted===quote)latest.current.quoted=undefined;
@@ -171,14 +190,26 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
   const scope = mibo.active;
   const activeScope = useRef(scope);
   activeScope.current = scope;
-  useEffect(() => { setPreview(undefined); setDeliveryNotice(''); }, [scope?.instanceId, scope?.deviceId, scope?.credential]);
+  useEffect(() => { showAppearance(undefined); setPreview(undefined); setDeliveryNotice(''); }, [scope?.instanceId, scope?.deviceId, scope?.credential]);
+  const surfaceEpoch = useRef(0);
+  useLayoutEffect(() => () => {
+    // Activity 保留内容和滚动位置，不保留挂在原生窗口上的弹层。
+    ++surfaceEpoch.current;
+    showAppearance(undefined);
+    setPreview(undefined);
+    setUserMenu(undefined);
+    setReactionDraft(undefined);
+    setDeliveryNotice('');
+  }, [setDeliveryNotice]);
   const fetchOnce = useRef(singleFlight<{name:string;uri:string}>()).current;
   const actionOnce = useRef(singleFlight<void>()).current;
   const openDelivery = useCallback((id: string, save = false) => {
     if (!scope) return;
     const key = JSON.stringify([scope.instanceId,scope.deviceId,scope.pairedAt,id]);
-    const stillHere = () => activeScope.current?.instanceId === scope.instanceId && activeScope.current?.credential === scope.credential;
-    return actionOnce(key + (save ? ':save' : ':preview'), async () => {
+    const epoch = surfaceEpoch.current;
+    const stillHere = () => surfaceEpoch.current === epoch &&
+      activeScope.current?.instanceId === scope.instanceId && activeScope.current?.credential === scope.credential;
+    return actionOnce(key + (save ? ':save' : `:preview:${epoch}`), async () => {
       setDeliveryNotice('');
       try {
         const {name,uri} = await fetchOnce(key, async () => {
@@ -189,7 +220,7 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
         });
         if (!stillHere()) return;
         if (save) {
-          if (await exportDelivery(uri,name) && Platform.OS === 'android')
+          if (await exportDelivery(uri,name) && stillHere() && Platform.OS === 'android')
             setDeliveryNotice(Number(Platform.Version) >= 29 ? '已保存到下载目录' : '文件已保存');
           return;
         }
@@ -212,18 +243,29 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
   const [taskDetail, setTaskDetail] = useState<MiBoTaskDetail>();
   const detailRef = useRef(taskDetail);
   detailRef.current = taskDetail;
+  const openPage = useCallback((next: Exclude<Segment, 'chat'>, topicId?: string) => {
+    Keyboard.dismiss();
+    setTopicJump(topicId);
+    setTaskDetail(undefined);
+    setSegment(next);
+  }, []);
+  const goBack = useCallback(() => {
+    if (detailRef.current) { setTaskDetail(undefined); return true; }
+    if (!pageRef.current) return false;
+    Keyboard.dismiss();
+    setTopicJump(undefined);
+    setSegment('chat');
+    return true;
+  }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     registerBack?.(() => {
       if (userMenuRef.current) { setUserMenu(undefined); return true; }
       if (reactionTargetRef.current) { setReactionDraft(undefined); return true; }
-      if (detailRef.current) { setTaskDetail(undefined); return true; }
-      // 任务/设置是整页，系统返回先退回聊天
-      if (segmentRef.current !== 'chat') { setSegment('chat'); return true; }
-      return false;
+      return goBack();
     });
     return () => registerBack?.(null);
-  }, [registerBack]);
+  }, [registerBack, goBack]);
 
   // 同一条分享只消费一次：重挂时 effect 会再跑，靠 nonce 去重
   const lastShareNonce = useRef(0);
@@ -236,9 +278,9 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
 
   // 已读回执：只在聊天段可见时发（桌面端要求窗口可见且滚到底）。
   useEffect(() => {
-    if (coveredBySettings || segment !== 'chat' || mibo.phase !== 'connected' || !instanceId || olderViewFor === instanceId) return;
+    if (!chatActive || mibo.phase !== 'connected' || !instanceId || olderViewFor === instanceId) return;
     void mibo.markRead();
-  }, [coveredBySettings, instanceId, olderViewFor, segment, mibo.phase, mibo.view?.replyCount, mibo.markRead]);
+  }, [chatActive, instanceId, olderViewFor, mibo.phase, mibo.view?.replyCount, mibo.markRead]);
 
   // 草稿在 App 中，稳定列表的操作引用，避免每次输入都重新渲染历史消息。
   const supportsMessageReply = mibo.view?.supportsMessageReply === true;
@@ -254,20 +296,23 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
   }, [quoteScope, supportsMessageReply]);
   const replyTo = mibo.canSend ? startQuote : undefined;
   const saveFromChat = useCallback((id: string) => { void openDelivery(id, true); }, [openDelivery]);
-  const openTopic = useCallback((topicId: string) => {
-    setTopicJump(topicId);
-    setSegment('tasks');
-  }, []);
+  const openTopic = useCallback((topicId: string) => openPage('tasks', topicId), [openPage]);
 
   if (mibo.phase === 'unpaired') {
     return (
       <View style={[commonStyles.fill, { paddingTop: insets.top }]}>
         <Header chatTint title="MiBo" onOpenSettings={onOpenSettings} />
-        <View style={[commonStyles.center, styles.state, { paddingBottom: bottomInset }]}>
-          <Text style={styles.stateTitle}>还没有连接 MiBo</Text>
-          <Text style={commonStyles.muted}>在电脑的 MiBo 设置里点「手机扫码连接」，扫二维码后在这里确认</Text>
-          <Pressable style={styles.primary} onPress={onScan}><Text style={styles.primaryText}>扫码连接</Text></Pressable>
-        </View>
+        <ScrollView contentContainerStyle={[styles.state, { paddingBottom: bottomInset + space.s4 }]}>
+          <Text style={styles.stateTitle}>连接我的 MiBo</Text>
+          <Text style={commonStyles.help}>{pcConnected
+            ? '电脑已连接。在电脑的「MiBo 设置 → 设备与权限」打开「手机扫码连接」，扫码后在电脑上允许，即可进入个人对话。'
+            : hasPc ? '先在「项目」里连上已接入 MiBo 的电脑，再回这里扫 MiBo 码。'
+            : '和电脑连同一局域网。先扫电脑「工具箱 → 连接手机」的码，核对六位数字。配对后回到这里，再扫 MiBo 码进入个人对话。'}</Text>
+          <Button label={pcConnected ? '扫 MiBo 码' : hasPc ? '选择已配对的电脑' : '先扫码配对电脑'}
+            onPress={!pcConnected && hasPc ? onProjects : onScan} />
+          <Text style={styles.projectHint}>只想继续电脑上的项目会话？不用连接 MiBo。</Text>
+          <Button secondary label="接续电脑项目" onPress={onProjects} />
+        </ScrollView>
       </View>
     );
   }
@@ -289,7 +334,10 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
     : mibo.phase === 'revoked' ? { label: '重新配对', onPress: onScan }
     : undefined;
   const name = mibo.view?.profile.name ?? 'MiBo';
-  const bodyTop = insets.top + HEADER_HEIGHT;
+  // This is a chat-only surface. Keep the scroll mask and glass aligned to its bottom.
+  const showHeaderPet = canRenderPet && chatActive && !!mibo.active;
+  const headerHeight = showHeaderPet ? MIBO_CHAT_PET_HEIGHT : HEADER_HEIGHT;
+  const bodyTop = insets.top + headerHeight;
   // 与项目聊天页同款：键盘弹起时整页收缩，浮在底部的输入卡跟着上移（否则被输入法盖住）；
   // 消息区包在 BlurTargetView 里，顶部标题条与输入卡的玻璃才有东西可模糊。
   return (
@@ -298,63 +346,86 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
       <BlurTargetView ref={blurTarget} style={[StyleSheet.absoluteFill, styles.blurTarget]}>
         {/* Android 的模糊目标要自带一份环境底（玻璃模糊的是这层内容，不是 App 根那层） */}
         {Platform.OS === 'android' && <AmbientBackground style={{ bottom: -insets.bottom }} />}
-        <ContentEdgeMask topInset={segment === 'chat' ? insets.top + HEADER_HEIGHT : 0}
-          bottomInset={segment === 'chat' ? floaterBottom : 0}>
-          {segment === 'chat' ? (
-            mibo.view ? (
-              <MiBoChat actionsRef={chatActions} key={quoteScope} messages={mibo.messages} outgoing={mibo.outgoing} onRetry={mibo.canSend ? mibo.retrySend : undefined} voiceCards={cards} name={name} avatarStyle={mibo.view?.profile.style}
-                bottomInset={floatingHeight + floaterBottom} topInset={bodyTop}
-                onPressAvatar={onOpenMiBoSettings} onAwayFromBottomChange={onAwayFromBottomChange}
-                activity={activity} readReceiptIds={coveredBySettings ? noReadReceipts : (mibo.readReceiptIds ?? noReadReceipts)} hasOlder={mibo.view.hasOlder} onLoadOlder={mibo.loadOlder}
-                rpc={mibo.rpc} onReply={replyTo} onUserMenu={openUserMenu}
-                supportsMessageReply={supportsMessageReply}
-                onReact={mibo.canSend && mibo.view?.supportsUserReactions ? openReaction : undefined}
-                onOpenDelivery={openDelivery} onSaveDelivery={saveFromChat}
-                onOpenTopic={openTopic} />
-            ) : (
-              <View style={[commonStyles.center, styles.empty]}>
-                {mibo.phase === 'connecting'
-                  ? <ActivityIndicator />
-                  : <Text style={commonStyles.muted}>还没有聊天记录</Text>}
-              </View>
-            )
-          ) : (
-            <View style={[commonStyles.fill, { paddingTop: bodyTop, paddingBottom: bottomInset }]}>
-              {segment === 'tasks' && !!notice && <MiBoNotice text={notice} action={action} />}
-              {/* key 绑主机：换主机后两页不会自己重拉；revision 是「view 更新过几次」，任务变化也推动它 */}
-              {segment === 'tasks' && (
-                <MiBoTasks key={mibo.active?.instanceId} rpc={mibo.rpc} revision={mibo.revision} initialTopicId={topicJump}
-                  onTopicOpened={() => setTopicJump(undefined)}
-                  detail={taskDetail} onDetailChange={setTaskDetail} />
+        <Animated.View style={[commonStyles.fill, page.underlay]} pointerEvents={chatActive ? 'auto' : 'none'}
+          accessibilityElementsHidden={!chatActive} importantForAccessibility={chatActive ? 'auto' : 'no-hide-descendants'}>
+          <ContentEdgeMask topInset={bodyTop} bottomInset={floaterBottom}>
+            {chatImePlane('transcript', <Transcript key={quoteScope} active={chatActive}>
+              {mibo.view ? (
+                <MiBoChat actionsRef={chatActions} key={quoteScope} messages={mibo.messages} outgoing={mibo.outgoing} onRetry={mibo.canSend ? mibo.retrySend : undefined} voiceCards={cards} name={name}
+                  working={mibo.hasLiveView && !!mibo.view?.busy}
+                  watchThrows={chatActive && !appearanceId && !preview && !reactionTarget && !userMenuMessage ? mibo.watchThrows : undefined}
+                  bottomInset={floatingHeight + floaterBottom} topInset={bodyTop}
+                  onOpenChannel={onOpenChannel} onPressAvatar={Platform.OS === 'android' ? () => showAppearance(mibo.active?.deviceId) : onOpenMiBoSettings} onAwayFromBottomChange={chatActive ? onAwayFromBottomChange : undefined}
+                  readReceiptIds={coveredBySettings ? noReadReceipts : (mibo.readReceiptIds ?? noReadReceipts)} hasOlder={mibo.view.hasOlder} onLoadOlder={mibo.loadOlder}
+                  rpc={mibo.rpc} onReply={replyTo} onUserMenu={openUserMenu}
+                  supportsMessageReply={supportsMessageReply}
+                  onReact={mibo.canSend && mibo.view?.supportsUserReactions ? openReaction : undefined}
+                  onOpenDelivery={openDelivery} onSaveDelivery={saveFromChat}
+                  onOpenTopic={openTopic} />
+              ) : (
+                <View style={[commonStyles.center, styles.empty]}>
+                  {mibo.phase === 'connecting'
+                    ? <ActivityIndicator />
+                    : <Text style={commonStyles.muted}>还没有聊天记录</Text>}
+                </View>
               )}
-              {segment === 'todos' && (
-                <MiBoTodos key={instanceId + ':' + mibo.active?.deviceId} rpc={phoneRpc}
-                  phase={mibo.phase} supported={mibo.view ? mibo.view.supportsTodos === true : undefined}
-                  revision={mibo.revision} />
-              )}
-            </View>
-          )}
-        </ContentEdgeMask>
+            </Transcript>)}
+          </ContentEdgeMask>
+        </Animated.View>
+        {page.displayed && (
+          <Animated.View style={[StyleSheet.absoluteFill, { top: bodyTop, bottom: bottomInset }, page.panel]}
+            pointerEvents={segment === 'chat' ? 'none' : 'auto'} accessibilityElementsHidden={segment === 'chat'}
+            importantForAccessibility={segment === 'chat' ? 'no-hide-descendants' : 'auto'}>
+            {page.displayed === 'tasks' && !!notice && <MiBoNotice text={notice} action={action} />}
+            {/* key 绑主机：换主机后两页不会自己重拉；revision 是「view 更新过几次」，任务变化也推动它 */}
+            {page.displayed === 'tasks' && (
+              <MiBoTasks key={mibo.active?.instanceId} rpc={mibo.rpc} revision={mibo.revision} initialTopicId={topicJump}
+                onTopicOpened={() => setTopicJump(undefined)}
+                active={segment === 'tasks'} detail={taskDetail} onDetailChange={setTaskDetail} />
+            )}
+            {page.displayed === 'todos' && (
+              <MiBoTodos key={instanceId + ':' + mibo.active?.deviceId} rpc={phoneRpc}
+                phase={mibo.phase} supported={mibo.view ? mibo.view.supportsTodos === true : undefined}
+                revision={mibo.revision} />
+            )}
+          </Animated.View>
+        )}
       </BlurTargetView>
-      <MiBoLiveCall key={instanceId+":"+mibo.view?.generation} rpc={phoneRpc} visible={segment==='chat'}
-        canCall={mibo.phase==='connected'} openSettings={onOpenMiBoSettings} avatarStyle={mibo.view?.profile.style}
-        render={(action,panel)=><FloatingHeader chatTint={segment === 'chat'} topInset={insets.top} blurTarget={blurTarget} below={panel}
-          title={segment === 'tasks' ? '任务' : segment === 'todos' ? '待办' : undefined}
-          onBack={segment !== 'chat' ? () => setSegment('chat') : undefined}
-          left={segment === 'chat' ? <>
-            <HeaderAction label="待办" onPress={() => setSegment('todos')}
-              chatIcon={color => <MiBoTodosIcon size={HEADER_ACTION_ICON_SIZE + 1} color={color} />} />
-            <HeaderAction label="任务" onPress={() => { setTopicJump(undefined); setSegment('tasks'); }}
-              chatIcon={color => <TasksIcon size={HEADER_ACTION_ICON_SIZE + 1} color={color} />} />
-          </> : undefined}
-          right={action} onOpenSettings={onOpenSettings} />} />
+      <MiBoLiveCall typedSink={typedSink} instanceId={instanceId} key={instanceId+":"+mibo.view?.generation} rpc={phoneRpc} visible={page.showUnderlay}
+        canCall={mibo.phase==='connected'} openSettings={onOpenMiBoSettings}
+        render={(action, panel) => <FloatingHeader contentHeight={headerHeight} chatTint={segment === 'chat'} topInset={insets.top} blurTarget={blurTarget}
+          below={panel && <Animated.View style={page.underlay} pointerEvents={chatActive ? 'box-none' : 'none'}>{panel}</Animated.View>}
+          title={page.displayed ? <Animated.View style={{ opacity: page.panel.opacity }}>
+            <Text accessibilityRole="header" numberOfLines={1} style={styles.pageTitle}>{page.displayed === 'tasks' ? '任务' : '待办'}</Text>
+          </Animated.View> : showHeaderPet && !appearanceId && <MiBoPreview compact
+            awaitingReply={mibo.phase === 'connected' && (mibo.sending || (mibo.hasLiveView && !!mibo.view?.busy))}
+            working={mibo.hasLiveView && !!mibo.view?.busy} onOpenAppearance={() => showAppearance(mibo.active?.deviceId)} />}
+          left={<>
+            <Animated.View style={[styles.chatActions, page.underlay]} pointerEvents={chatActive ? 'auto' : 'none'}
+              accessibilityElementsHidden={!chatActive} importantForAccessibility={chatActive ? 'auto' : 'no-hide-descendants'}>
+              <HeaderAction label="待办" onPress={() => openPage('todos')}
+                chatIcon={color => <MiBoTodosIcon size={HEADER_ACTION_ICON_SIZE + 1} color={color} />} />
+              <HeaderAction label="任务" onPress={() => openPage('tasks')}
+                chatIcon={color => <TasksIcon size={HEADER_ACTION_ICON_SIZE + 1} color={color} />} />
+            </Animated.View>
+            {page.displayed && <Animated.View style={[styles.backAction, { opacity: page.panel.opacity }]}>
+              <HeaderAction label="返回" onPress={goBack}>
+                <ChevronIcon size={HEADER_ICON_SIZE} direction="left" color={colors.textPrimary} />
+              </HeaderAction>
+            </Animated.View>}
+          </>}
+          right={action && <Animated.View style={page.underlay} pointerEvents={chatActive ? 'auto' : 'none'}
+            accessibilityElementsHidden={!chatActive} importantForAccessibility={chatActive ? 'auto' : 'no-hide-descendants'}>{action}</Animated.View>}
+          onOpenSettings={onOpenSettings} />} />
       {/* The button must be outside its own native backdrop target. */}
-      {segment === 'chat' && !!instanceId && !!mibo.view && olderViewFor === instanceId &&
+      {chatImePlane('dock', <>
+      {chatActive && !!instanceId && !!mibo.view && olderViewFor === instanceId &&
         <ChatJumpButton align="end" blurTarget={blurTarget} bottom={floatingHeight + floaterBottom + 8}
           onPress={() => chatActions.current?.scrollToBottom()} />}
-      {segment === 'chat' && (
-        <View style={[styles.floating, { bottom: floaterBottom }]} pointerEvents="box-none"
-          {...floatingProps}>
+      {page.showUnderlay && (
+        <Animated.View style={[styles.floating, { bottom: floaterBottom }, page.underlay]}
+          pointerEvents={chatActive ? 'box-none' : 'none'} accessibilityElementsHidden={!chatActive}
+          importantForAccessibility={chatActive ? 'auto' : 'no-hide-descendants'} {...floatingProps}>
           {!!quoted && (
             <View style={styles.quoteLane}>
               <View style={styles.quoteRow}>
@@ -381,14 +452,22 @@ function MiBoScreenBody({ mibo, onScan, bottomInset = tabBarHeight, onOpenSettin
             // 失败保留在原气泡里重试，不覆盖正在写的新消息。
             onSend={() => {if(!dictation.finishForSend())sendDraft(latest.current.draft);}}
             onStop={() => void mibo.stopReply()} />
-        </View>
+        </Animated.View>
       )}
+      </>)}
+      {!!appearanceId && appearanceId === mibo.active?.deviceId && <MiBoAppearanceSheet
+        deviceId={appearanceId} working={mibo.hasLiveView && !!mibo.view?.busy} onClose={() => showAppearance(undefined)} />}
       {userMenuMessage && <UserMessageMenu point={userMenu?.point} blurTarget={blurTarget} safeTop={insets.top} safeBottom={insets.bottom}
         onClose={() => setUserMenu(undefined)}
         onQuote={replyTo && !userMenuMessage.ref.startsWith('pending:') &&
           (mibo.view?.supportsMessageReply === true || !!userMenuMessage.noticeId) ? () => replyTo(userMenuMessage) : undefined}
-        onCopy={userMenuMessage.text.trim() ? () => { void Clipboard.setStringAsync(userMenuMessage.text)
-          .then(() => setDeliveryNotice('已复制')).catch(() => setDeliveryNotice('复制失败')); } : undefined} />}
+        onCopy={userMenuMessage.text.trim() ? () => {
+          const epoch = surfaceEpoch.current;
+          void Clipboard.setStringAsync(userMenuMessage.text).then(
+            () => { if (surfaceEpoch.current === epoch) setDeliveryNotice('已复制'); },
+            () => { if (surfaceEpoch.current === epoch) setDeliveryNotice('复制失败'); },
+          );
+        } : undefined} />}
       {reactionTarget && <ReactionPicker key={quoteScope + ':' + reactionTarget.ref}
         value={'userReaction' in reactionTarget ? reactionTarget.userReaction : undefined} blurTarget={blurTarget}
         onClose={() => setReactionDraft(current => current === reactionDraft ? undefined : current)}
@@ -436,10 +515,12 @@ function MiBoNotice({ text, action }: { text: string; action?: { label: string; 
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  state: { paddingHorizontal: space.s6, gap: space.s3 },
+  pageTitle: { textAlign: 'center', fontWeight: '600', fontSize: fontSize.base, color: colors.textPrimary },
+  chatActions: { flexDirection: 'row' },
+  backAction: { position: 'absolute', left: 0, top: 0 },
+  state: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: space.s6, gap: space.s3 },
   stateTitle: { color: colors.textPrimary, fontSize: fontSize.title, fontWeight: '700' },
-  primary: { marginTop: space.s3, paddingVertical: 10, paddingHorizontal: space.s4, borderRadius: radius.lg, backgroundColor: colors.accent },
-  primaryText: { color: colors.textInverse, fontSize: fontSize.body, fontWeight: '600' },
+  projectHint: { marginTop: space.s6, textAlign: 'center', color: colors.textMuted, fontSize: fontSize.sm },
   // 模糊目标裁到自己的边界：里面那份环境底是外扩铺的（对齐窗口坐标），不裁会盖到标题条上
   blurTarget: { overflow: 'hidden' },
   empty: { paddingHorizontal: space.s6 },

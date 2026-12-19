@@ -1,4 +1,5 @@
 export type MobileVoiceCard = {
+  queryPreview?: string;
   id: string;
   started: number;
   endedAt?: number;

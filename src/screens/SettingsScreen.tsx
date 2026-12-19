@@ -1,21 +1,24 @@
+import { CredentialInput, CredentialEye } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import { PickerBlurTarget } from '../components/PickerSurface';
 import appConfig from '../../app.json';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutRectangle } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { ChevronIcon } from '../components/icons';
 import { nativeApplicationVersion, nativeBuildVersion } from 'expo-application';
-import { openAndroidUpdate, useManualAndroidUpdate } from '../updates/use-android-update';
+import { androidStableUpdatesEnabled, openAndroidUpdate, useManualAndroidUpdate } from '../updates/use-android-update';
 import { BottomPull, listOverScrollMode } from '../components/BottomPull';
 import { SettingsDisclosure } from '../components/SettingsDisclosure';
 import { Button } from '../components/Button';
+import { hasNativeLens } from '../components/LensBackdrop';
+import { useTabPan } from '../components/TabPan';
 import { AppearanceSlider } from '../components/AppearanceSlider';
-import { Glass } from '../components/Glass';
+import { SettingsGlass, SettingsText, SettingsThemePaint } from '../theme/SettingsThemePaint';
 import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
 import { BlurTargetView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AmbientBackground } from '../components/AmbientBackground';
+import { SettingsAmbientBackground } from '../components/AmbientBackground';
 import { PressableScale } from '../components/PressableScale';
 import { displayDeviceName } from '../security/credential-store';
 import type { StoredDevice } from '../security/credential-store';
@@ -26,12 +29,17 @@ import { chatInset, fontSize, radius, space } from '../theme/tokens';
 import { MistNeutralScope, useTheme, useThemedStyles } from '../theme/theme-context';
 import type { ConnectionStatus } from '../types';
 
-export type SettingsSection = 'general' | 'mibo';
+const sections = { general: '通用', mibo: 'MiBo', connections: '连接' } as const;
+export type SettingsSection = keyof typeof sections;
+const sectionOrder = Object.keys(sections) as SettingsSection[];
+const sectionPositions = sectionOrder.map((_, index) => index);
+const INDICATOR_BASE_WIDTH = 48;
 
 type SettingsScreenProps = {
   section: SettingsSection;
   onSectionChange: (section: SettingsSection) => void;
   miboContent: ReactNode;
+  connectionsContent: ReactNode;
   device: StoredDevice | null;
   connection: ConnectionStatus;
   onBack: () => void;
@@ -65,8 +73,8 @@ function AndroidUpdateRow() {
     accessibilityState={{ busy, disabled: busy || result === 'unsupported' }}
     onPress={() => update ? openAndroidUpdate(update) : void check()}
     style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-    <Text style={[styles.rowLabel, styles.actionAccentText]}>{update ? '下载更新' : '检查更新'}</Text>
-    <Text accessibilityLiveRegion="polite" style={styles.rowValue}>{message}</Text>
+    <SettingsText tone="settingsDeviceName" style={[styles.rowLabel, styles.actionAccentText]}>{update ? '下载更新' : '检查更新'}</SettingsText>
+    <SettingsText tone="textSecondary" accessibilityLiveRegion="polite" style={styles.rowValue}>{message}</SettingsText>
     {busy ? <ActivityIndicator size="small" color={colors.textSecondary} />
       : result !== 'unsupported' && <ChevronIcon size={15} color={colors.textSecondary} />}
   </Pressable>;
@@ -77,12 +85,33 @@ export function SettingsScreen(props: SettingsScreenProps) {
   return <MistNeutralScope><SettingsScreenBody {...props} /></MistNeutralScope>;
 }
 
-function SettingsScreenBody({ section, onSectionChange, miboContent, device, connection, onBack, onRepair, onForget, selfName, onRenameSelf }: SettingsScreenProps) {
+function SettingsScreenBody({ section, onSectionChange, miboContent, connectionsContent, device, connection, onBack, onRepair, onForget, selfName, onRenameSelf }: SettingsScreenProps) {
   const [visitedMiBo, setVisitedMiBo] = useState(section === 'mibo');
+  const [keepConnections, setKeepConnections] = useState(section === 'connections');
+  const [pageWidth, setPageWidth] = useState(0);
+  const [tabLayouts, setTabLayouts] = useState<Partial<Record<SettingsSection, LayoutRectangle>>>({});
+  const [reduceMotion, setReduceMotion] = useState(true);
+  const sectionIndex = sectionOrder.indexOf(section);
+  const previousIndex = useRef(sectionIndex);
+  const position = useRef(new Animated.Value(sectionIndex)).current;
+  const [freezeBackdrop, setFreezeBackdrop] = useState(false);
+  const backdropSequence = useRef(0);
+  const backdropTicket = useRef(0);
+  const freezeHeader = () => {
+    if (!hasNativeLens) return 0;
+    setFreezeBackdrop(true);
+    return backdropTicket.current = ++backdropSequence.current;
+  };
+  const resumeHeader = (ticket = backdropTicket.current) => {
+    if (ticket && ticket === backdropTicket.current) {
+      backdropTicket.current = 0;
+      setFreezeBackdrop(false);
+    }
+  };
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
   /** 语音识别密钥：已配置显示固定掩码，从不回显明文 */
-  const [voiceKey, setVoiceKey] = useState('');
+  const [hasVoiceKey, setHasVoiceKey] = useState(false);
   const [editingKey, setEditingKey] = useState(false);
   const [draftKey, setDraftKey] = useState('');
   const [savingKey, setSavingKey] = useState(false);
@@ -95,8 +124,66 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, device, con
   const status = connection === 'connected' ? '已连接' : connection === 'connecting' ? '正在连接' : '未连接';
   const ip = device?.addresses.find((address) => /^\d+\./.test(address)) ?? device?.addresses[0];
 
-  useEffect(() => { void loadVoiceKey().then(setVoiceKey); }, []);
-  useEffect(() => { if (section === 'mibo') setVisitedMiBo(true); }, [section]);
+  useEffect(() => { void loadVoiceKey().then(value => setHasVoiceKey(!!value)); }, []);
+  useEffect(() => {
+    let active = true;
+    let receivedChange = false;
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
+      receivedChange = true;
+      setReduceMotion(value);
+    });
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => {
+      if (active && !receivedChange) setReduceMotion(value);
+    }).catch(() => {});
+    return () => { active = false; subscription.remove(); };
+  }, []);
+
+  const settle = (index: number, moving = true) => {
+    if (!pageWidth || reduceMotion) {
+      position.setValue(index);
+      resumeHeader();
+      if (index !== 2) setKeepConnections(false);
+      return;
+    }
+    // The indicator and page read the same position through both drags and native animations.
+    const ticket = moving ? freezeHeader() : 0;
+    const slide = Animated.timing(position, {
+      toValue: index, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true, isInteraction: false,
+    });
+    slide.start(({ finished }) => {
+      if (!finished || (ticket && ticket !== backdropTicket.current)) return;
+      if (ticket) resumeHeader(ticket);
+      if (index !== 2) setKeepConnections(false);
+    });
+    return () => slide.stop();
+  };
+
+  const tabCenters = sectionOrder.flatMap(key => {
+    const layout = tabLayouts[key];
+    return layout?.width ? [layout.x + layout.width / 2] : [];
+  });
+  const pickSection = (index: number) => {
+    if (sectionIndex === index) return;
+    if (pageWidth && !reduceMotion) freezeHeader();
+    Keyboard.dismiss();
+    onSectionChange(sectionOrder[index]);
+  };
+  const { drag, panHandlers } = useTabPan(position, {
+    centers: pageWidth && tabCenters.length === sectionOrder.length ? tabCenters : [],
+    selected: sectionIndex,
+    onSelect: pickSection,
+    onSettle: settle,
+    onStart: () => { freezeHeader(); setVisitedMiBo(true); setKeepConnections(true); },
+  });
+
+  useLayoutEffect(() => {
+    const previous = previousIndex.current;
+    previousIndex.current = sectionIndex;
+    if (section === 'mibo' || (!reduceMotion && Math.abs(previous - sectionIndex) > 1)) setVisitedMiBo(true);
+    if (section === 'connections') setKeepConnections(true);
+    if (drag.current) return;
+    return settle(sectionIndex, previous !== sectionIndex || !!backdropTicket.current);
+  }, [pageWidth, position, reduceMotion, section, sectionIndex]);
 
   const commitName = (): void => {
     if (!editingName) return;
@@ -120,7 +207,7 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, device, con
     setSavingKey(true);
     try {
       await saveVoiceKey(next);
-      setVoiceKey(next);
+      setHasVoiceKey(true);
       cancelKey();
     } catch {
       setKeyError('保存失败，原密钥未更改；请重试');
@@ -132,25 +219,64 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, device, con
     setSavingKey(true);
     try {
       await clearVoiceKey();
-      setVoiceKey('');
+      setHasVoiceKey(false);
       cancelKey();
     } catch {
       setKeyError('未能清除密钥，请重试');
     } finally { setSavingKey(false); }
   };
 
-  const tabs = <View style={styles.sections} accessibilityRole="tablist" accessibilityLabel="设置">
-    {(['general', 'mibo'] as const).map(key => <Pressable key={key} accessibilityRole="tab"
+  // Keep every pane one viewport wide. The old 3× strip was a large moving
+  // layer under the Android header blur; fully offscreen panes can now skip
+  // drawing without unmounting, laying out again, or losing scroll position.
+  const paneMotion = useMemo(() => sectionPositions.map(index => ({
+    transform: [{ translateX: position.interpolate({
+      inputRange: sectionPositions,
+      outputRange: sectionPositions.map(current => (index - current) * pageWidth),
+      extrapolate: 'clamp',
+    }) }],
+    opacity: position.interpolate({
+      inputRange: [index - 1, index - 0.999, index + 0.999, index + 1],
+      outputRange: [0, 1, 1, 0], extrapolate: 'clamp',
+    }),
+  })), [pageWidth, position]);
+  const indicatorTransform = useMemo(() => {
+    const layouts = sectionOrder.map(key => tabLayouts[key]);
+    if (!layouts.every((layout): layout is LayoutRectangle => !!layout && layout.width > 0)) return null;
+    return [{
+      translateX: position.interpolate({
+        inputRange: sectionPositions,
+        outputRange: layouts.map(({ x, width }) => x + (width - INDICATOR_BASE_WIDTH) / 2),
+        extrapolate: 'clamp',
+      }),
+    }, {
+      scaleX: position.interpolate({
+        inputRange: sectionPositions,
+        outputRange: layouts.map(({ width }) => width / INDICATOR_BASE_WIDTH),
+        extrapolate: 'clamp',
+      }),
+    }];
+  }, [position, tabLayouts]);
+  const tabs = <View style={styles.sections} accessibilityRole="tablist" accessibilityLabel="设置" {...panHandlers}>
+    {indicatorTransform && <Animated.View pointerEvents="none"
+      style={[styles.sectionIndicator, { transform: indicatorTransform }]} />}
+    {sectionOrder.map(key => <Pressable key={key} accessibilityRole="tab"
+      onLayout={({ nativeEvent: { layout } }) => setTabLayouts(previous => {
+        const old = previous[key];
+        return old?.x === layout.x && old.width === layout.width ? previous : { ...previous, [key]: layout };
+      })}
       accessibilityState={{ selected: section === key }} hitSlop={{ top: 5, bottom: 5 }}
-      style={({ pressed }) => [styles.section, section === key && styles.sectionActive, pressed && styles.sectionPressed]}
-      onPress={() => { Keyboard.dismiss(); onSectionChange(key); }}>
-      <Text numberOfLines={1} style={[styles.sectionLabel, section === key && styles.sectionLabelActive]}>
-        {key === 'general' ? '通用' : 'MiBo'}
+      style={({ pressed }) => [styles.section, !indicatorTransform && section === key && styles.sectionActive, pressed && styles.sectionPressed]}
+      onPress={() => { if (!drag.current) pickSection(sectionOrder.indexOf(key)); }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.sectionLabel, section === key && styles.sectionLabelActive]}>
+        {sections[key]}
       </Text>
     </Pressable>)}
   </View>;
-  const pane = (key: SettingsSection, body: ReactNode) => <View key={key}
-    style={section === key ? commonStyles.fill : styles.hidden} accessibilityElementsHidden={section !== key}
+  const pane = (key: SettingsSection, body: ReactNode) => <Animated.View key={key} testID={`settings-pane-${key}`}
+    style={pageWidth ? [styles.pane, paneMotion[sectionOrder.indexOf(key)]]
+      : section === key ? commonStyles.fill : styles.hidden}
+    pointerEvents={section === key ? 'auto' : 'none'} accessibilityElementsHidden={section !== key}
     importantForAccessibility={section === key ? 'auto' : 'no-hide-descendants'}>
     <BottomPull>
       <ScrollView style={commonStyles.fill} overScrollMode={listOverScrollMode}
@@ -159,17 +285,20 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, device, con
         {body}
       </ScrollView>
     </BottomPull>
-  </View>;
-  return <PickerBlurTarget.Provider value={blurTarget}><View style={commonStyles.fill}>
+  </Animated.View>;
+  return <SettingsThemePaint visible={section === 'general'}><PickerBlurTarget.Provider value={blurTarget}><View style={commonStyles.fill}>
     <BlurTargetView ref={blurTarget} style={commonStyles.fill}>
-    {Platform.OS === 'android' && <AmbientBackground style={{ bottom: -insets.bottom }} />}
+    <SettingsAmbientBackground idle={Platform.OS === 'android'} style={{ bottom: -insets.bottom }} />
+    <View testID="settings-section-viewport" style={styles.viewport} onLayout={({ nativeEvent }) => setPageWidth(nativeEvent.layout.width)}>
     {(section === 'mibo' || visitedMiBo) && pane('mibo', miboContent)}
+    {/* 退出动画结束即卸载连接表单，不让密钥草稿留在后台。 */}
+    {(section === 'connections' || keepConnections) && pane('connections', connectionsContent)}
     {pane('general', <View style={styles.content}>
-      <Text style={styles.groupLabel}>外观</Text>
+      <SettingsText tone="textSecondary" style={styles.groupLabel}>外观</SettingsText>
       <View style={styles.sliderWrap}><AppearanceSlider /></View>
 
-      <Text style={styles.groupLabel}>设备与连接</Text>
-      <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
+      <SettingsText tone="textSecondary" style={styles.groupLabel}>设备与连接</SettingsText>
+      <SettingsGlass variant="frosted" radius={16} elevated={false} style={styles.card}>
         {editingName ? (
           <View style={styles.row}>
             <TextInput
@@ -187,20 +316,20 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, device, con
           </View>
         ) : (
           <PressableScale onPress={() => { setDraftName(selfName); setEditingName(true); }} innerStyle={styles.row}>
-            <Text style={styles.rowLabel}>本机名称</Text>
-            <Text numberOfLines={1} style={[styles.rowValue, styles.selfName]}>{selfName || '未命名'}</Text>
+            <SettingsText tone="textPrimary" style={styles.rowLabel}>本机名称</SettingsText>
+            <SettingsText tone="settingsDeviceName" numberOfLines={1} style={[styles.rowValue, styles.selfName]}>{selfName || '未命名'}</SettingsText>
             <ChevronIcon size={15} color={colors.textSecondary} />
           </PressableScale>
         )}
         <View style={[styles.dividerLine, styles.cardDivider]} />
         {device ? <SettingsDisclosure key={device.pcId} label="配对电脑" summary={
           <View style={styles.rowMain}>
-            <Text numberOfLines={1} style={styles.deviceName}>{displayDeviceName(device.pcName)}</Text>
+            <SettingsText tone="settingsDeviceName" numberOfLines={1} style={styles.deviceName}>{displayDeviceName(device.pcName)}</SettingsText>
             <View style={styles.statusLine}>
               <View style={[styles.dot, connection === 'connected' ? styles.dotOn
                 : connection === 'connecting' ? styles.dotPending : styles.dotOff]} />
-              <Text style={[styles.statusText, connection === 'connected' && { color: colors.settingsConnected }]}>{status}</Text>
-              {!!ip && <Text numberOfLines={1} style={styles.ip}>· {ip}</Text>}
+              <SettingsText tone={connection === 'connected' ? 'settingsConnected' : 'textSecondary'} style={[styles.statusText, connection === 'connected' && { color: colors.settingsConnected }]}>{status}</SettingsText>
+              {!!ip && <SettingsText tone="textSecondary" numberOfLines={1} style={styles.ip}>· {ip}</SettingsText>}
             </View>
           </View>
         }>
@@ -209,37 +338,36 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, device, con
             <Button compact secondary danger onPress={onForget} label="移除此电脑" />
           </View>
         </SettingsDisclosure> : <PressableScale onPress={onRepair} innerStyle={styles.row}>
-          <Text style={[styles.rowLabel, styles.actionAccentText]}>配对电脑</Text>
+          <SettingsText tone="settingsDeviceName" style={[styles.rowLabel, styles.actionAccentText]}>配对电脑</SettingsText>
           <ChevronIcon size={15} color={colors.textSecondary} />
         </PressableScale>}
-      </Glass>
+      </SettingsGlass>
 
-      <Text style={styles.groupLabel}>语音输入</Text>
-      <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
+      <SettingsText tone="textSecondary" style={styles.groupLabel}>语音输入</SettingsText>
+      <SettingsGlass variant="frosted" radius={16} elevated={false} style={styles.card}>
         {editingKey ? (
           <>
-          <Text style={styles.voiceExplanation}>DeepSeek API 密钥</Text>
+          <SettingsText tone="textPrimary" style={styles.voiceExplanation}>DeepSeek API 密钥</SettingsText>
           <View style={styles.row}>
-            <TextInput
+            <CredentialInput inline configured={hasVoiceKey} readLocal={loadVoiceKey}
               autoFocus
               value={draftKey}
               onChangeText={(value) => { setDraftKey(value); setKeyError(''); }}
               onSubmitEditing={() => Keyboard.dismiss()}
               accessibilityLabel="DeepSeek 语音转写 API 密钥"
               editable={!savingKey}
-              secureTextEntry
               autoCapitalize="none"
               autoCorrect={false}
               maxLength={256}
               returnKeyType="done"
-              placeholder={voiceKey ? "粘贴新的 API 密钥" : "粘贴 DeepSeek API 密钥"}
+              placeholder="粘贴 DeepSeek API 密钥"
               placeholderTextColor={colors.textMuted}
               style={[styles.nameInput, effectiveMode === 'dark' && styles.keyField]}
             />
           </View>
           <View style={[styles.dividerLine, styles.cardDivider]} />
           <View style={styles.actions}>
-            {!!voiceKey && <Button compact secondary danger label="清除密钥" disabled={savingKey}
+            {hasVoiceKey && <Button compact secondary danger label="清除密钥" disabled={savingKey}
               onPress={() => void forgetKey()} />}
             <Button compact secondary label="取消" disabled={savingKey} onPress={cancelKey} />
             <Button compact tone="mist" label={savingKey ? '保存中…' : '保存'}
@@ -247,43 +375,54 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, device, con
           </View>
           </>
         ) : (
-          <PressableScale disabled={savingKey} accessibilityLabel={voiceKey ? 'DeepSeek API 密钥，已配置，点按更换' : 'DeepSeek API 密钥，未配置'}
-            onPress={() => { setKeyError(''); setDraftKey(''); setEditingKey(true); }} innerStyle={styles.row}>
-            <Text style={styles.rowLabel}>DeepSeek API 密钥</Text>
-            <Text style={styles.rowValue}>{voiceKey ? '••••••••' : '未配置'}</Text>
-            <ChevronIcon size={15} color={colors.textSecondary} />
-          </PressableScale>
+          <View style={styles.voiceRow}>
+            <PressableScale style={{ flex: 1 }} disabled={savingKey} accessibilityLabel={hasVoiceKey ? 'DeepSeek API 密钥，已配置，点按更换' : 'DeepSeek API 密钥，未配置'}
+              onPress={() => { setKeyError(''); setDraftKey(''); setEditingKey(true); }} innerStyle={styles.row}>
+              <SettingsText tone="textPrimary" style={styles.rowLabel}>DeepSeek API 密钥</SettingsText>
+              <SettingsText tone="textSecondary" style={styles.rowValue}>{hasVoiceKey ? '••••••••' : '未配置'}</SettingsText>
+              <ChevronIcon size={15} color={colors.textSecondary} />
+            </PressableScale>
+            {hasVoiceKey && <CredentialEye label="DeepSeek API 密钥" readLocal={loadVoiceKey} />}
+          </View>
         )}
         {!!keyError && <>
           <View style={[styles.dividerLine, styles.cardDivider]} />
-          <View style={styles.row}><Text style={styles.error}>{uiCopy(keyError)}</Text></View>
+          <View style={styles.row}><SettingsText tone="danger" style={styles.error}>{uiCopy(keyError)}</SettingsText></View>
         </>}
-      </Glass>
+      </SettingsGlass>
 
-      <Text style={styles.groupLabel}>关于 EasyMint</Text>
-      <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
+      <SettingsText tone="textSecondary" style={styles.groupLabel}>关于 EasyMint</SettingsText>
+      <SettingsGlass variant="frosted" radius={16} elevated={false} style={styles.card}>
         <View style={styles.row}>
-          <Text style={styles.rowLabel}>当前版本</Text>
-          <Text style={styles.rowValue}>{VERSION}</Text>
+          <SettingsText tone="textPrimary" style={styles.rowLabel}>当前版本</SettingsText>
+          <SettingsText tone="textSecondary" style={styles.rowValue}>{VERSION}</SettingsText>
         </View>
         {Platform.OS === 'android' && <>
           <View style={[styles.dividerLine, styles.cardDivider]} />
-          <AndroidUpdateRow />
+          {androidStableUpdatesEnabled ? <AndroidUpdateRow /> : <View style={styles.row}>
+            <SettingsText tone="textPrimary" style={styles.rowLabel}>更新渠道</SettingsText>
+            <SettingsText tone="textSecondary" style={styles.rowValue}>内测包 · 不检查正式更新</SettingsText>
+          </View>}
         </>}
-      </Glass>
+      </SettingsGlass>
     </View>)}
+    </View>
     </BlurTargetView>
-    <FloatingHeader title={tabs} onBack={onBack} topInset={insets.top} blurTarget={blurTarget} />
-  </View></PickerBlurTarget.Provider>;
+    <FloatingHeader title={tabs} onBack={onBack} topInset={insets.top} blurTarget={blurTarget} freezeBackdrop={freezeBackdrop} />
+  </View></PickerBlurTarget.Provider></SettingsThemePaint>;
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   hidden: { display: 'none' },
+  viewport: { flex: 1, overflow: 'hidden' },
+  pane: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
   content: { paddingHorizontal: chatInset, paddingTop: 2, paddingBottom: 32 },
-  sections: { flexDirection: 'row', borderRadius: radius.full, backgroundColor: colors.surfaceAlt, padding: 2 },
-  section: { flexShrink: 1, minHeight: 34, paddingHorizontal: space.s4, borderRadius: radius.full,
+  sections: { flexDirection: 'row', maxWidth: '100%', borderRadius: radius.full, backgroundColor: colors.surfaceAlt, padding: 2 },
+  section: { flexShrink: 1, minHeight: 34, paddingHorizontal: space.s2, borderRadius: radius.full,
     alignItems: 'center', justifyContent: 'center' },
   sectionActive: { backgroundColor: colors.settingsActionFill },
+  sectionIndicator: { position: 'absolute', top: 2, bottom: 2, left: 0, width: INDICATOR_BASE_WIDTH,
+    borderRadius: radius.full, backgroundColor: colors.settingsActionFill },
   sectionPressed: { opacity: 0.7 },
   sectionLabel: { color: colors.textSecondary, fontSize: fontSize.body, fontWeight: '600' },
   sectionLabelActive: { color: colors.settingsActionText },
@@ -316,6 +455,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.textPrimary, fontSize: fontSize.base },
   rowLabel: { fontSize: fontSize.base, color: colors.textPrimary },
   // 与设置行同高，点进输入时不跳高度
+  voiceRow: { flexDirection: 'row', alignItems: 'center' },
   nameInput: { flex: 1, fontSize: fontSize.body, color: colors.textPrimary, padding: 0 },
   keyField: { minHeight: 38, paddingHorizontal: space.s2, borderRadius: radius.lg, backgroundColor: colors.settingsKeyBg },
   rowValue: { flex: 1, textAlign: 'right', fontSize: fontSize.sm, color: colors.textSecondary, fontVariant: ['tabular-nums'] },

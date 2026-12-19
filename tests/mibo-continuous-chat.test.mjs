@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChatOutbox, miboChatActivity, miboComposerAction, withPendingChatMessages } from '../src/mibo/chat-outbox.ts';
+import { ChatOutbox, miboComposerAction, withPendingChatMessages } from '../src/mibo/chat-outbox.ts';
 import { sendArgs } from '../src/mibo/chat-args.ts';
 const draft = (id, text, attachments = []) => ({
   id, text, attachments, timestamp:12345,
@@ -53,30 +53,6 @@ test('reconnect with authoritative receipt suppresses an uncertain or queued ret
   const retry=box.retry('x',async()=>assert.fail('receipt reconciled; no extra RPC'));
   box.reconcile(new Set(['x'])); assert.ok(await retry);
   assert.equal(await box.retry('x',async()=>assert.fail('never called')),false);
-});
-
-test('current turn and later queued messages coexist; no global duplicate, no guessing from unread', () => {
-  const snapshot = {supportsContinuousChat:true, busy:true, turnId:'turn-1', queuedRequestIds:['second'],
-    messages:[{role:'user',requestId:'first',read:false},{role:'user',requestId:'second',read:false}]};
-  const current = miboChatActivity(true,snapshot);
-  assert.equal(current.label,null);
-  assert.deepEqual([...current.queued],['second']);
-  assert.equal(current.queued.has('first'),false);
-  const queuedOnly = miboChatActivity(true,{...snapshot,turnId:undefined});
-  assert.equal(queuedOnly.label,null);
-  assert.deepEqual([...queuedOnly.queued],['second']);
-  assert.equal(miboChatActivity(true,{...snapshot,turnId:undefined,queuedRequestIds:[]}).label,null);
-  assert.deepEqual(miboChatActivity(false,snapshot),{label:null,queued:new Set()});
-});
-test('queue fallback is capability gated; received transport receipts do not imply running', () => {
-  const partial={busy:true,supportsContinuousChat:true};
-  assert.equal(miboChatActivity(true,partial).label,'消息已排队');
-  assert.equal(miboChatActivity(true,{...partial,busy:false}).label,null);
-  assert.equal(miboChatActivity(false,partial).label,null);
-  for(const supportsContinuousChat of [false,undefined]){
-    assert.deepEqual(miboChatActivity(true,{...partial,supportsContinuousChat,queuedRequestIds:['new']}),
-      {label:null,queued:new Set()});
-  }
 });
 
 test('quote is visible on the first queued frame, survives retry, and is replaced by the host without a duplicate', async () => {

@@ -15,6 +15,11 @@ import type { ViewStyle } from 'react-native';
 const smokeBlueGrey = '#253236';
 export const dictationRecording = { background: smokeBlueGrey, foreground: '#ffffff' } as const;
 
+// Illustration palette shared with the desktop paper; intentionally unchanged in dark mode.
+export const fileThrowArt = {
+  paper: '#fffdf9', ink: '#7763cc', fold: '#c9bff5', star: '#ffcc65', glow: 'rgba(178, 149, 255, .25)',
+} as const;
+
 export const callColors = {
   panel: smokeBlueGrey, idle: '#aaaab0', active: '#ffffff', pressed: '#536268', wave: '#d9d9df',
 };
@@ -52,6 +57,7 @@ export const lightColors = {
   // ── 面与线 ──────────────────────────────────
   surface: '#e0e8ea', // --color-canvas（= --color-surface）
   surfaceAlt: '#eaf0f1', // --color-sidebar（= --color-surface-alt）
+  voicePickerSurface: '#ffffff',
   settingsKeyBg: '#eaf0f1',
   settingsDeviceName: '#294753',
   settingsConnected: '#356D5B',
@@ -181,6 +187,7 @@ export const darkColors: ThemeColors = {
   // ── 面与线（外深内浅四级嵌套）──────────────────
   surface: '#172124', // --color-canvas
   surfaceAlt: '#1b282c', // --color-sidebar
+  voicePickerSurface: '#212121',
   settingsKeyBg: smokeBlueGrey,
   settingsDeviceName: '#CADDE0',
   settingsConnected: '#9BBEAE',
@@ -329,6 +336,13 @@ export const miboNeutral = {
     surfaceAlt: '#253236', surfaceHover: '#304148', elevated: '#26363C',
     inputField: '#233338', border: '#465A62', borderLight: '#394C53', divider: '#394C53',
   },
+} as const;
+
+// MiBo 线稿选中时始终用黑线；深色模式的底衬略低于纯白。
+const bottomTabSelected = { selectedInk: lightColors.black, selectedFill: lightColors.elevated } as const;
+export const bottomTabColors = {
+  light: { idleInk: darkColors.textInverse, ...bottomTabSelected },
+  dark: { idleInk: lightColors.textInverse, ...bottomTabSelected, selectedFill: darkColors.accentHover },
 } as const;
 
 export const chatParagraph = { fontSize: fontSize.body, lineHeight: 22 } as const;

@@ -1,0 +1,88 @@
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Keyboard, Platform, useAnimatedValue } from 'react-native';
+import type { Page } from '../types';
+import type { TabKey } from './BottomTabs';
+import { animatePanel, panelMotionStyles } from './panelMotion';
+import { useReduceMotion } from './useReduceMotion';
+
+// 底栏的视觉顺序，中间按项目层级展开。忽略不在前台的项目页变化。
+const order = ['mibo', 'home', 'projects', 'sessions', 'chat', 'cloud-assets', 'pairing', 'scanner'] as const;
+type Route = typeof order[number];
+const easing = Easing.out(Easing.cubic);
+
+export function useAppMotion(page: Page, tab: TabKey, pairing: boolean, busy: boolean) {
+  const reduced = useReduceMotion();
+  const route: Route = page === 'scanner' ? page : pairing ? 'pairing' : tab === 'project' ? page : tab;
+
+  // 短请求沿用项目/会话列表（从聊天返回时已有本项目列表），不闪加载页。扫码/配对不延迟。
+  const [held, setHeld] = useState<Route | null>(null);
+  useLayoutEffect(() => {
+    if (!busy) {
+      setHeld(route === 'projects' ? 'projects' : route === 'sessions' || route === 'chat' ? 'sessions' : null);
+    } else if (held !== null) {
+      const timer = setTimeout(() => setHeld(null), 150);
+      return () => clearTimeout(timer);
+    }
+  }, [busy, held, route]);
+  const loading = busy && held !== route && route !== 'scanner';
+  const last = useRef(route);
+  const offset = useAnimatedValue(0);
+  useLayoutEffect(() => {
+    // 等待页不是导航节点。慢请求完成后，方向仍由出发页决定。
+    const from = last.current;
+    if (!loading) last.current = route;
+    if (reduced || (!loading && from === route)) {
+      offset.setValue(0);
+      return;
+    }
+    const forward = order.indexOf(route) > order.indexOf(from);
+    offset.setValue(loading ? 0.25 : forward ? 1 : -1);
+    const anim = Animated.timing(offset, {
+      toValue: 0, duration: loading ? 140 : forward ? 220 : 180,
+      easing, useNativeDriver: true, isInteraction: false,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [loading, offset, reduced, route]);
+
+  const style = useMemo(() => ({
+    // Android 保留位移，不给整页（含实时玻璃和列表）建立额外的透明度混合层。
+    opacity: Platform.OS === 'android' ? 1 : offset.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.82, 1, 0.82] }),
+    transform: [{ translateX: offset.interpolate({ inputRange: [-1, 1], outputRange: [-22, 22] }) }],
+  }), [offset]);
+  return { loading, style };
+}
+
+// 设置是覆盖层。仅明确返回时保留到退场结束；切到扫码或配对时直接卸载。
+export function useSettingsMotion(visible: boolean, onClosed: () => void) {
+  const reduced = useReduceMotion();
+  const [closing, setClosing] = useState(false);
+  const progress = useAnimatedValue(0);
+  const close = useCallback(() => {
+    Keyboard.dismiss();
+    if (!visible || reduced) onClosed();
+    else setClosing(true);
+  }, [visible, reduced, onClosed]);
+
+  useLayoutEffect(() => {
+    if (!visible || reduced) {
+      progress.setValue(visible ? 1 : 0);
+      if (closing) {
+        setClosing(false);
+        if (visible) onClosed();
+      }
+      return;
+    }
+    const anim = animatePanel(progress, !closing);
+    anim.start(({ finished }) => {
+      if (finished && closing) {
+        setClosing(false);
+        onClosed();
+      }
+    });
+    return () => anim.stop();
+  }, [visible, closing, onClosed, progress, reduced]);
+
+  const { panel, underlay } = useMemo(() => panelMotionStyles(progress, 'right'), [progress]);
+  return { close, closing, style: panel, underlay };
+}

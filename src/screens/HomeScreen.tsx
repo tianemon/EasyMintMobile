@@ -1,6 +1,7 @@
 import { uiCopy } from '../components/ui-copy';
 import { useRef } from 'react';
 import { BlurTargetView } from 'expo-blur';
+import { ScanSquare } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientBackground } from '../components/AmbientBackground';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -8,7 +9,7 @@ import { Text } from '../components/Typography';
 import { Button } from '../components/Button';
 import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
 import { Glass } from '../components/Glass';
-import { ChevronIcon, PlusIcon, iconSize } from '../components/icons';
+import { ChevronIcon, iconSize } from '../components/icons';
 import { PressableScale } from '../components/PressableScale';
 import { displayDeviceName } from '../security/credential-store';
 import type { StoredDevice } from '../security/credential-store';
@@ -31,6 +32,7 @@ type HomeScreenProps = {
   onRefresh: () => void;
   onOpenDevice: (device: StoredDevice) => void;
   onAddDevice: () => void;
+  onMiBo?: () => void;
   bottomInset?: number;
   onOpenSettings: () => void;
 };
@@ -53,8 +55,9 @@ export function HomeScreen(props: HomeScreenProps) {
   // 配对中的六位码：沿用旧版的居中卡片，配对完成后自动回列表
   if (pairCode) {
     return <View style={commonStyles.center}>
-      <Text style={styles.codeHint}>请在电脑上核对并确认</Text>
+      <Text style={styles.codeHint}>配对电脑 · 请在电脑上核对并确认</Text>
       <Text style={styles.code}>{pairCode}</Text>
+      <Text style={commonStyles.help}>确认后可接续电脑项目。个人 MiBo 需另扫 MiBo 码。</Text>
     </View>;
   }
 
@@ -90,17 +93,21 @@ export function HomeScreen(props: HomeScreenProps) {
           </Pressable>;
         })}
       </Glass> : <View style={styles.empty}>
-        <Text style={styles.emptyTitle}>还没有配对的电脑</Text>
-        <Text style={styles.emptyText}>在电脑端打开「设备互联」生成二维码，然后用手机扫描</Text>
-        <Button label="扫描二维码配对" onPress={props.onAddDevice} />
+        <Text style={styles.emptyTitle}>接续电脑项目</Text>
+        <Text style={styles.emptyText}>手机和电脑连同一局域网，扫描电脑「工具箱 → 连接手机」的二维码，即可接续项目会话。</Text>
+        <Button label="扫码配对电脑" onPress={props.onAddDevice} />
         {!!error && <Text style={styles.error}>{uiCopy(error)}</Text>}
+      </View>}
+      {props.onMiBo && <View style={styles.next}>
+        {!!devices.length && <Text style={styles.emptyText}>点选电脑可接续项目会话。个人 MiBo 尚未连接。</Text>}
+        <Button compact secondary label="连接我的 MiBo" onPress={props.onMiBo} />
       </View>}
     </ScrollView>
     </BlurTargetView>
-    <FloatingHeader title="设备" topInset={insets.top} blurTarget={blurTarget} onOpenSettings={props.onOpenSettings} />
+    <FloatingHeader title="项目设备" topInset={insets.top} blurTarget={blurTarget} onOpenSettings={props.onOpenSettings} />
     {!!devices.length && <PressableScale accessibilityLabel="添加设备" onPress={props.onAddDevice} style={[styles.fab, { bottom: bottomInset + listFabGap }]}>
       <Glass variant="liquid" composerOptics radius={listFabSize / 2} blur blurTarget={blurTarget} intensity={8} sheen={false} elevated={false} fill={colors.liquidClearFill} style={styles.fabGlass}>
-        <View style={styles.fabInner}><PlusIcon size={22} color={colors.floatingActionIcon} /></View>
+        <View style={styles.fabInner}><ScanSquare size={22} strokeWidth={2} color={colors.floatingActionIcon} /></View>
       </Glass>
     </PressableScale>}
   </View>;
@@ -124,7 +131,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   statusText: { fontSize: fontSize.xs },
   // 尾巴（IP / 上次在线）弱一档，且必须能截断：IPv6 很长，不能把行撑开
   statusTail: { flexShrink: 1, fontSize: fontSize.xs },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: space.s3, paddingBottom: 80 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: space.s3, paddingBottom: space.s2 },
+  next: { alignItems: 'center', marginTop: space.s4 },
   emptyTitle: { fontSize: fontSize.md, fontWeight: '600', color: colors.textPrimary },
   emptyText: { fontSize: fontSize.sm, lineHeight: 20, color: colors.textMuted, textAlign: 'center', marginBottom: space.s2 },
   error: { fontSize: fontSize.sm, color: colors.danger, textAlign: 'center' },

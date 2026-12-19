@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+const jsx = (type, props) => ({type, ...props});
+const descendants = node => Array.isArray(node) ? node.flatMap(descendants)
+  : node && typeof node === 'object' ? [node, ...descendants(node.children)] : [];
+function load(file, modules) {
+  const main = { exports: {} };
+  const src = readFileSync(new URL('../src/components/' + file + '.tsx', import.meta.url), 'utf8');
+  const { outputText } = ts.transpileModule(src, { compilerOptions: {
+    jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS,
+  }});
+  vm.runInNewContext(outputText, {
+    exports: main.exports,
+    require: k => modules[k] ?? (k === 'react/jsx-runtime' ? { jsx, jsxs: jsx } : {}),
+  });
+  return main.exports;
+}
+
+test('the floating header reserves matching safe-area and backdrop height only when requested', () => {
+  const { Header, FloatingHeader } = load('Header', {
+    'react-native': { StyleSheet: { create: x => x }, View: 'view' },
+    './Typography': { Text: 'text' },
+    './NavigationBarBackdrop': { NavigationBarBackdrop: 'glass' },
+    '../theme/tokens': { chatInset: 12, fontSize: { base: 14 }, miboNeutral: { light: {} } },
+    '../theme/theme-context': { useTheme: () => ({colors:{}}), useThemedStyles: fn => fn({}) },
+  });
+  const pet = jsx('pet', {});
+  for (const height of [undefined, 68]) {
+    const row = FloatingHeader({ topInset: 27, contentHeight: height, title: pet });
+    const [glass, header] = row.children;
+    assert.equal(glass.height, 27 + (height ?? 44));
+    const rendered = Header(header);
+    assert.equal(rendered.style.at(-1).height, height ?? 44);
+    assert.equal(descendants(rendered).filter(n => n.type === 'pet').length, 1);
+  }
+});
+
+function renderPreview({ reduce=false, ready=true, failed=false, working=false, wave=false }={}) {
+  let i=0;
+  const values=[true, reduce, wave, ready, failed];
+  const writes=[];
+  const { MiBoPreview, MiBoActor } = load('MiBoActor', {
+    'react': { useEffect: () => {}, useRef: value => ({current:value}), useState: () => { const key=i++; return [values[key], v=>writes.push([key,v])]; } },
+    'react-native': { AppState: {currentState:'active'}, Platform:{OS:'android'}, Image:'image',
+      Pressable:'button', View:'view', StyleSheet:{create:x=>x, absoluteFill:{}} },
+    'expo-modules-core': {requireOptionalNativeModule:()=>true, requireNativeViewManager:()=>'native'},
+    './MiBoAvatar': {MiBoAvatar:'portrait'},
+  });
+  const appear=()=>{};
+  const result=MiBoPreview({working, compact:true, onOpenAppearance:appear});
+  return {result, children:descendants(result), MiBoActor, appear, writes};
+}
+
+test('compact preview reuses the idle and busy cues; tap waves and long press opens existing settings', () => {
+  const idle=renderPreview(), busy=renderPreview({working:true}), wave=renderPreview({working:true,wave:true});
+  assert.equal(idle.result.onLongPress,idle.appear);
+  idle.result.onPress();
+  assert.equal(idle.writes[0][1],true);
+  assert.equal(idle.children.find(n=>n.type===idle.MiBoActor).cue,'idle');
+  assert.equal(busy.children.find(n=>n.type===busy.MiBoActor).cue,'working');
+  assert.equal(wave.children.find(n=>n.type===wave.MiBoActor).cue,'wave');
+});
+
+test('compact preview respects reduced motion and keeps full-body fallback without the native scene', () => {
+  const still=renderPreview({reduce:true}), fallback=renderPreview({failed:true});
+  assert.equal(still.children.find(n=>n.type===still.MiBoActor).cue,'still');
+  still.result.onPress();
+  assert.equal(still.writes.length,0);
+  assert.equal(fallback.children.some(n=>n.type===fallback.MiBoActor),false);
+  assert.equal(fallback.children.some(n=>n.type==='image' && n.resizeMode==='contain'),true);
+});

@@ -20,16 +20,17 @@ type HeaderProps = {
   right?: ReactNode;
   onOpenSettings?: () => void;
   chatTint?: boolean;
+  contentHeight?: number;
 };
 
 /** 统一页头：左右固定留位，标题不会因一侧多一个操作而偏移。 */
-export function Header({ title, onBack, left, right, onOpenSettings, chatTint }: HeaderProps) {
+export function Header({ title, onBack, left, right, onOpenSettings, chatTint, contentHeight = HEADER_HEIGHT }: HeaderProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeHeaderStyles);
   const backIcon = (color: string) => <ChevronIcon size={HEADER_ICON_SIZE} direction="left" color={color} />;
   const settingsIcon = (color: string) => <GearIcon size={HEADER_ACTION_ICON_SIZE} color={color} strokeWidth={2} />;
   return (
-    <View style={styles.header} pointerEvents="box-none">
+    <View style={[styles.header, { height: contentHeight }]} pointerEvents="box-none">
       <View style={styles.headerSide} pointerEvents="box-none">
         {onBack ? <HeaderAction label="返回" onPress={onBack}
           chatIcon={chatTint ? backIcon : undefined} lightIconColor={colors.textPrimary}>
@@ -64,13 +65,14 @@ export function HeaderAction({ label, onPress, children, chatIcon, lightIconColo
 }
 
 /** 只有列表从标题下方滚过时才加这一层，避免把标题自身拍进模糊源。 */
-export function FloatingHeader({ topInset, blurTarget, below, ...header }: HeaderProps & {
+export function FloatingHeader({ topInset, blurTarget, below, freezeBackdrop, ...header }: HeaderProps & {
   topInset: number;
   blurTarget: RefObject<View | null>;
   below?: ReactNode;
+  freezeBackdrop?: boolean;
 }) {
   return <View pointerEvents="box-none" style={[actionStyles.floating, { paddingTop: topInset }]}>
-    <NavigationBarBackdrop blurTarget={blurTarget} height={topInset + HEADER_HEIGHT} />
+    <NavigationBarBackdrop blurTarget={blurTarget} height={topInset + (header.contentHeight ?? HEADER_HEIGHT)} freezeSampling={freezeBackdrop} />
     <Header {...header} />
     {below}
   </View>;
@@ -82,7 +84,7 @@ const actionStyles = StyleSheet.create({
 });
 
 const makeHeaderStyles = (colors: ThemeColors) => StyleSheet.create({
-  header: { height: HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center', paddingHorizontal: chatInset - 4 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: chatInset - 4 },
   headerSide: { width: 76, flexDirection: 'row', alignItems: 'center' },
   headerRight: { justifyContent: 'flex-end' },
   titleSlot: { flex: 1, minWidth: 0, alignItems: 'center' },

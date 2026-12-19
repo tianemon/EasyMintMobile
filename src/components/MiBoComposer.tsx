@@ -13,7 +13,7 @@ import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { Glass } from './Glass';
 import { PressableScale } from './PressableScale';
 import { DictationWave } from './DictationWave';
-import { DictationStopIcon, MicIcon, PlusIcon, SendIcon, SpinIcon } from './icons';
+import { DictationStopIcon, Icon, MicIcon, PlusIcon, SendIcon, SpinIcon } from './icons';
 
 const MIN_INPUT_HEIGHT = 32;
 const MAX_INPUT_HEIGHT = 132;
@@ -51,6 +51,7 @@ const DraftAttachmentChip = memo(function DraftAttachmentChip({ attachment, load
   loadImage?: (id: string) => Promise<string | undefined>;
   onRemove?: (id: string) => void;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [image, setImage] = useState<string>();
   useEffect(() => {
@@ -69,7 +70,7 @@ const DraftAttachmentChip = memo(function DraftAttachmentChip({ attachment, load
       {!!onRemove && (
         <Pressable accessibilityLabel={`移除 ${attachment.name}`} hitSlop={6} style={styles.attachmentRemove}
           onPress={() => onRemove(attachment.id)}>
-          <Text style={styles.attachmentRemoveText}>×</Text>
+          <Icon name="cross" size={12} color={colors.textSecondary} />
         </Pressable>
       )}
     </View>
@@ -254,7 +255,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     position: 'absolute', top: 0, right: 0, width: 20, height: 20,
     borderBottomLeftRadius: radius.lg, backgroundColor: colors.elevated, alignItems: 'center', justifyContent: 'center',
   },
-  attachmentRemoveText: { color: colors.textSecondary, fontSize: fontSize.caption },
   menu: { flexDirection: 'row', gap: 8, alignSelf: 'flex-start', marginHorizontal: space.s1, marginBottom: 6 },
   menuItem: {
     minHeight: 38, paddingHorizontal: space.s3,

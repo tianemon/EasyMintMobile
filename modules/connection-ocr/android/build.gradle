@@ -1,0 +1,14 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'em.connectionocr'
+version = '1.0.0'
+android {
+  namespace 'em.connectionocr'
+  defaultConfig { versionName '1.0.0' }
+}
+dependencies {
+  // Bundled model includes both Chinese and Latin. No Play Services model download.
+  implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+}

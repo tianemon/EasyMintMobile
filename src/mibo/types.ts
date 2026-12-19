@@ -15,6 +15,7 @@ export type MiBoDeviceAccess = { manage: boolean; projects: boolean; editRole?: 
 
 /** `GET /status` 的返回（桌面 `serviceStatus` + `ownerId` + `access`） */
 export type MiBoStatus = {
+  mobilePetProtocol?: number;
   protocol: number;
   instanceId: string;
   state: 'connected' | 'needs-model';
@@ -69,7 +70,7 @@ export type MintBotMessage = {
 };
 
 /** 带稳定引用与时间戳的聊天消息（`view` / `history-page` 返回） */
-export type MintBotChatMessage = MintBotMessage & { ref: string; timestamp: number; read?: boolean };
+export type MintBotChatMessage = MintBotMessage & { replyToRequestId?: string; ref: string; timestamp: number; read?: boolean };
 
 export type MintBotAttachment = { id: string; name: string; fingerprint: string; isImage?: true };
 export type MintBotSource = { projectId: string | null; sessionId?: string };
@@ -84,6 +85,7 @@ export type MintBotView = {
   target: MintBotSource | null;
   inputError?: string;
   busy: boolean;
+  supportsVoiceHandoff?: boolean;
   supportsContinuousChat?: boolean;
   supportsTodos?: boolean;
   supportsMessageReply?: boolean;
@@ -121,7 +123,7 @@ export type MintBotTaskSummary = {
 
 // ── 设置 ────────────────────────────────────────────────────────────────
 
-export type MintBotRoleSnapshot = { personality: string; rules: string; revision: string };
+export type MintBotRoleSnapshot = { rules: string; revision: string };
 export type MintBotModel = MintBotModelRef & { providerLabel: string; label: string; thinking: string[]; isDefault: boolean };
 
 /** 事件通道名（桌面 `mibo-link.ts` 的 `events`） */
