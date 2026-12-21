@@ -10,6 +10,11 @@ export type MiBoCapability =
   | 'project-read' | 'project-work' | 'dispatch' | 'web' | 'memory' | 'schedule'
   | 'memory-maintenance' | 'follow-up' | 'automatic-discovery' | 'idle-compaction' | 'host-info';
 
+export type MiBoHostRecovery = {
+  instanceId:string;
+  workerState:'starting'|'ready'|'stopping'|'stopped'|'failed';
+  canRestart:boolean;
+};
 export type MiBoLinkState = 'unconfigured' | 'offline' | 'needs-model' | 'connected';
 export type MiBoDeviceAccess = { manage: boolean; projects: boolean; editRole?: boolean };
 

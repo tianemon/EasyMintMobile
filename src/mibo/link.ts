@@ -4,7 +4,7 @@ import { maintenancePatch } from './interaction';
 import { singleFlight } from './delivery-card';
 import MiBoLinkNative from '../../modules/mibo-link';
 import type { MiBoCredential } from './credential-store';
-import type { MiBoEvent, MiBoStatus } from './types';
+import type { MiBoEvent, MiBoStatus, MiBoHostRecovery } from './types';
 import { MiBoError, normalizeMiBoUrl } from './url';
 
 export { MiBoError, normalizeMiBoUrl };
@@ -108,6 +108,25 @@ export class MiBoLink {
   async status(): Promise<MiBoStatus> {
     const response = await MiBoLinkNative.request(`${this.link.url}/status`, 'GET', this.headers(), null, this.link.fingerprint);
     return parseResult(response.status, response.body) as MiBoStatus;
+  }
+
+  async recoveryStatus():Promise<MiBoHostRecovery> {
+    const response=await MiBoLinkNative.request(this.link.url+'/host-recovery/status','POST',
+      {...this.headers(),'content-type':'application/json'},JSON.stringify({instanceId:this.link.instanceId}),this.link.fingerprint,4_000);
+    const result=parseResult(response.status,response.body) as MiBoHostRecovery;
+    if(result?.instanceId!==this.link.instanceId||!['starting','ready','stopping','stopped','failed'].includes(result.workerState)||
+       typeof result.canRestart!=='boolean')throw new MiBoError('无法确认原主机守护状态。');
+    return result;
+  }
+
+  async restartService():Promise<MiBoStatus> {
+    const response=await MiBoLinkNative.request(this.link.url+'/host-recovery/restart','POST',
+      {...this.headers(),'content-type':'application/json'},JSON.stringify({instanceId:this.link.instanceId}),this.link.fingerprint,85_000);
+    if(parseResult(response.status,response.body)!==true)throw new MiBoError('未确认 MiBo 服务恢复。');
+    const status=await this.status();
+    if(status.instanceId!==this.link.instanceId||!['connected','needs-model'].includes(status.state))
+      throw new MiBoError('未确认原 MiBo 主机服务恢复。');
+    return status;
   }
 
   /** `POST /chat { method, args }`；`args` 最多两项（主机 `miboRequest` 的约束）。 */

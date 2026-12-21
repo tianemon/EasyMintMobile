@@ -328,8 +328,13 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
     });
   };
   const temporaryNotice = voiceError || attachmentNotice || deliveryNotice || mibo.actionError;
-  const notice = temporaryNotice || (NOTICES[mibo.phase] ?? mibo.view?.inputError);
+  const recoveryNotice=mibo.recovery?.workerState==='stopped'?'MiBo 服务未运行':
+    mibo.recovery?.workerState==='failed'?'MiBo 服务未能启动':
+    mibo.recovery?.workerState==='starting'?'MiBo 正在启动':undefined;
+  const notice = temporaryNotice || recoveryNotice || (NOTICES[mibo.phase] ?? mibo.view?.inputError);
   const action = temporaryNotice ? undefined
+    : mibo.phase === 'offline' && mibo.recovery?.canRestart && onOpenMiBoSettings
+      ? {label:'打开主机设置',onPress:onOpenMiBoSettings}
     : mibo.phase === 'offline' ? { label: '重试', onPress: mibo.retry }
     : mibo.phase === 'revoked' ? { label: '重新配对', onPress: onScan }
     : undefined;

@@ -17,7 +17,7 @@ import * as Crypto from 'expo-crypto';
 import type { WatchThrows } from './pet-throw';
 import * as SecureStore from 'expo-secure-store';
 import { bindMobilePet, mobilePetKey, registerMobilePet } from './mobile-pet';
-import type { MiBoStatus, MintBotQuote, MintBotView } from './types';
+import type { MiBoStatus, MiBoHostRecovery, MintBotQuote, MintBotView } from './types';
 
 /**
  * 界面上要区分的态：没配过 / 正在连 / 连上了 / 连不上 / 主机缺模型 / 配对被解除。
@@ -74,6 +74,9 @@ export function useMiBo() {
   const [phase, setPhase] = useState<MiBoPhase>('unpaired');
   const [views, setViews] = useState<Record<string, MintBotView>>({});
   const [error, setError] = useState('');
+  const [recovery,setRecovery]=useState<{link:MiBoLink;status:MiBoHostRecovery}>();
+  const [restartPending,setRestartPending]=useState<MiBoLink>();
+  const restartRef=useRef<MiBoLink|undefined>(undefined);
   /** 动作（发送 / 打断）失败的原因：就地在输入卡上方显示，与连接诊断的 `error` 分开。 */
   const [actionError, setActionError] = useTransientNotice();
   /** 每次 `view` 成功更新就 +1：任务/设置页靠它重拉（`view.sequence` 不会因任务变化而变）。 */
@@ -199,6 +202,7 @@ export function useMiBo() {
     try {
       const status = await link.status();
       if (linkRef.current !== link || sequence !== statusSequence.current) return;
+      if(!link.matchesInstance(status.instanceId))throw new MiBoError("MiBo 主机身份已变化。");
       setHostStatus(status);
       setPhase(status.state === 'connected' ? 'connected' : 'needs-model');
     } catch (reason) {
@@ -328,6 +332,46 @@ export function useMiBo() {
     void refreshStatus();
     void refreshView();
   }, [refreshStatus, refreshView]);
+
+  useEffect(()=>{
+    const link=linkRef.current;
+    setRecovery(undefined);
+    if(!link||phase!=='offline')return;
+    let disposed=false,timer:ReturnType<typeof setTimeout>|undefined;
+    async function poll(){
+      try {
+        const status=await link!.recoveryStatus();
+        if(!disposed&&linkRef.current===link)setRecovery({link:link!,status});
+      }catch{if(!disposed&&linkRef.current===link)setRecovery(undefined);}
+      finally {if(!disposed)timer=setTimeout(()=>void poll(),3000);}
+    }
+    void poll();
+    return ()=>{disposed=true;clearTimeout(timer);};
+  },[active,phase]);
+
+  const restartService=useCallback(async ()=>{
+    const link=linkRef.current;
+    if(!link||restartRef.current===link||phaseRef.current!=='offline')return;
+    restartRef.current=link;setRestartPending(link);
+    try {
+      const status=await link.recoveryStatus();
+      if(linkRef.current!==link||!status.canRestart)throw new Error('当前主机暂时无法重启 MiBo 服务');
+      const ready=await link.restartService();
+      if(linkRef.current!==link)return;
+      setHostStatus(ready);setRecovery(undefined);
+      setPhase(ready.state==='connected'?'connected':'needs-model');
+      setError('');
+      link.retryNow();
+      void refreshStatus();void refreshView();
+    }catch(reason){
+      if(linkRef.current===link){
+        setError(reason instanceof Error?reason.message:String(reason));
+        void refreshStatus();
+      }
+    }finally{
+      if(restartRef.current===link){restartRef.current=undefined;setRestartPending(undefined);}
+    }
+  },[refreshStatus,refreshView]);
 
   /** 加载更早的消息：主机的 `view(limit)` 没有上限，桌面窗口也是每次 +80 重拉。 */
   const loadOlder = useCallback(async () => {
@@ -475,6 +519,8 @@ export function useMiBo() {
 
   return {
     watchThrows,
+    recovery:phase==='offline'&&recovery?.link===linkRef.current?recovery?.status:undefined,
+    restartingService:!!restartPending&&restartPending===linkRef.current,restartService,
     phase, view, error, actionError, sending, hostStatus: (phase === 'connected' || phase === 'needs-model') && hostStatus?.instanceId === active?.instanceId ? hostStatus : undefined, links: book.links, active,
     hasLiveView: phase === 'connected' && !!view && view === liveSnapshot,
     messages: optimisticMessages, outgoing, retrySend,

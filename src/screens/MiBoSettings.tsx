@@ -1,6 +1,6 @@
 import { CredentialInput } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
-import type { MiBoStatus } from "../mibo/types";
+import type { MiBoStatus, MiBoHostRecovery } from "../mibo/types";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Keyboard, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
@@ -43,6 +43,9 @@ type MiBoSettingsProps = {
   hosts: MiBoCredential[];
   activeHostId?: string;
   hostStatus?: MiBoStatus;
+  recovery?:MiBoHostRecovery;
+  restartingService?:boolean;
+  onRestartService?:()=>Promise<void>;
   onScanHost: () => void;
   onSwitchHost: (instanceId: string) => void;
   onRemoveHost: (instanceId: string) => void;
@@ -53,7 +56,7 @@ type MiBoSettingsProps = {
 export function MiBoSettings(props: MiBoSettingsProps) {
   return <HostSettings key={props.activeHostId ?? 'unpaired'} {...props} />;
 }
-function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded, working }: MiBoSettingsProps) {
+function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded, working, recovery, restartingService, onRestartService }: MiBoSettingsProps) {
   const styles = useThemedStyles(makeStyles);
   const { colors, effectiveMode } = useTheme();
   const [profile, setProfile] = useState<MintBotProfile>();
@@ -171,7 +174,7 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
   };
   const conflict = !!(canEditRole && persona && role && role.revision !== persona.base.revision);
   const hostCard = <>
-      <Text style={styles.groupLabel}>主机</Text>
+      <Text style={styles.groupLabel}>MiBo 主机</Text>
       <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
         {hostStatus?.hostRuntime && <View style={styles.row}>
           <Text style={styles.rowLabel}>部署方式</Text>
@@ -182,6 +185,11 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
             hostStatus.hostRuntime.host?.hostname,
           ].filter(Boolean).join(' · ')}</Text>
         </View>}
+        {recovery&&recovery.instanceId===activeHostId&&<View style={styles.row}>
+          <Text style={styles.rowLabel}>{recovery.workerState==='stopped'?'MiBo 服务未运行':recovery.workerState==='failed'?'MiBo 服务未能启动':recovery.workerState==='starting'?'MiBo 正在启动':'正在连接 MiBo'}</Text>
+          {(recovery.canRestart||restartingService)&&onRestartService&&<Button compact secondary
+            disabled={restartingService||!recovery.canRestart} label={restartingService?'正在启动 MiBo':'重启 MiBo 服务'} onPress={()=>void onRestartService()}/>}
+        </View>}
         <MiBoHosts links={hosts} activeId={activeHostId} onSwitch={onSwitchHost} onRemove={onRemoveHost} onScan={onScanHost} />
       </Glass>
   </>;
@@ -190,7 +198,7 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
       {!!(error || connectionError) && <Text style={styles.error}>{uiCopy((error || connectionError) ?? "")}</Text>}
 
       {!!editError && <Text accessibilityRole="alert" style={styles.error}>{uiCopy(editError)}</Text>}
-      {!activeHostId && hostCard}
+      {hostCard}
       {!!activeHostId && <>
         <Text style={styles.groupLabel}>个性化</Text>
         <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
@@ -317,7 +325,7 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
         </>}
       </Glass>
 
-      {!!activeHostId && hostCard}
+
 
     </Container>
   );
