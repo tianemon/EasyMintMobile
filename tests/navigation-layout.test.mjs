@@ -143,7 +143,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(pill.children, undefined);
   assert.equal(tabs[0].children.size, 28);
   assert.equal(pill.style[1].backgroundColor, bottomTabColors.light.selectedFill);
-  assert.equal(tabs[0].children.color, bottomTabColors.light.selectedInk);
+  assert.equal(tabs[0].children.selected, true);
   assert.equal(tabs[1].children.color, bottomTabColors.light.idleInk);
   assert.equal(motion.x, 0);
   tabs[2].onPress();
@@ -152,7 +152,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   const dark = mounted.render('cloud-assets', 'dark');
   assert.equal(dark.motion, motion);
   assert.equal(dark.pill.style[1].backgroundColor, bottomTabColors.dark.selectedFill);
-  assert.equal(dark.tabs[0].children.color, bottomTabColors.dark.idleInk);
+  assert.equal(dark.tabs[0].children.selected, false);
   assert.equal(dark.tabs[2].accessibilityState.selected, true);
   assert.equal(dark.tabs[2].children.color, bottomTabColors.dark.selectedInk);
   assert.equal(mounted.anims.at(-1).toValue, 2);
@@ -195,20 +195,24 @@ test('drag follows the finger both ways, commits once on release and restores on
   assert.equal(mounted.anims.length, count);
 });
 
-test('MiBo tab draws the six mouth variants, with the nap and legacy fallback mapped safely', () => {
+test('MiBo tab draws the six open and smiling pairs, with the nap and legacy fallback mapped safely', async () => {
+  const art = await import('../src/components/mibo-tab-art.ts');
   const source = readFileSync(new URL('../src/components/MiBoTabIcon.tsx', import.meta.url), 'utf8');
   const exports = {};
   const jsx = (type, props) => ({ type, ...props });
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: {
     jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
   } }).outputText, { exports, require: name => name === 'react/jsx-runtime'
-    ? {jsx, jsxs:jsx} : {default:'svg', Circle:'circle', G:'g', Path:'path'} });
-  const draw = style => exports.MiBoTabIcon({ style, size:28, color:'theme-ink' });
-  const shapes = ['maid','energy','overtime','builder','teacher','catgirl'].map(draw);
-  assert.equal(new Set(shapes.map(shape => JSON.stringify(shape.children))).size, 6);
-  assert.ok(shapes.every(shape => shape.stroke === 'theme-ink' && shape.width === 28 && shape.viewBox === '0 0 256 256'));
-  const assets = JSON.stringify(shapes);
-  assert.ok(assets.includes('"fill":"theme-ink"') && !assets.includes('#000'));
+    ? {jsx, jsxs:jsx} : name === './mibo-tab-art' ? art : { SvgXml:'svg' } });
+  const draw = (style, selected=false) => exports.MiBoTabIcon({ style, size:28, selected });
+  const images = new Set();
+  for (const [style, pair] of Object.entries(art.portraits)) {
+    assert.equal(draw(style).xml, pair.open);
+    assert.equal(draw(style,true).xml, pair.smile);
+    images.add(pair.open);
+    images.add(pair.smile);
+  }
+  assert.equal(images.size,12);
   assert.equal(JSON.stringify(draw('catgirl-nap')), JSON.stringify(draw('catgirl')));
   assert.equal(JSON.stringify(draw(undefined)), JSON.stringify(draw('maid')));
   assert.equal(JSON.stringify(draw('constructor')), JSON.stringify(draw('maid')));

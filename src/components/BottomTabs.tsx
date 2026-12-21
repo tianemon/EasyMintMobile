@@ -40,9 +40,9 @@ type BottomTabsProps = {
  * 绝对定位在内容上方；把实测高度通知页面，用来避让输入卡与列表的悬浮按钮。
  * 切换不销毁另一侧的状态——项目侧的页面层级与会话运行态都留在 App 的状态里。
  */
-function tabIcon(tab: TabKey, color: string, miboStyle?: MintBotStyle) {
+function tabIcon(tab: TabKey, color: string, selected: boolean, miboStyle?: MintBotStyle) {
   const size = bottomTabIconSize[tab];
-  return tab === 'mibo' ? <MiBoTabIcon style={miboStyle} size={size} color={color} />
+  return tab === 'mibo' ? <MiBoTabIcon style={miboStyle} size={size} selected={selected} />
     : tab === 'project' ? <ProjectTabIcon size={size} color={color} />
       : <CloudAssetsIcon size={size} color={color} />;
 }
@@ -135,7 +135,7 @@ export function BottomTabs({ active, miboStyle, onChange, badges, blurTarget, on
             <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
               style={({ pressed }) => [styles.button, pressed && styles.pressed]}
               onPress={() => { if (!selected && !drag.current) onChange(tab.key); }}>
-              {tabIcon(tab.key, index === inkIndex ? palette.selectedInk : palette.idleInk, miboStyle)}
+              {tabIcon(tab.key, index === inkIndex ? palette.selectedInk : palette.idleInk, selected, miboStyle)}
             </Pressable>
           </View>;
         })}
