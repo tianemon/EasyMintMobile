@@ -10,6 +10,10 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.easymint.mobile",
+      "icon": {
+        "light": "./assets/brand/appicon.png",
+        "dark": "./assets/brand/appicon-dark.png"
+      },
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "EasyMint 需要连接同一局域网中的电脑。",
         "NSCameraUsageDescription": "用于扫描 EasyMint 电脑端显示的配对二维码。",
@@ -27,8 +31,9 @@
         "android.permission.ACCESS_WIFI_STATE"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#000000",
-        "foregroundImage": "./assets/brand/appicon-adaptive-foreground.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/brand/appicon-adaptive-foreground.png",
+        "monochromeImage": "./assets/brand/appicon-adaptive-monochrome.png"
       },
       "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false,
@@ -119,7 +124,8 @@
           "microphonePermission": "允许 EasyMint 录音，把语音转成文字"
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "./scripts/with-launcher-night-icon.cjs"
     ]
   }
 }

@@ -83,6 +83,8 @@ function ensurePrebuild() {
     .update(readFileSync(join(projectRoot, 'assets/brand/splash-logo.png')))
     .update(readFileSync(join(projectRoot, config.icon)))
     .update(readFileSync(join(projectRoot, config.android.adaptiveIcon.foregroundImage)))
+    .update(readFileSync(join(projectRoot, config.android.adaptiveIcon.monochromeImage)))
+    .update(readFileSync(join(projectRoot, 'scripts/with-launcher-night-icon.cjs')))
     .digest('hex');
   if (existsSync(marker) && readFileSync(marker, 'utf8').trim() === inputs) {
     console.log('原生工程与配置和启动图标素材一致，跳过 expo prebuild（保留 Gradle 增量）');

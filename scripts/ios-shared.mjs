@@ -48,6 +48,7 @@ export function ensurePrebuild() {
     .update(readFileSync(join(projectRoot, 'package.json')))
     .update(readFileSync(join(projectRoot, 'assets/brand/splash-logo.png')))
     .update(readFileSync(join(projectRoot, appConfig.icon)))
+    .update(readFileSync(join(projectRoot, appConfig.ios.icon.dark)))
     .digest('hex');
   if (existsSync(marker) && readFileSync(marker, 'utf8').trim() === inputs) {
     console.log('原生工程与配置和启动图标素材一致，跳过 expo prebuild');
