@@ -54,6 +54,7 @@ function mount(reduced = false) {
     return exports;
   }
   deps['../components/panelMotion']=load('../components/panelMotion.ts');
+  deps['../voice/use-dictation-selection']=load('../voice/use-dictation-selection.ts');
   deps['./useMiBoPanel']=load('useMiBoPanel.ts');
   const {MiBoScreen}=load('MiBoScreen.tsx');
   const mibo={active:{instanceId:'one'}, view:{profile:{}}, messages:[], phase:'connected', watchThrows(){}, markRead(){reads++;}};
