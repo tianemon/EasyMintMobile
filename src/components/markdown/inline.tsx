@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Formula, UserInk } from './Formula';
 import { Text } from '../Typography';
 import type { ReactNode } from 'react';
 import type { Token } from 'marked';
@@ -33,9 +34,10 @@ function openLink(href: string): void {
 }
 
 export function InlineTokens({ tokens, fade }: InlineProps): ReactNode[] {
+  const ink = useContext(UserInk);
   const styles = useThemedStyles(makeStyles);
   const last = tokens.length - 1;
-  return tokens.map((token, index) => renderInline(styles, token, index, !!fade && index === last));
+  return tokens.map((token, index) => renderInline(styles, token, index, !!fade && index === last, ink));
 }
 
 /** marked 的 Token 联合含 `Tokens.Generic`（type: string），switch 窄不到具体成员，子 token 需自己兜底 */
@@ -50,14 +52,16 @@ type InlineStyles = ReturnType<typeof makeStyles>;
  * 渐隐只作用于「末尾是纯文本」的情况：末尾若是 `**粗体**` 这类嵌套元素则整体不渐隐——
  * 桌面端 tail-fade 的 HTML 定位同样找不到纯文本段落，两端口径一致。
  */
-function renderInline(styles: InlineStyles, token: Token, key: number, fade: boolean): ReactNode {
+function renderInline(styles: InlineStyles, token: Token, key: number, fade: boolean, ink?: string): ReactNode {
   switch (token.type) {
+    case 'inlineMath':
+      return <Formula key={key} raw={token.raw} tex={token.tex} display={token.display} />;
     case 'text':
       return fade ? <FadedText key={key} text={decodeEntities(token.text)} /> : decodeEntities(token.text);
     case 'escape':
       return token.text;
     case 'strong':
-      return <Text key={key} style={styles.strong}><InlineTokens tokens={childTokens(token)} /></Text>;
+      return <Text key={key} style={[styles.strong, ink ? {color:ink} : undefined]}><InlineTokens tokens={childTokens(token)} /></Text>;
     case 'em':
       return <Text key={key} style={styles.em}><InlineTokens tokens={childTokens(token)} /></Text>;
     case 'del':
@@ -78,7 +82,7 @@ function renderInline(styles: InlineStyles, token: Token, key: number, fade: boo
       const href = safeHref(token.href);
       // 非白名单协议降级为纯文本：不可点、不染链接色（与桌面端 lib/markdown.ts 同口径）
       if (!href) return <Text key={key}><InlineTokens tokens={childTokens(token)} /></Text>;
-      return <Text key={key} accessibilityRole="link" style={styles.link} onPress={() => openLink(href)}>
+      return <Text key={key} accessibilityRole="link" style={[styles.link, ink ? {color:ink,textDecorationLine:'underline'} : undefined]} onPress={() => openLink(href)}>
         <InlineTokens tokens={childTokens(token)} />
       </Text>;
     }

@@ -73,11 +73,13 @@ const channelSchema = z.object({
 });
 const snapshot = z.object({
   instanceId: z.string().min(1), channels: z.array(channelSchema),
+  platformChatDisplay:z.object({enabled:z.boolean(),revision:instant}).optional(),
   groupDefaults: policy.extend({ revision: instant }).optional(),
   resetGroup: z.object({ id: key, groupId }).optional(),
 });
 
 export type Channel = z.infer<typeof channelSchema>;
+export type SaveChatDisplay={instanceId:string;id:'chat-display';revision:number;enabled:boolean};
 export type HostConnections = z.infer<typeof snapshot>;
 export type ChannelDraft = {
   groups?: GroupSettings[]; groupForwarding?: GroupForwarding;
@@ -126,7 +128,7 @@ function sameGroups(actual: GroupSettings[] | undefined, expected: GroupSettings
     receiveMode(g) === receiveMode(row) && replyMode(g) === replyMode(row)));
 }
 
-export function readConnections(data: unknown, instanceId: string, saved?: ChannelPatch | SaveDefaults) {
+export function readConnections(data: unknown, instanceId: string, saved?: ChannelPatch | SaveDefaults | SaveChatDisplay) {
   const parsed = snapshot.safeParse(data);
   if (!parsed.success || parsed.data.instanceId !== instanceId) return;
   const { channels } = parsed.data;
@@ -140,7 +142,10 @@ export function readConnections(data: unknown, instanceId: string, saved?: Chann
       c.groupChat.groupNames = Object.fromEntries(Object.entries(c.groupChat.groupNames).filter(([id]) => known.has(id)));
     }
   }
-  if (saved && 'groupDefaults' in saved) {
+  if(saved && !('groupDefaults' in saved) && !('values' in saved)){
+    const display=parsed.data.platformChatDisplay;
+    if(saved.id!=="chat-display" || !display || display.enabled!==saved.enabled || display.revision<=saved.revision)return;
+  } else if (saved && 'groupDefaults' in saved) {
     const defaults = parsed.data.groupDefaults;
     if (!defaults || defaults.revision <= saved.revision || !sameProfile(defaults, saved.groupDefaults)) return;
   } else if (saved && !channels.some(c => c.id === saved.id && c.revision > saved.revision &&

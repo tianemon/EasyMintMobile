@@ -361,7 +361,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
                   watchThrows={chatActive && !appearanceId && !preview && !reactionTarget && !userMenuMessage ? mibo.watchThrows : undefined}
                   bottomInset={floatingHeight + floaterBottom} topInset={bodyTop}
                   onOpenChannel={onOpenChannel} onPressAvatar={Platform.OS === 'android' ? () => showAppearance(mibo.active?.deviceId) : onOpenMiBoSettings} onAwayFromBottomChange={chatActive ? onAwayFromBottomChange : undefined}
-                  readReceiptIds={coveredBySettings ? noReadReceipts : (mibo.readReceiptIds ?? noReadReceipts)} hasOlder={mibo.view.hasOlder} onLoadOlder={mibo.loadOlder}
+                  readReceiptIds={coveredBySettings ? noReadReceipts : (mibo.readReceiptIds ?? noReadReceipts)} hasOlder={mibo.view.hasOlder || !!(mibo.hasLiveView && mibo.view.hasOlderPlatformMessages)} onLoadOlder={mibo.loadOlder}
                   rpc={mibo.rpc} onReply={replyTo} onUserMenu={openUserMenu}
                   supportsMessageReply={supportsMessageReply}
                   onReact={mibo.canSend && mibo.view?.supportsUserReactions ? openReaction : undefined}

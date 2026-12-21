@@ -1,4 +1,4 @@
-import { marked } from 'marked';
+import { Marked } from 'marked';
 import type { Token } from 'marked';
 
 /**
@@ -264,7 +264,27 @@ export function blockBoundaries(text: string): number[] {
  * 每帧真正重新解析的只有最后那个还在长的块。
  */
 export function splitStableBlocks(text: string): string[] {
-  const bounds = blockBoundaries(text);
+  // A display formula may span blank lines. Freeze ordinary history as before,
+  // but keep any boundary inside the (possibly still growing) formula in the tail.
+  let bounds = blockBoundaries(text);
+  if (bounds.length && /\$\$|\\\[/.test(text)) {
+    const rawOpen = /\$\$|\\\[/g;
+    const protectedRanges: [number, number][] = [];
+    for (let open = rawOpen.exec(text); open; open = rawOpen.exec(text)) {
+      let preceding = 0;
+      for (let i = open.index - 1; i >= 0 && text[i] === '\\'; i--) preceding++;
+      if (preceding % 2) continue;
+      const token = readMath(text.slice(open.index, open.index + MAX_TEX + 5));
+      const end = token ? open.index + token.raw.length : Math.min(text.length, open.index + MAX_TEX + 4);
+      protectedRanges.push([open.index, end]);
+      rawOpen.lastIndex = end;
+    }
+    let range = 0;
+    bounds = bounds.filter(offset => {
+      while (range < protectedRanges.length && protectedRanges[range]![1] <= offset) range++;
+      return range >= protectedRanges.length || offset <= protectedRanges[range]![0];
+    });
+  }
   if (bounds.length === 0) return [text];
   const groups: string[] = [];
   const first = bounds[0] ?? 0;
@@ -273,11 +293,66 @@ export function splitStableBlocks(text: string): string[] {
   return groups;
 }
 
+const MAX_TEX = 8192;
+
+/** 在 Markdown 转义反斜杠、拆分下划线之前取出完整公式，代码围栏和代码跨度仍由 Marked 处理。 */
+function readMath(src: string) {
+  const open = /^(?:\$\$?|\\[\[(])/.exec(src)?.[0];
+  if (!open) return;
+  const close = open === "\\(" ? "\\)" : open === "\\[" ? "\\]" : open;
+  const display = open === "$$" || open === "\\[";
+  if (open === "$" && /^\s/.test(src.slice(1, 2))) return;
+  for (let i = open.length; i < src.length && i <= open.length + MAX_TEX; i++) {
+    if (src.startsWith(close, i)) {
+      // $5 到 $10、$5-$10 等价格不配对；也不把下一个 $$ 的前半截当结束符。
+      if (open === "$" && (/\s/.test(src[i - 1]!) || /[\d$]/.test(src[i + 1] ?? ""))) return;
+      const tex = src.slice(open.length, i).trim();
+      if (!tex) return;
+      return { raw: src.slice(0, i + close.length), tex, display };
+    }
+    if (src[i] === "`" || (src[i] === "\n" && !display)) return;
+    if (src[i] === "\\") i++;
+  }
+}
+
+const chatLexer = new Marked({ breaks: true, gfm: true,
+  extensions: [
+    {
+      name: "displayMath",
+      level: "block",
+      start(src) {
+        const at = src.search(/\n {0,3}(?:\$\$|\\\[)/);
+        if (at !== -1) return at + 1;
+      },
+      tokenizer(src) {
+        const indent = /^ {0,3}(?=\$\$|\\\[)/.exec(src)?.[0];
+        if (indent === undefined) return;
+        const math = readMath(src.slice(indent.length));
+        if (!math) return;
+        const end = /^[ \t]*(?:\n|$)/.exec(src.slice(indent.length + math.raw.length));
+        if (end) return { type: "displayMath", ...math, raw: indent + math.raw + end[0] };
+      },
+    },
+    {
+      name: "inlineMath",
+      level: "inline",
+      start(src) { return src.search(/\$|\\[\[(]/); },
+      tokenizer(src) {
+        if (this.lexer.state.inRawBlock) return;
+        const math = readMath(src);
+        if (math) return { type: "inlineMath", ...math };
+        // 流式未闭合的 $$ 作为一整个标记保留，不能退成行内公式。
+        if (src.startsWith("$$")) return { type: "text", text: "$$", raw: "$$" };
+      },
+    },
+  ],
+});
+
 /**
  * 单段正文 → 块级 token 树。
  * breaks: true 与桌面端一致（单个换行即换行，不要求行尾两个空格）——手机端模型输出里
  * 单换行的换行意图很常见，不跟随会让两端显示不一致。
  */
 export function lexMarkdown(text: string): Token[] {
-  return marked.lexer(text, { breaks: true, gfm: true });
+  return chatLexer.lexer(text);
 }

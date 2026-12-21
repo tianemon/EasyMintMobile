@@ -59,6 +59,7 @@ export type MintBotProfile = {
 export type MintBotQuote = { ref: string; role: "user" | "assistant"; text: string; truncated?: true };
 
 export type MintBotMessage = {
+  platform?: "qq"|"weixin";
   quote?: MintBotQuote;
   role: 'user' | 'assistant';
   requestId?: string;
@@ -82,6 +83,7 @@ export type MintBotSource = { projectId: string | null; sessionId?: string };
 
 /** `view(limit)` 的返回（桌面 `MintBotView`） */
 export type MintBotView = {
+  chatDisplayLimit?:number; platformMessages?: MintBotChatMessage[]; hasOlderPlatformMessages?:boolean;
   generation: string;
   sequence: number;
   profile: MintBotProfile;

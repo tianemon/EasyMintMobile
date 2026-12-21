@@ -13,6 +13,7 @@ import type { ThemeColors } from '../theme/tokens';
 import { chatInset, fontSize, radius, space } from '../theme/tokens';
 import { useThemedStyles } from '../theme/theme-context';
 import { MintStatus } from './MintStatus';
+import { MarkdownView } from './markdown/MarkdownView';
 import { SystemCard } from './SystemCard';
 import { TurnRow } from './TurnView';
 
@@ -30,16 +31,14 @@ const CHARS_PER_LINE = 18;
  * 而且内层滚动要在手势期间锁住外层列表，短消息按住拖动就滚不动列表了。
  * 折叠 + 展开既能看全，又不碰手势。
  */
-function UserText({ text, selectable }: { text: string; selectable: boolean }) {
+function UserText({ text }: { text: string }) {
   const styles = useThemedStyles(makeStyles);
   const [expanded, setExpanded] = useState(false);
   const long = needsScroll(text);
   return <>
-    <Text
-      selectable={selectable}
-      numberOfLines={long && !expanded ? USER_MAX_LINES : undefined}
-      style={styles.bubbleText}
-    >{text}</Text>
+    <View style={long && !expanded ? styles.clippedUser : undefined}>
+      <MarkdownView text={text} user />
+    </View>
     {long && <Pressable onPress={() => setExpanded((value) => !value)} hitSlop={6}>
       <Text style={styles.expandToggle}>{expanded ? '收起' : '展开全文'}</Text>
     </Pressable>}
@@ -81,7 +80,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   tail: { flexGrow: 0, flexShrink: 0 },
   bubble: { flexGrow: 0, flexShrink: 0, maxWidth: '88%', padding: 13, borderRadius: radius.lg },
   userBubble: { alignSelf: 'flex-end', backgroundColor: colors.userBubbleBg },
-  bubbleText: { color: colors.userBubbleText, fontSize: fontSize.base, lineHeight: USER_LINE_HEIGHT },
+  clippedUser: {maxHeight: USER_MAX_LINES * USER_LINE_HEIGHT, overflow: 'hidden'},
   expandToggle: { color: colors.userBubbleText, fontSize: fontSize.caption, opacity: 0.75, marginTop: 4 },
   attachments: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
   attachmentImage: { width: 92, height: 92, borderRadius: radius.lg, backgroundColor: colors.surfaceAlt },
@@ -230,7 +229,7 @@ const MessageRow = memo(function MessageRow({ message, onInnerScrollGesture }: {
         attachment.kind === 'image' && attachment.data
           ? <Image key={attachment.id} source={{ uri: `data:${attachment.mimeType ?? 'image/jpeg'};base64,${attachment.data}` }} style={styles.attachmentImage} resizeMode="contain" />
           : <View key={attachment.id} style={styles.attachmentDoc}><Text numberOfLines={2} style={styles.attachmentName}>{attachment.name}</Text></View>)}</View>}
-      {!!message.text && <UserText text={message.text} selectable={Platform.OS !== 'android'} />}
+      {!!message.text && <UserText text={message.text} />}
     </View>
     {/* 轻档标记在气泡下方：塞进气泡会与正文混在一起（桌面端 ChatPanel.tsx:3655-3657 同位置） */}
     {(!!message.outOfContext || !!message.imageStripped || !!message.imagesPathOnly) && <View style={styles.badges}>

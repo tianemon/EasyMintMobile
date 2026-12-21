@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { MarkdownView } from '../components/markdown/MarkdownView';
 import { Text } from '../components/Typography';
 import { ChevronUp, Phone } from 'lucide-react-native';
 import { ChevronIcon } from '../components/icons';
@@ -53,10 +54,10 @@ export function MiBoChatVoiceCard({ card, rpc }: { card: MobileVoiceCard; rpc: R
         {heading}
         <ChevronIcon size={13} direction={open ? 'down' : 'right'} color={colors.textSecondary} />
       </Pressable> : <View style={styles.heading}>{heading}</View>}
-      {!!card.summary && <Text selectable style={styles.body}>{card.summary}</Text>}
+      {!!card.summary && <MarkdownView variant="mibo" text={card.summary} />}
       {!!card.queryPreview&&(!open||!detail?.queryResults?.length)&&<>
         <Text style={styles.title}>通话中取得的答复</Text>
-        <Text selectable style={styles.body}>{card.queryPreview}</Text>
+        <MarkdownView variant="mibo" text={card.queryPreview} />
       </>}
       {card.count > 0 && !card.complete && <Text style={styles.meta}>转写可能不全</Text>}
       {open && (failed ? <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.toggle}>
@@ -65,7 +66,7 @@ export function MiBoChatVoiceCard({ card, rpc }: { card: MobileVoiceCard; rpc: R
         <Text selectable style={styles.body}>{formatVoiceTranscript(detail.fragments)}</Text>
         {!!detail.queryResults?.length && <>
           <Text style={styles.title}>通话中取得的答复</Text>
-          {detail.queryResults.map((result, index) => <Text selectable key={index} style={styles.body}>{result.text}</Text>)}
+          {detail.queryResults.map((result, index) => <MarkdownView key={index} variant="mibo" text={result.text} />)}
         </>}
       </> : <ActivityIndicator style={styles.loading} size="small" color={colors.accent} accessibilityLabel="正在读取转写" />)}
       {open && <Pressable accessibilityRole="button" accessibilityLabel="收起完整转写"

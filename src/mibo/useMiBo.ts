@@ -150,7 +150,7 @@ export function useMiBo() {
     if (!link || !id) return;
     try {
       const [next, unread] = await Promise.all([
-        link.rpc<MintBotView>('view', [limitRef.current]),
+        link.rpc<MintBotView>('view', [limitRef.current,true]),
         // 未读以主机为准；它挂了也不能拖垮 view，所以单独兜底
         link.rpc<number>('unread').catch(() => undefined),
       ]);
@@ -488,9 +488,10 @@ export function useMiBo() {
   }, []);
 
   // 乐观消息（新 → 旧）+ 主机消息（新 → 旧）：占位的 ref 带 `pending:` 前缀，列表据此认出来
+  const platformMessages=phase==='connected' && view===liveSnapshot ? view?.platformMessages : undefined;
   const optimisticMessages = useMemo(
-    () => withPendingChatMessages(newestFirst(view?.messages ?? []), outgoing),
-    [view?.messages, outgoing],
+    () => withPendingChatMessages(newestFirst([...(view?.messages??[]),...(platformMessages??[])].sort((a,b)=>a.timestamp-b.timestamp).slice(-(platformMessages ? view?.chatDisplayLimit??Infinity : Infinity))), outgoing),
+    [view?.messages, view?.chatDisplayLimit, platformMessages, outgoing],
   );
 
   // Never advertise cached history. Rotate the subscription on every socket epoch or chat reset.

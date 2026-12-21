@@ -19,7 +19,7 @@ import { CheckIcon, CopyIcon } from '../components/icons';
 import { CornerDownRight } from 'lucide-react-native';
 import type { MintBotChatMessage } from '../mibo/types';
 import type { ThemeColors } from '../theme/tokens';
-import { chatInset, fontSize, miboChatParagraph, radius, space } from '../theme/tokens';
+import { chatInset, fontSize, radius, space } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { voiceTimeline, type MiBoTimelineRow, type MobileVoiceCard } from '../mibo/voice-cards';
 import { MiBoFileCatch } from './MiBoFileCatch';
@@ -170,7 +170,8 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
   // 桌面端口径：有文件名就用文件名；没有图片时才把 `attachments` 当文件名用
   const fileNames = message.attachedFileNames ?? (!message.imageCount && message.attachments ? [message.attachments] : []);
   const deliveries = message.files ?? [];
-  const published = !message.ref.startsWith('pending:');
+  const published = !message.platform && !message.ref.startsWith('pending:');
+  const origin=message.platform && <Text style={styles.topic}>{message.platform==='qq'?'QQ':'微信'}</Text>;
   const canQuote = published && !!onReply && (supportsMessageReply || !!message.noticeId);
   const quote = message.quote && <View style={styles.quoted}>
     <Text numberOfLines={2} style={styles.quotedText}>
@@ -192,11 +193,12 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
   };
   if (message.role === 'user') {
     const showBubble = !!(message.text || deliveries.length || message.issue || message.quote);
-    const canOpenMenu = !!onUserMenu && (canQuote || !!message.text.trim());
+    const canOpenMenu = !message.platform && !!onUserMenu && (canQuote || !!message.text.trim());
     const openMenu = canOpenMenu ? (event: GestureResponderEvent) =>
       onUserMenu?.(message, { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }) : undefined;
     return (
       <View style={styles.row}>
+        {origin}
         {!!message.replyTopic && (
           <Pressable disabled={!onOpenTopic} onPress={() => onOpenTopic?.(message.replyTopic!.id)} style={styles.topicLink}>
             <CornerDownRight size={12} color={colors.textMuted} />
@@ -216,7 +218,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
               <Text allowFontScaling={false} accessibilityLabel={name + ' 的表情：' + message.reaction} style={styles.reactionGlyph}>{message.reaction}</Text>
             </View>}
             {quote}
-            {!!message.text && <Text style={styles.userText}>{message.text}</Text>}
+            {!!message.text && <MarkdownView variant="mibo" text={message.text} user />}
             {deliveries.map((file) => delivery(file))}
             {!!message.issue && <Text style={styles.issue}>{message.issue}</Text>}
           </Pressable>
@@ -230,7 +232,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
     <View style={styles.row}>
       <View style={styles.identity}>
         <MiBoAvatar size={28} onPress={onPressAvatar} />
-        <Text style={styles.name}>{name}</Text>
+        <Text style={styles.name}>{name}</Text>{origin}
       </View>
       <View style={[styles.bubble, styles.replyBubble, !!message.userReaction && [styles.hasReaction, styles.transparentBubble]]}>
         {!!message.userReaction && <BubbleNotch outgoing={false} fill={colors.miboReplyBubbleBg} />}
@@ -385,7 +387,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   // 助手气泡与输入卡同色（--color-card-agent）：正文多行，纵向留 10
   replyBubble: { alignSelf: 'flex-start', backgroundColor: colors.miboReplyBubbleBg, paddingHorizontal: 14, paddingVertical: 10 },
-  userText: { color: colors.miboUserBubbleText, ...miboChatParagraph },
   deliveryCard: { alignSelf: 'flex-start', maxWidth: '100%', minWidth: 96, paddingHorizontal: space.s3, paddingVertical: space.s2, borderRadius: radius.lg, backgroundColor: colors.surfaceAlt },
   delivery: { textAlign:'left', color: colors.textPrimary, fontSize: fontSize.body, fontWeight:'600' },
   deliveryMeta: { textAlign:'left', color: colors.textMuted, fontSize: fontSize.caption },

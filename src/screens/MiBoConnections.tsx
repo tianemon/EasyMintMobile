@@ -10,7 +10,7 @@ import { Text, TextInput } from '../components/Typography';
 import type { MiBoCredential } from '../mibo/credential-store';
 import {
   groupForwardingLimits, channelPatch, editChannel, hasOwnerBinding, ownerCandidate, hasGroupProfile, localQr, readConnections, securePairing, senderList,
-  type Channel, type GroupSettings, type GroupProfile, type GroupBehavior, type GroupDefaults, type SaveDefaults, type ConnectionTarget, type ChannelDraft, type ChannelPatch, type HostConnections,
+  type Channel, type GroupSettings, type GroupProfile, type GroupBehavior, type GroupDefaults, type SaveDefaults, type SaveChatDisplay, type ConnectionTarget, type ChannelDraft, type ChannelPatch, type HostConnections,
 } from '../mibo/host-connections';
 import { tones, toneNames } from '../mibo/interaction';
 import { mayEditHostSettings } from '../mibo/settings-edit';
@@ -32,7 +32,7 @@ type Props = {
 
 type Action = { method: 'host-connections' }
   | { method: 'clear-host-connection-history'; input: { id: string; instanceId: string; revision: number; groupId?: string; confirmed: true } }
-  | { method: 'save-host-connection'; input: ChannelPatch | SaveDefaults }
+  | { method: 'save-host-connection'; input: ChannelPatch | SaveDefaults | SaveChatDisplay }
   | { method: 'begin-weixin-login'; input: { instanceId: string; revision: number } }
   | { method: 'cancel-weixin-login'; input: { instanceId: string; revision: number; loginId: string } }
   | { method: 'submit-weixin-login-pin'; input: PinChallenge & { pin: string } };
@@ -155,7 +155,7 @@ function ConnectionList({ host, rpc, target, connectionRevision }: Pick<Props, '
   return <>
     <View style={styles.row}>
       <Text style={[styles.note, styles.grow]}>{snapshot?.channels.length && snapshot.channels.every(c => c.autoWake === undefined)
-        ? '当前主机仅支持独立回复，升级主机后可接入主会话' : '本人账号的私聊接入同一个 MiBo，消息只显示在原平台'}</Text>
+        ? '当前主机仅支持独立回复，升级主机后可接入主会话' : '本人账号的私聊接入同一个 MiBo，群聊独立处理'}</Text>
       {busy && <ActivityIndicator size="small" color={colors.textSecondary} />}
       <Button compact secondary label="刷新" disabled={!!pending} onPress={() => void run({ method: 'host-connections' })} />
     </View>
@@ -171,6 +171,12 @@ function ConnectionList({ host, rpc, target, connectionRevision }: Pick<Props, '
           expired={expired} foreground={foreground} requestError={error} />
       </SettingsDisclosure>
     </Glass>)}
+    {snapshot?.platformChatDisplay && <View style={styles.row}>
+      <Text style={[styles.note,styles.grow]}>在聊天中显示平台消息</Text>
+      <Switch accessibilityLabel="在聊天中显示平台消息" value={snapshot.platformChatDisplay.enabled} disabled={busy}
+        onValueChange={enabled=>void run({method:'save-host-connection',input:{id:'chat-display',instanceId:host.instanceId,
+          revision:snapshot.platformChatDisplay!.revision,enabled}})}/>
+    </View>}
   </>;
 }
 

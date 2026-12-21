@@ -746,3 +746,29 @@ test('mobile uses the paired host config for maintenance and chat RPC for charac
     ['https://owner/chat',{method:'persona-settings',args:[]},'pin'],
   ]);
 });
+
+test('platform chat display accepts only a matching host and confirmed display revision; absent on old hosts',()=>{
+ const data={...snapshot(channel),platformChatDisplay:{enabled:false,revision:0}};
+ const save={id:'chat-display',instanceId:'A',revision:0,enabled:true};
+ assert.equal(readConnections(snapshot(channel),'A').platformChatDisplay,undefined);
+ assert.equal(readConnections(data,'A').platformChatDisplay.enabled,false);
+ assert.equal(readConnections(data,'A',save),undefined);
+ assert.equal(readConnections({...data,platformChatDisplay:{enabled:false,revision:1}},'A',save),undefined);
+ const next={...data,platformChatDisplay:{enabled:true,revision:1}};
+ assert.equal(readConnections(next,'B',save),undefined);
+ assert.deepEqual(readConnections(next,'A',save).platformChatDisplay,next.platformChatDisplay);
+});
+
+test('connection screen footer toggles platform display without changing channel drafts',async()=>{
+ const app=mount();
+ const state=enabled=>({...snapshot(channel),platformChatDisplay:{enabled,revision:Number(enabled)}});
+ app.render(); app.calls[0].resolve(state(false));await flush();
+ const label='在聊天中显示平台消息';
+ const toggle=app.render().field(label);
+ assert.equal(toggle.value,false);
+ toggle.onValueChange(true);
+ assert.deepEqual(app.calls.at(-1).args,[{id:'chat-display',instanceId:'A',revision:0,enabled:true}]);
+ app.calls.at(-1).resolve(state(true));await flush();
+ assert.equal(app.render().field(label).value,true);
+ app.close();
+});

@@ -1,12 +1,13 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useContext } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import type { ReactNode } from 'react';
 import type { Token, Tokens } from 'marked';
 import type { ThemeColors } from '../../theme/tokens';
 import { chatParagraph, fontSize, miboChatParagraph, space } from '../../theme/tokens';
-import { useThemedStyles } from '../../theme/theme-context';
+import { useTheme, useThemedStyles } from '../../theme/theme-context';
 import { CodeBlock } from './CodeBlock';
+import { Formula, UserInk } from './Formula';
 import { InlineTokens } from './inline';
 import { htmlToText, languageLabel, lexMarkdown, splitMarkdownParts, splitStableBlocks, trimCodeBody } from './parse';
 
@@ -25,6 +26,7 @@ type MarkdownViewProps = {
   /** 是否正在增长的尾块（只在流式中的最后一块为 true） */
   fadeTail?: boolean;
   variant?: 'mibo';
+  user?: boolean;
 };
 
 type Row =
@@ -35,12 +37,13 @@ type Row =
 // FlatList 中该坐标会被反向解释，导致消息列表跳动。iOS 保留系统文本选择。
 const textSelectable = Platform.OS !== 'android';
 
-export const MarkdownView = memo(function MarkdownView({ text, fadeTail, variant }: MarkdownViewProps) {
+export const MarkdownView = memo(function MarkdownView({ text, fadeTail, variant, user }: MarkdownViewProps) {
   const rows = useMemo(() => buildRows(text, !!fadeTail), [text, fadeTail]);
   const last = rows.length - 1;
-  return <>{rows.map((row, index) => row.kind === 'code'
+  const { colors } = useTheme();
+  return <UserInk.Provider value={user ? (variant === 'mibo' ? colors.miboUserBubbleText : colors.userBubbleText) : undefined}>{rows.map((row, index) => row.kind === 'code'
     ? <CodeBlock key={index} language={row.language} code={row.code} last={index === last} />
-    : <MarkdownSegment key={index} markdown={row.text} fade={row.fade} trim={index === last} variant={variant} />)}</>;
+    : <MarkdownSegment key={index} markdown={row.text} fade={row.fade} trim={index === last} variant={variant} />)}</UserInk.Provider>;
 });
 
 /**
@@ -49,7 +52,8 @@ export const MarkdownView = memo(function MarkdownView({ text, fadeTail, variant
  * trim：只有整条消息的最后一块才收尾边距（对齐桌面端 `[&_p:last-child]:mb-0`）。
  */
 const MarkdownSegment = memo(function MarkdownSegment({ markdown, fade, trim, variant }: { markdown: string; fade: boolean; trim: boolean; variant?: 'mibo' }) {
-  const styles = useThemedStyles(variant === 'mibo' ? makeMiBoStyles : makeStyles);
+  const userInk = useContext(UserInk);
+  const styles = useThemedStyles(userInk ? (variant === 'mibo' ? makeMiBoUserStyles : makeUserStyles) : (variant === 'mibo' ? makeMiBoStyles : makeStyles));
   const blocks = useMemo(() => lexMarkdown(markdown).filter(isVisible), [markdown]);
   return <>{renderBlocks(styles, blocks, fade, false, trim)}</>;
 });
@@ -97,6 +101,8 @@ function renderBlock(styles: MarkdownStyles, token: Token, key: number, fade: bo
   // marked 的 Token 联合带 `Tokens.Generic`（type: string），switch 窄不到具体成员——
   // list/table 两处按已确认的 token.type 断言到具体类型
   switch (token.type) {
+    case 'displayMath':
+      return <Formula key={key} raw={token.raw} tex={token.tex} display block />;
     case 'paragraph':
     case 'text':
       return <Text key={key} selectable={textSelectable} style={[styles.paragraph, quote && styles.quoteText, last && styles.blockLast]}>
@@ -216,3 +222,7 @@ const createStyles = (colors: ThemeColors, paragraph: { fontSize: number; lineHe
 
 const makeStyles = (colors: ThemeColors) => createStyles(colors, chatParagraph);
 const makeMiBoStyles = (colors: ThemeColors) => createStyles(colors, miboChatParagraph);
+
+const userStyles = (c:ThemeColors, ink:string, p:{fontSize:number;lineHeight:number}) => createStyles({...c, textPrimary:ink, textSecondary:ink}, p);
+const makeUserStyles = (c:ThemeColors) => userStyles(c,c.userBubbleText,{fontSize:fontSize.base,lineHeight:22});
+const makeMiBoUserStyles = (c:ThemeColors) => userStyles(c,c.miboUserBubbleText,miboChatParagraph);

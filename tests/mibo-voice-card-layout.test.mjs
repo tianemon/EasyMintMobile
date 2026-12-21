@@ -22,6 +22,7 @@ function mount(card, rpc) {
     'react/jsx-runtime':{jsx,jsxs:jsx},
     'react-native':{ActivityIndicator:'loading',Pressable:'button',StyleSheet:{create:o=>o},View:'view'},
     '../components/Typography':{Text:'text'},
+    '../components/markdown/MarkdownView':{MarkdownView:'markdown'},
     '../components/icons':{ChevronIcon:'chevron'},
     'lucide-react-native':{ChevronUp:'up',Phone:'phone'},
     '../theme/theme-context':{useTheme:()=>({colors:{}}),useThemedStyles:fn=>fn({})},
@@ -39,7 +40,7 @@ function mount(card, rpc) {
     return {
       cardStyle:Object.assign({},...root.children.style.filter(Boolean)),
       buttons:nodes.filter(x=>x.type==='button'),
-      text:nodes.filter(x=>x.type==='text').map(x=>x.children),
+      text:nodes.filter(x=>x.type==='text'||x.type==='markdown').map(x=>x.type==='markdown'?x.text:x.children),
       busy:nodes.some(x=>x.type==='loading'),
     };
   };

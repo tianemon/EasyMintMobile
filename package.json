@@ -1,6 +1,6 @@
 {
   "name": "mobile",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "main": "index.ts",
   "dependencies": {
     "@noble/ciphers": "^2.4.0",
@@ -31,6 +31,7 @@
     "expo-system-ui": "~57.0.4",
     "lucide-react-native": "^1.91.0",
     "marked": "^18.0.13",
+    "mathjax-full": "3.2.2",
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-safe-area-context": "~5.7.0",

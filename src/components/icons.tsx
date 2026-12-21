@@ -3,7 +3,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { Animated, Easing } from 'react-native';
 import {
   Bot, Brain, Bug, Check, ChevronDown, ChevronLeft, ChevronRight, Circle as CircleIcon,
-  CircleCheck, CirclePause, CircleX, Clock, Contrast, Copy, Eye, FilePen, FileSearchCorner,
+  CircleCheck, CirclePause, CircleX, Clock, Compass, Contrast, Copy, Eye, FilePen, FileSearchCorner,
   FileText, Folder, FolderKanban, FolderOpen, Image as ImageIcon, Info, ListClock, ListTodo,
   LoaderCircle, MessageCirclePlus, MessageCircleQuestionMark, Mic, Moon, PenLine, Pin, Plug,
   Plus, Settings, ShieldAlert, ShieldCheck, ShieldLock, Square, SquareTerminal,
@@ -277,6 +277,7 @@ function toolIconShape(name: string): ComponentType<GlyphProps> | null {
     // issue（bug）
     case 'list_issues': case 'set_issue_status':
       return Bug;
+    case 'browser': return Compass;
     // 联网搜索（world-search：地球 + 放大镜）
     case 'web_search':
       return WorldSearch;
