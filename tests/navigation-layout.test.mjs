@@ -117,7 +117,7 @@ function mountBottomTabs() {
     anims, changes, reduce: () => motionChange(true),
     render(active = requested ?? 'mibo', mode = 'light') {
       cursor=0; effectiveMode=mode;
-      const tree = exports.BottomTabs({ active, miboStyle:'overtime', badges:{mibo:103},
+      const tree = exports.BottomTabs({ active, badges:{mibo:103},
         onChange: tab => { requested=tab; changes.push(tab); } });
       const [pill, slots, overlay] = tree.children[1].children;
       const badges = overlay.children;
@@ -134,7 +134,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   const { tabs, pill, badges, motion, centers } = mounted.render();
   assert.deepEqual(tabs.map(tab => tab.accessibilityLabel), ['MiBo','项目','云端资产']);
   assert.deepEqual(tabs.map(tab => tab.children.type), ['mibo-icon','project-icon','cloud-assets-icon']);
-  assert.equal(tabs[0].children.style, 'overtime');
+  assert.equal(tabs[0].children.style, undefined);
   assert.equal(badges[0].children.children, '99+');
   assert.equal(tabs[0].accessibilityState.selected, true);
   assert.equal(pill.style[0].borderRadius, radius.full);
@@ -157,7 +157,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(dark.tabs[2].children.color, bottomTabColors.dark.selectedInk);
   assert.equal(mounted.anims.at(-1).toValue, 2);
   assert.equal(mounted.anims.at(-1).useNativeDriver, true);
-  assert.match(app, /<BottomTabs[^>]*miboStyle=\{mibo\.view\?\.profile\.style\}/);
+  assert.doesNotMatch(app, /<BottomTabs[^>]*miboStyle=/);
   assert.match(app, /const cloudTab = <FeatureHubScreen bottomInset=\{bottomNavHeight\} \/>/);
   assert.match(app, /if \(tab === 'cloud-assets'\) \{\s+setTab\('mibo'\);/);
   assert.match(app, /scenes=\{\{ mibo: miboTab, project: projectTab, 'cloud-assets': cloudTab \}\}/);

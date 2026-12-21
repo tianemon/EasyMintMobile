@@ -729,7 +729,7 @@ function AppContent() {
               : pairCode ? projectTab : null}
           </Animated.View>
         </BlurTargetView>
-        {!pairCode && <BottomTabs onHeightChange={setBottomNavHeight} active={tab} miboStyle={mibo.view?.profile.style} onChange={setTab} badges={{ mibo: mibo.unread }} blurTarget={shellBlur} />}
+        {!pairCode && <BottomTabs onHeightChange={setBottomNavHeight} active={tab} onChange={setTab} badges={{ mibo: mibo.unread }} blurTarget={shellBlur} />}
       </Animated.View>
     </SafeAreaView>
     {showsSettings && settingsSection !== null && (
@@ -750,7 +750,7 @@ function AppContent() {
             onBack={closeSettings} onRepair={openScanner} onForget={forgetPc}
             connectionsContent={<MiBoConnections connectionRevision={mibo.connectionRevision} target={channelTarget} active={mibo.active} status={mibo.hostStatus} phase={mibo.phase}
               rpcForPairing={mibo.rpcForPairing} onManageHost={openMiBoSettings} onRetry={mibo.retry} />}
-            miboContent={<MiBoSettings settingsRevision={mibo.connectionRevision} embedded working={mibo.hasLiveView && !!mibo.view?.busy} key={mibo.active?.instanceId} rpc={mibo.rpc} rpcForHost={mibo.rpcForHost} revision={mibo.revision}
+            miboContent={<MiBoSettings settingsRevision={mibo.connectionRevision} embedded key={mibo.active?.instanceId} rpc={mibo.rpc} rpcForHost={mibo.rpcForHost} revision={mibo.revision}
               hosts={mibo.links} activeHostId={mibo.active?.instanceId} hostStatus={mibo.hostStatus}
               recovery={mibo.recovery} restartingService={mibo.restartingService} onRestartService={mibo.restartService}
               onScanHost={openScanner}

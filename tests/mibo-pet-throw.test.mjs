@@ -272,24 +272,16 @@ test('actual chat sender opts in only on a live stage; no start ACK on dispatch,
   stop();
 });
 
-test('local selector has exactly one bundled avatar and five inert future slots', () => {
-  const {MiBoAppearanceSheet} = load('components/MiBoAppearance.tsx',{
+test('mobile retains its motion permission without a character picker', () => {
+  const {MiBoMotionSetting} = load('components/MiBoAppearance.tsx',{
     react:{useState: v => [v,()=>{}],useEffect(){}},
     'react/jsx-runtime':{jsx,jsxs:jsx},
-    'react-native':{StyleSheet:{}}, 'react-native-safe-area-context':{useSafeAreaInsets:()=>({bottom:0})},
-    '../theme/theme-context':{useThemedStyles:()=>({})}, './MiBoActor':{MiBoPreview:'maid'},
+    'react-native':{StyleSheet:{},Switch:'switch'},
+    '../theme/theme-context':{useThemedStyles:()=>({})},
   });
-  const tree=MiBoAppearanceSheet({deviceId:uuid(8),working:false,onClose:assert.fail});
-  const all=[];
-  function walk(n){
-    if(Array.isArray(n))return n.forEach(walk);
-    if(!n?.props)return;
-    all.push(n);
-    walk(n.props.children);
-  }
-  walk(tree);
-  assert.equal(all.filter(n=>n.type==='maid').length,1);
-  const slots=all.filter(n=>n.props.accessibilityState?.disabled);
-  assert.deepEqual(slots.map(n=>n.props.accessibilityLabel),['活力','加班','搬砖','教师','猫娘'].map(s=>s+'，即将上线'));
-  assert.ok(slots.every(n=>!n.props.onPress));
+  const tree=MiBoMotionSetting({deviceId:uuid(8)});
+  const toggle=tree.props.children[0].props.children[1];
+  assert.equal(toggle.type,'switch');
+  assert.equal(toggle.props.disabled,true);
+  assert.doesNotMatch(JSON.stringify(tree), /选择本机形象|即将上线/);
 });

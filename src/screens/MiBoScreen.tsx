@@ -1,7 +1,5 @@
 import type {TypedVoiceInput} from '../mibo/live-direct';
 import { Button } from '../components/Button';
-import { MiBoAppearanceSheet } from '../components/MiBoAppearance';
-import { canRenderPet, MIBO_CHAT_PET_HEIGHT, MiBoPreview } from '../components/MiBoActor';
 import { uiCopy } from '../components/ui-copy';
 import * as Clipboard from 'expo-clipboard';
 import type { ConnectionTarget } from '../mibo/host-connections';
@@ -110,7 +108,6 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
   const [segment, setSegment] = useState<Segment>('chat');
   const page = useMiBoPanel(segment === 'chat' ? undefined : segment, 'corner');
   const chatActive = segment === 'chat' && !page.displayed && !coveredBySettings;
-  const [appearanceId, showAppearance] = useState<string>();
   const [olderViewFor, setOlderViewFor] = useState<string>();
   const instanceId = mibo.active?.instanceId;
   const phoneRpc=useCallback(<T,>(method:string,args:unknown[]=[],timeoutMs?:number)=>mibo.rpcForHost<T>(instanceId,method,args,timeoutMs),[instanceId,mibo.rpcForHost]);
@@ -189,12 +186,11 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
   const scope = mibo.active;
   const activeScope = useRef(scope);
   activeScope.current = scope;
-  useEffect(() => { showAppearance(undefined); setPreview(undefined); setDeliveryNotice(''); }, [scope?.instanceId, scope?.deviceId, scope?.credential]);
+  useEffect(() => { setPreview(undefined); setDeliveryNotice(''); }, [scope?.instanceId, scope?.deviceId, scope?.credential]);
   const surfaceEpoch = useRef(0);
   useLayoutEffect(() => () => {
     // Activity 保留内容和滚动位置，不保留挂在原生窗口上的弹层。
     ++surfaceEpoch.current;
-    showAppearance(undefined);
     setPreview(undefined);
     setUserMenu(undefined);
     setReactionDraft(undefined);
@@ -339,8 +335,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
     : undefined;
   const name = mibo.view?.profile.name ?? 'MiBo';
   // This is a chat-only surface. Keep the scroll mask and glass aligned to its bottom.
-  const showHeaderPet = canRenderPet && chatActive && !!mibo.active;
-  const headerHeight = showHeaderPet ? MIBO_CHAT_PET_HEIGHT : HEADER_HEIGHT;
+  const headerHeight = HEADER_HEIGHT;
   const bodyTop = insets.top + headerHeight;
   // 与项目聊天页同款：键盘弹起时整页收缩，浮在底部的输入卡跟着上移（否则被输入法盖住）；
   // 消息区包在 BlurTargetView 里，顶部标题条与输入卡的玻璃才有东西可模糊。
@@ -357,9 +352,9 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
               {mibo.view ? (
                 <MiBoChat actionsRef={chatActions} key={quoteScope} messages={mibo.messages} outgoing={mibo.outgoing} onRetry={mibo.canSend ? mibo.retrySend : undefined} voiceCards={cards} name={name}
                   working={mibo.hasLiveView && !!mibo.view?.busy}
-                  watchThrows={chatActive && !appearanceId && !preview && !reactionTarget && !userMenuMessage ? mibo.watchThrows : undefined}
+                  watchThrows={chatActive && !preview && !reactionTarget && !userMenuMessage ? mibo.watchThrows : undefined}
                   bottomInset={floatingHeight + floaterBottom} topInset={bodyTop}
-                  onOpenChannel={onOpenChannel} onPressAvatar={Platform.OS === 'android' ? () => showAppearance(mibo.active?.deviceId) : onOpenMiBoSettings} onAwayFromBottomChange={chatActive ? onAwayFromBottomChange : undefined}
+                  onOpenChannel={onOpenChannel} onAwayFromBottomChange={chatActive ? onAwayFromBottomChange : undefined}
                   readReceiptIds={coveredBySettings ? noReadReceipts : (mibo.readReceiptIds ?? noReadReceipts)} hasOlder={mibo.view.hasOlder || !!(mibo.hasLiveView && mibo.view.hasOlderPlatformMessages)} onLoadOlder={mibo.loadOlder}
                   rpc={mibo.rpc} onReply={replyTo} onUserMenu={openUserMenu}
                   supportsMessageReply={supportsMessageReply}
@@ -401,9 +396,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
           below={panel && <Animated.View style={page.underlay} pointerEvents={chatActive ? 'box-none' : 'none'}>{panel}</Animated.View>}
           title={page.displayed ? <Animated.View style={{ opacity: page.panel.opacity }}>
             <Text accessibilityRole="header" numberOfLines={1} style={styles.pageTitle}>{page.displayed === 'tasks' ? '任务' : '待办'}</Text>
-          </Animated.View> : showHeaderPet && !appearanceId && <MiBoPreview compact
-            awaitingReply={mibo.phase === 'connected' && (mibo.sending || (mibo.hasLiveView && !!mibo.view?.busy))}
-            working={mibo.hasLiveView && !!mibo.view?.busy} onOpenAppearance={() => showAppearance(mibo.active?.deviceId)} />}
+          </Animated.View> : null}
           left={<>
             <Animated.View style={[styles.chatActions, page.underlay]} pointerEvents={chatActive ? 'auto' : 'none'}
               accessibilityElementsHidden={!chatActive} importantForAccessibility={chatActive ? 'auto' : 'no-hide-descendants'}>
@@ -460,8 +453,6 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
         </Animated.View>
       )}
       </>)}
-      {!!appearanceId && appearanceId === mibo.active?.deviceId && <MiBoAppearanceSheet
-        deviceId={appearanceId} working={mibo.hasLiveView && !!mibo.view?.busy} onClose={() => showAppearance(undefined)} />}
       {userMenuMessage && <UserMessageMenu point={userMenu?.point} blurTarget={blurTarget} safeTop={insets.top} safeBottom={insets.bottom}
         onClose={() => setUserMenu(undefined)}
         onQuote={replyTo && !userMenuMessage.ref.startsWith('pending:') &&

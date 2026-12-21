@@ -8,7 +8,8 @@ import { Glass } from '../components/Glass';
 import { SettingsDisclosure } from '../components/SettingsDisclosure';
 import { ChevronIcon } from '../components/icons';
 import { Button } from '../components/Button';
-import { MiBoAppearance } from '../components/MiBoAppearance';
+import { MiBoAvatar } from '../components/MiBoAvatar';
+import { MiBoMotionSetting } from '../components/MiBoAppearance';
 import type { MiBoCredential } from '../mibo/credential-store';
 import type { MintBotProfile, MintBotRoleSnapshot } from '../mibo/types';
 import type { ThemeColors } from '../theme/tokens';
@@ -38,7 +39,6 @@ type MiBoSettingsProps = {
   revision: number;
   settingsRevision: number;
   embedded?: boolean;
-  working?: boolean;
   /** 主机列表（原「主机」段并入这里） */
   hosts: MiBoCredential[];
   activeHostId?: string;
@@ -56,7 +56,7 @@ type MiBoSettingsProps = {
 export function MiBoSettings(props: MiBoSettingsProps) {
   return <HostSettings key={props.activeHostId ?? 'unpaired'} {...props} />;
 }
-function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded, working, recovery, restartingService, onRestartService }: MiBoSettingsProps) {
+function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded, recovery, restartingService, onRestartService }: MiBoSettingsProps) {
   const styles = useThemedStyles(makeStyles);
   const { colors, effectiveMode } = useTheme();
   const [profile, setProfile] = useState<MintBotProfile>();
@@ -79,7 +79,7 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
   const phone = hosts.find(host => host.instanceId === activeHostId);
   const manage = mayEditHostSettings(hostStatus, activeHostId);
   const canEditRole = mayEditHostRole(hostStatus, activeHostId);
-  const [identity, editIdentity] = useState<{ base: MintBotProfile; name: string; style: MintBotProfile['style'] }>();
+  const [identity, editIdentity] = useState<{ base: MintBotProfile; name: string }>();
   const [persona, editPersona] = useState<{ base: MintBotRoleSnapshot; rules: string }>();
   const [savingPart, setSavingPart] = useState<'identity' | 'role'>();
   const [editError, setEditError] = useState('');
@@ -88,7 +88,7 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
     setSavingPart(part); setEditError('');
     try {
       if (part === 'identity' && identity) {
-        const changes = identityEdit(identity.base, identity.name, identity.style);
+        const changes = identityEdit(identity.base, identity.name, identity.base.style);
         if (Object.keys(changes).length) {
           const saved = await rpc<MintBotProfile>('save-profile', [changes]);
           if (!saved) throw new Error('未连接 MiBo，修改未保存');
@@ -203,29 +203,21 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
         <Text style={styles.groupLabel}>个性化</Text>
         <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
           <View style={styles.identity}>
-            {profile && phone ? <MiBoAppearance key={phone.deviceId} deviceId={phone.deviceId} working={!!working} /> : <View style={styles.avatarFallback} />}
+            <MiBoAvatar size={48} />
             <View style={styles.identityText}>
               <Text numberOfLines={1} style={styles.title}>{profile?.name ?? 'MiBo'}</Text>
-              <Text numberOfLines={1} style={styles.subtitle}>
-                {profile ? '本机 · 女仆' : '未载入形象'}
-              </Text>
             </View>
-            {manage && profile && !identity && <Button compact secondary label="编辑形象"
-              onPress={() => { setEditError(''); editIdentity({ base: profile, name: profile.name, style: profile.style }); }} />}
+            {manage && profile && !identity && <Button compact secondary label="编辑昵称"
+              onPress={() => { setEditError(''); editIdentity({ base: profile, name: profile.name }); }} />}
           </View>
           {manage && profile && identity && <View style={styles.editor}>
             <Text style={styles.rowLabel}>昵称</Text>
             <TextInput accessibilityLabel="MiBo 昵称" maxLength={60} value={identity.name} onChangeText={name => editIdentity({ ...identity, name })} editable={!savingPart} style={styles.field} />
-            <Text style={styles.rowLabel}>桌面形象</Text>
-            <View style={styles.choices}>{(Object.keys(STYLE_LABELS) as MintBotProfile['style'][]).map(style =>
-              <Pressable key={style} accessibilityRole="radio" accessibilityLabel={STYLE_LABELS[style]} accessibilityState={{ checked: identity.style === style }}
-                disabled={!!savingPart} onPress={() => editIdentity({ ...identity, style })} style={[styles.choice, identity.style === style && styles.selected]}>
-                <Text style={styles.subtitle}>{STYLE_LABELS[style]}</Text>
-              </Pressable>)}</View>
             <View style={styles.actions}>{action('取消', () => { editIdentity(undefined); setEditError(''); }, !!savingPart)}
-              {action(savingPart === 'identity' ? '保存中…' : '保存形象', () => void savePart('identity'), !!savingPart || !identity.name.trim())}</View>
+              {action(savingPart === 'identity' ? '保存中…' : '保存昵称', () => void savePart('identity'), !!savingPart || !identity.name.trim())}</View>
           </View>}
-          {!manage && !!profile && <Text style={styles.settingsHint}>{hostStatus ? '此设备仅可查看昵称和形象' : '连接主机后，根据设备权限显示编辑选项'}</Text>}
+          {phone && <MiBoMotionSetting key={phone.deviceId} deviceId={phone.deviceId} />}
+          {!manage && !!profile && <Text style={styles.settingsHint}>{hostStatus ? '此设备仅可查看昵称' : '连接主机后，根据设备权限显示编辑选项'}</Text>}
           <View style={styles.divider} />
           {persona ? <View style={styles.roleEditor}>
             <Text style={styles.rowLabel}>工作规则</Text>
@@ -615,7 +607,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   card: { overflow: 'hidden' },
   notificationCards: { gap: space.s3 },
   identity: { flexDirection: 'row', alignItems: 'center', gap: space.s3, padding: space.s4 },
-  avatarFallback: { width: 48, height: 48, borderRadius: radius.full, backgroundColor: colors.surfaceAlt },
   identityText: { flex: 1, minWidth: 0, gap: 3 },
   title: { color: colors.textPrimary, fontSize: fontSize.title, fontWeight: '600' },
   subtitle: { color: colors.textSecondary, fontSize: fontSize.xs },
