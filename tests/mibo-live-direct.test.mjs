@@ -157,8 +157,8 @@ for(const [delivery,spoken,eventType] of [
    if(delivery==='chat'){
      assert.match(receipt.content,/确认写入当前聊天/);
      assert.match(receipt.content,/§已发布的正文§/);
-     assert.match(receipt.content,/"completeText":true/);
-     assert.match(receipt.content,/不主动播报/);
+     assert.match(receipt.content,/静默保留正文/);
+     assert.match(receipt.content,/用户后来要求念时按原文读/);
      assert.ok(!frames.some(x=>x.type==='session.commentary.append'));
    } else {
      assert.match(receipt.content,/唯一已发布正文/);
@@ -386,6 +386,7 @@ for(const provider of ['openai','qwen'])test('inline '+provider+' relay is indep
  const flush=async()=>{for(let i=0;i<32;i++)await Promise.resolve();};
  const frames=[],requests=[],archives=[];
  const ws={readyState:1,send(s){frames.push(JSON.parse(s));},close(){this.readyState=3;}};
+ const resultText='已取到原文'.repeat(provider==='qwen'?1400:300)+"\n \\ \" 补充条件：遵循原文 🧪";
  const hold=Promise.withResolvers();
  const rpc=async(m,[arg])=>{
    requests.push([m,arg]);
@@ -393,7 +394,7 @@ for(const provider of ['openai','qwen'])test('inline '+provider+' relay is indep
    if(arg?.kind==='seed')return {identity:{},rows:[]};
    if(arg?.record){archives.push(arg.record);if(arg.record.fragments.length)await hold.promise;}
    if(m==='send')return 'accepted';
-   if(m==='voice-alpha-reply')return {text:'已取到原文'.repeat(300),relay:true};
+   if(m==='voice-alpha-reply')return {text:resultText,relay:true};
    return true;
  };
  const call=new DirectCall(rpc,{...c,provider},{connected:async()=>{},issue:()=>{}},randomUUID,()=>ws);
@@ -409,12 +410,66 @@ for(const provider of ['openai','qwen'])test('inline '+provider+' relay is indep
  assert.equal(send.text,' 查一下资料 ');assert.equal(send.voiceHandoff.callId,archives[0].id);
  assert.deepEqual(send.voiceHandoff.refs,['u']);assert.equal(send.voiceHandoff.fragments[0].text,send.text);
  assert.deepEqual(requests.find(([m])=>m==='voice-alpha-reply')[1],{generation:'gen',requestId:send.requestId,waitMs:4000,linked:false});
+ const pieces=[];
+ {
+   while(!frames.some(e=>e.type==='session.commentary.append')){
+     const part=frames.filter(e=>e.type==='session.thinking.append'&&e.content.startsWith('[结果正文资料')).at(-1);
+     assert.ok(part&&part.delegation_id==='d');
+     assert.ok(Buffer.byteLength(part.content)<=(provider==='openai'?500:16384));
+     const body=JSON.parse(part.content.split('\n')[1]);pieces.push(body.text);
+     assert.equal(body.part,pieces.length);
+     emit('session.commentary.appended',{client_event_id:part.event_id}); // wrong ACK never advances
+     assert.equal(frames.filter(e=>e.type==='session.thinking.append'&&e.content.startsWith('[结果正文资料')).at(-1),part);
+     emit('session.thinking.appended',{client_event_id:part.event_id});
+     assert.ok(pieces.length<40);
+   }
+   assert.equal(pieces.join(''),resultText);
+ }
  const append=frames.find(e=>e.type==='session.commentary.append');
- assert.match(append.content,/已取到原文/);
- if(provider==='openai')assert.ok(Buffer.byteLength(append.content)<=500);
+ assert.match(append.content,/正文已按顺序完整提供/);
  emit('error',{error:{client_event_id:append.event_id,code:'invalid_event',message:'do not store this'}});
  hold.resolve(true);call.stop();emit('session.closed');await call.done;
  const diagnostic=archives.at(-1).diagnostics.at(-1);
  assert.equal(diagnostic.providerCode,'invalid_event');assert.equal(diagnostic.stage,'result-rejected');
  assert.ok(!JSON.stringify(archives).includes('do not store this'));
+});
+
+test('mobile carries a spoken scope across a pause and forwards more than eight outstanding native requests', async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:1000});
+ const flush=async()=>{for(let i=0;i<32;i++)await Promise.resolve();};
+ const requests=[];
+ const ws={readyState:1,send(){},close(){this.readyState=3;}};
+ const rpc=async(m,[arg])=>{
+   if(m==='view')return {generation:'gen',sequence:1,messages:[],supportsVoiceHandoff:true};
+   if(arg?.kind==='seed')return {identity:{},rows:[]};
+   if(m==='send'){requests.push(arg);return 'accepted';}
+   if(m==='voice-alpha-reply')return new Promise(()=>{});
+   return true;
+ };
+ const call=new DirectCall(rpc,{...c,provider:'openai'},{connected:async()=>{},issue:()=>{}},randomUUID,()=>ws);
+ const emit=(type,other={})=>ws.onmessage({data:JSON.stringify({type,...other})});
+ const transcript=(id,start_ms,end_ms,delta)=>emit('session.input_transcript.delta',{event_id:id,start_ms,end_ms,delta});
+ const delegate=(id,offset_ms)=>emit('session.delegation.created',{offset_ms,delegation:{id,target:'client'}});
+ await call.start();ws.onopen();emit('session.started');await flush();
+ transcript('earlier',100,900,'不要改正式配置。');
+ delegate('ask-0',900);
+ emit('session.output_transcript.delta',{event_id:'native-ack',start_ms:1000,end_ms:1300,delta:'我看看'});
+ const continuation=[];
+ for(let i=1;i<=12;i++){
+   t.mock.timers.tick(1000);await flush();
+   const text=i===12?'只看服务是否在线。  ':'条件'+i+'，';
+   continuation.push(text);
+   transcript('continuation-'+i,2900+1000*i,3500+1000*i,text);
+ }
+ t.mock.timers.tick(1300);await flush();
+ assert.equal(requests[0].text,'不要改正式配置。'+continuation.join(''));
+ assert.deepEqual(requests[0].voiceHandoff.refs,['earlier',...continuation.map((_,i)=>'continuation-'+(i+1))]);
+ for(let i=1;i<=10;i++){
+   const offset=16500+4000*i;
+   transcript('word-'+i,offset-400,offset,'后续请求 '+i);
+   delegate('ask-'+i,offset);
+   t.mock.timers.tick(1300);await flush();
+ }
+ assert.equal(requests.length,11);
+ call.stop();emit('session.closed');await call.done;
 });
