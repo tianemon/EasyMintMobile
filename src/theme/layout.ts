@@ -14,9 +14,9 @@ export const listBottomPadding = (navHeight: number, hasFab: boolean) =>
 
 export const bottomTabIconSize = { mibo: 35, project: 23, 'cloud-assets': 22 } as const;
 
-// MiBo-smiles 两种表情在 1024px 透明画布中的右边界（含描边）；其余两枚取 SVG 的几何边界。
+// MiBo-portrait 两种表情在 1024px 透明画布中的右边界（含描边）；其余两枚取 SVG 的几何边界。
 export const miboTabRightEdge = {
-  maid: 944, energy: 980, overtime: 969, builder: 939, teacher: 965, catgirl: 1000,
+  maid: 966, energy: 992, overtime: 988, builder: 941, teacher: 970, catgirl: 986,
 } as const;
 export function bottomTabPositions(width: number, originalPadding: number, originalGap: number, miboRight: number) {
   const old = (width - originalPadding * 2 + originalGap) / 3;
