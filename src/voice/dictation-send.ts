@@ -14,6 +14,7 @@ export function dictationComposer<R>(ops:{
   transcribe:(r:R)=>Promise<string>; discard:(r:R)=>Promise<void>;
   phase:(p:'idle'|'preparing'|'recording'|'transcribing')=>void;
   error:(reason:string)=>void; append:(text:string)=>string;
+  begin?:()=>void;
   send:(merged:string)=>void; owner:()=>string;
 }){
   type Run={owner:string;stage:'opening'|'recording'|'transcribing';send:boolean};
@@ -35,6 +36,7 @@ export function dictationComposer<R>(ops:{
   return {
     async toggle(){
       if(run){await finish(run);return;}
+      ops.begin?.();
       const r:Run=run={owner:ops.owner(),stage:'opening',send:false};ops.phase('preparing');
       try{
         await nativeTransition(async()=>{

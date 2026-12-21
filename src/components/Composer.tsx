@@ -20,6 +20,7 @@ import { DictationWave } from './DictationWave';
 import { useTransientNotice } from './useTransientNotice';
 import { loadVoiceKey } from '../security/voice-key-store';
 import { dictationComposer } from '../voice/dictation-send';
+import { useDictationSelection } from '../voice/use-dictation-selection';
 import { cancelRecording, discardRecording, startRecording, stopRecording, transcribeRecording, type VoicePhase } from '../voice/voice-input';
 
 export type ModelProvider = ModelCapabilities['providers'][number];
@@ -144,8 +145,10 @@ export const Composer = memo(function Composer(props: ComposerProps) {
       setOptimizing(false);
     }
   }
+  const voiceSelection = useDictationSelection(props.dictationOwner);
   const [dictation] = useState(() => dictationComposer({
     owner: () => latest.current.dictationOwner,
+    begin: () => voiceSelection.begin(latest.current.draft),
     start: async () => {
       if (!(await loadVoiceKey())) throw new Error('请先在设置里配置语音识别密钥');
       await startRecording();
@@ -155,7 +158,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     phase: setVoice,
     append: (text) => {
       const { draft: current, onDraftChange } = latest.current;
-      const merged = current + (/[A-Za-z0-9]$/u.test(current) ? ' ' : '') + text;
+      const merged = voiceSelection.insert(current, text);
       onDraftChange(merged);
       return merged;
     },
@@ -191,6 +194,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     {/* 占位色必须显式给：Android 主题是 DayNight，系统深色下原生 hint 色接近白，白底卡片上会看不见 */}
     {/* 占位文案与桌面端同序：压缩中 > 运行中 > 空闲（ChatInput.tsx:438） */}
     <TextInput value={draft} onChangeText={props.onDraftChange} editable={!compacting}
+      selection={voiceSelection.selection} onSelectionChange={voiceSelection.onSelectionChange}
       placeholder={compacting ? '正在整理上下文，请稍候' : running ? '输入以引导当前任务…' : '给 EasyMint 发送消息…'}
       placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode} multiline style={styles.composerInput} />
     <View style={styles.composerToolbar}>

@@ -2,6 +2,7 @@ import { miboComposerAction } from '../mibo/chat-outbox';
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Pressable, StyleSheet, View } from 'react-native';
+import type { TextInputProps } from 'react-native';
 import { Text, TextInput } from './Typography';
 import Svg, { Defs, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 import type { MintBotAttachment } from '../mibo/types';
@@ -38,6 +39,8 @@ type MiBoComposerProps = {
   voice?: VoicePhase;
   ownTurnActive?: boolean;
   onVoice?: () => void;
+  selection?: TextInputProps['selection'];
+  onSelectionChange?: TextInputProps['onSelectionChange'];
   /** 卡片背后的模糊目标（Android 必须显式给，见 ChatScreen 的 BlurTargetView） */
   blurTarget?: RefObject<View | null>;
   onDraftChange: (value: string) => void;
@@ -85,7 +88,7 @@ const DraftAttachmentChip = memo(function DraftAttachmentChip({ attachment, load
  */
 export function MiBoComposer({
   draft, busy, supportsContinuousChat, sendDisabled, attachments, onAddImage, onAddFile, onRemoveAttachment, attachmentImage,
-  voice = 'idle', ownTurnActive = false, onVoice, blurTarget, onDraftChange, onSend, onStop,
+  voice = 'idle', ownTurnActive = false, onVoice, selection, onSelectionChange, blurTarget, onDraftChange, onSend, onStop,
 }: MiBoComposerProps) {
   const { colors, effectiveMode } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -140,6 +143,7 @@ export function MiBoComposer({
             </Pressable>
           )}
           {voice === 'recording' ? <DictationWave /> : <TextInput value={draft} onChangeText={onDraftChange} maxLength={24000}
+            selection={selection} onSelectionChange={onSelectionChange}
             placeholder={busy && supportsContinuousChat !== true ? '输入以引导当前回复…' : '给 MiBo 发送消息…'}
             placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode}
             // 触屏键盘的回车用于换行，发送用右侧按钮；桌面 textarea 仍保留 Enter / Shift+Enter。

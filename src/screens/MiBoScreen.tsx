@@ -9,6 +9,7 @@ import type { MintBotChatMessage, MintBotQuote } from '../mibo/types';
 import { useTransientNotice } from '../components/useTransientNotice';
 import { ContentEdgeMask } from '../components/ContentEdgeMask';
 import { dictationComposer } from '../voice/dictation-send';
+import { useDictationSelection } from '../voice/use-dictation-selection';
 import { singleFlight } from '../mibo/delivery-card';
 import { MiBoLiveCall } from "../mibo/MiBoLiveCall";
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -54,10 +55,6 @@ const Transcript = memo(function Transcript({ children }: { active: boolean; chi
 }, (previous, next) => !previous.active && !next.active);
 
 /** 主机没连上时给用户的话：只说「现在不能发」，原因留在下面那句里。 */
-/** 草稿末尾是英文/数字时，转写文本前要补一个空格；中文之间不加。 */
-function needsSpace(current: string): boolean {
-  return /[A-Za-z0-9]$/.test(current);
-}
 
 const NOTICES: Partial<Record<MiBoPhase, string>> = {
   connecting: '正在连接 MiBo 主机…',
@@ -174,12 +171,14 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
       setQuoted(current=>current===quote?undefined:current);
     }});
   };
+  const voiceSelection = useDictationSelection(dictationOwner);
   const [dictation]=useState(()=>dictationComposer({
     owner:()=>latest.current.owner,
+    begin:()=>voiceSelection.begin(latest.current.draft),
     start:async()=>{if(!(await loadVoiceKey()))throw Error('还没有配置语音识别密钥，去设置里填一个');await startRecording();},
     stop:stopRecording,cancel:cancelRecording,transcribe:transcribeRecording,discard:discardRecording,
     error:setVoiceError,phase:setVoice,
-    append:text=>{const current=latest.current.draft;const merged=current+(needsSpace(current)?' ':'')+text;
+    append:text=>{const current=latest.current.draft;const merged=voiceSelection.insert(current,text);
       latest.current.draft=merged;latest.current.setDraft(merged);return merged;},
     send:sendDraft,
   }));
@@ -453,6 +452,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
             onRemoveAttachment={(id) => { void mibo.removeAttachment(id); }}
             attachmentImage={(id) => mibo.attachmentImage(id) ?? Promise.resolve(undefined)}
             voice={voice} ownTurnActive={mibo.hasLiveView && !!mibo.view?.turnId} onVoice={() => { void dictation.toggle(); }} blurTarget={blurTarget}
+            selection={voiceSelection.selection} onSelectionChange={voiceSelection.onSelectionChange}
             onDraftChange={value=>{latest.current.draft=value;setDraft(value);}}
             // 失败保留在原气泡里重试，不覆盖正在写的新消息。
             onSend={() => {if(!dictation.finishForSend())sendDraft(latest.current.draft);}}

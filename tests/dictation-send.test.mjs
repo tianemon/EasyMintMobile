@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dictationComposer} from '../src/voice/dictation-send.ts';
+import {insertDictation} from '../src/voice/use-dictation-selection.ts';
+
+test('dictation replaces a selected range or inserts at the caret without losing surrounding text', () => {
+  assert.deepEqual(insertDictation('前文后文', '语音', { start: 2, end: 2 }), { text: '前文语音后文', selection: { start: 4, end: 4 } });
+  assert.deepEqual(insertDictation('前文选中后文', '语音', { start: 2, end: 4 }), { text: '前文语音后文', selection: { start: 4, end: 4 } });
+  assert.equal(insertDictation('前文', '语音').text, '前文语音');
+});
 function fixture(){
  let done,draft='旧',owner='a',clip=0,discard=0;const sent=[],errors=[];
  const gate=new Promise(resolve=>{done=resolve;});
