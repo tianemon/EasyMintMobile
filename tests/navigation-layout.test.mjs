@@ -141,7 +141,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(pill.style[0].width, 58);
   assert.equal(pill.style[0].height, 44);
   assert.equal(pill.children, undefined);
-  assert.equal(tabs[0].children.size, 28);
+  assert.equal(tabs[0].children.size, 35);
   assert.equal(pill.style[1].backgroundColor, bottomTabColors.light.selectedFill);
   assert.equal(tabs[0].children.selected, true);
   assert.equal(tabs[1].children.color, bottomTabColors.light.idleInk);
@@ -204,7 +204,7 @@ test('MiBo tab draws the six open and smiling pairs, with the nap and legacy fal
     jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
   } }).outputText, { exports, require: name => name === 'react/jsx-runtime'
     ? {jsx, jsxs:jsx} : name === './mibo-tab-art' ? art : { SvgXml:'svg' } });
-  const draw = (style, selected=false) => exports.MiBoTabIcon({ style, size:28, selected });
+  const draw = (style, selected=false) => exports.MiBoTabIcon({ style, size:bottomTabIconSize.mibo, selected });
   const images = new Set();
   for (const [style, pair] of Object.entries(art.portraits)) {
     assert.equal(draw(style).xml, pair.open);
