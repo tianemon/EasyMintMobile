@@ -6,6 +6,7 @@ export const scrub=(s:string)=>s.replace(/(\b(?:password|passwd|secret|api[_-]?k
   .replace(/([a-z][a-z0-9+.-]*:\/\/)([^/\s:@]+):([^/\s@]+)@/gi,'$1$2:***@').replace(/(?:sk-(?:proj-)?[\w-]{12,}|Bearer\s+[\w.\-]{12,})/gi,'[密钥已隐藏]');
 
 export function buildVoiceSeed(messages:MintBotChatMessage[],rows:SeedRow[]){
+  messages=messages.filter(m=>!m.noticeId&&m.text?.trim());
   const canonical=new Set(messages.filter(x=>x.role==='user'&&x.text?.trim()).map(x=>x.requestId));
   const speech:SeedRow[]=[];
   for(const row of rows){
@@ -18,17 +19,10 @@ export function buildVoiceSeed(messages:MintBotChatMessage[],rows:SeedRow[]){
       prev.end=Math.max(prev.end,row.end);
     }else speech.push({...row});
   }
-  const chat=messages.map(m=>{
-    const images=m.imageCount??0;
-    const documents=m.role==='assistant'?(m.files?.length??0):(m.attachedFileNames?.length??0);
-    const attachment=[images?`图${images}`:'',documents?`文件${documents}`:''].filter(Boolean).join('/');
-    const tag=[m.noticeId?'[回报]':'',attachment?`[附件:${attachment}]`:m.attachments?'[附件]':''].filter(Boolean).join('');
-    return {...m, tag};
-  });
-  const all=[...chat,...speech.map(row=>({...row,tag:''}))].filter(x=>x.text?.trim()||x.tag.includes('[附件')).sort((a,b)=>a.timestamp-b.timestamp);
+  const all=[...messages,...speech].sort((a,b)=>a.timestamp-b.timestamp);
   const result=[];
   for(const row of all){
-    const text=((row.tag?row.tag+" ":"")+scrub(row.text).trim()).trim();
+    const text=scrub(row.text).trim();
     if(!text)continue;
     result.push({role:row.role,content:[{type:row.role==='user'?'input_text':'output_text',text}]});
   }
@@ -40,7 +34,9 @@ const legacyVoiceStartupRounds=20;
 // Older hosts do not provide the server-side offline token counter. Use the
 // UTF-8 upper bound for OpenAI only, keeping a complete suffix of exchanges.
 export function legacyVoiceInput(messages:MintBotChatMessage[],rows:SeedRow[],provider:'openai'|'qwen'){
-  const input=buildVoiceSeed(messages,rows);
+  const dialogue=messages.filter(m=>m.role==='user'||(m.role==='assistant'&&
+    (m.replyToRequestId||m.ref?.includes(':voice/'))));
+  const input=buildVoiceSeed(dialogue,rows);
   const encoder=provider==='openai'?new TextEncoder():undefined;
   let remaining=8192-128,first=input.length;
   for(let round=0;first>0&&round<legacyVoiceStartupRounds;round++){

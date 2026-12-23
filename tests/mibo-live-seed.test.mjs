@@ -15,7 +15,8 @@ test('prioritizes exact recent pair, keeps full speech and all message text',()=
   assert.equal(texts[0],'最近的文字问题');
   assert.equal(texts[1],messages[1].text);
   assert.ok(!texts.join().includes('镜像不可重复'));
-  assert.equal(texts.length,103);
+  assert.ok(!texts.includes('运行结果'));
+  assert.equal(texts.length,102);
 });
 
 test('merges neighboring speech only within the same call and without jumping over chat',()=>{
@@ -41,7 +42,7 @@ test('reads complete English, Chinese, and mixed glyphs without broken Unicode',
 
 test('legacy OpenAI startup reserves its boundary and never splits an exchange',async()=>{
   const {legacyVoiceInput}=await import('../src/mibo/live-seed.ts');
-  const messages=Array.from({length:140},(_,i)=>({timestamp:i,role:i%2?'assistant':'user',text:'test'+i}));
+  const messages=Array.from({length:140},(_,i)=>({timestamp:i,role:i%2?'assistant':'user',replyToRequestId:'q',text:'test'+i}));
   const result=legacyVoiceInput(messages,[],'openai');
   assert.equal(result.length,40);
   assert.equal(result[0].role,'user');
@@ -51,4 +52,16 @@ test('legacy OpenAI startup reserves its boundary and never splits an exchange',
   assert.equal(legacyVoiceInput(single,[],'qwen').length,140);
   messages[139].text='字'.repeat(5000);
   assert.deepEqual(legacyVoiceInput(messages,[],'openai'),[]);
+});
+
+test('older hosts send only direct dialogue, never stages, reports or attachment labels',async()=>{
+ const {legacyVoiceInput}=await import('../src/mibo/live-seed.ts');
+ const messages=[
+  {role:'user',ref:'g:input/q',text:'看看图片',imageCount:1},
+  {role:'assistant',ref:'g:pi/x/step',text:'我先看看'},
+  {role:'assistant',ref:'g:pi/x/answer',replyToRequestId:'q',text:'图片里有树'},
+  {role:'assistant',ref:'g:delivery/r',noticeId:'r',text:'任务完成'},
+  {role:'user',ref:'g:input/empty',text:'',imageCount:1},
+ ].map((m,timestamp)=>({...m,timestamp}));
+ assert.deepEqual(legacyVoiceInput(messages,[],'qwen').map(row=>row.content[0].text),['看看图片','图片里有树']);
 });
