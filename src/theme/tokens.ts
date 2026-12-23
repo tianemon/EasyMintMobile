@@ -97,7 +97,7 @@ export const lightColors = {
   miboReplyBubbleBg: '#f3f6f3', // MiBo 回复气泡
   miboUserBubbleBg: '#C8DDE2',
   miboUserBubbleText: '#243C47',
-  userBubbleBg: '#50ba77', // --msg-user-bg, accent 75% + white 25%
+  userBubbleBg: '#ECF7FF', // --project-msg-user-bg
   userBubbleText: '#1a1a1a', // --msg-user-text = --color-text-primary
 
   // ── 手机端自有色：PC index.css 无对应 token ──────────
@@ -227,7 +227,7 @@ export const darkColors: ThemeColors = {
   miboReplyBubbleBg: smokeBlueGrey, // MiBo 回复气泡
   miboUserBubbleBg: '#304D5C',
   miboUserBubbleText: '#f6fafe',
-  userBubbleBg: '#183e76', // --msg-user-bg
+  userBubbleBg: '#02293B', // --project-msg-user-bg
   userBubbleText: '#f6fafe', // --msg-user-text
 
   // ── 手机端自有色：PC 无对应 token，按深色层级自配 ──────
