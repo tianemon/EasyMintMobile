@@ -3,11 +3,12 @@ import { uiCopy } from '../components/ui-copy';
 import { PickerBlurTarget } from '../components/PickerSurface';
 import appConfig from '../../app.json';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutRectangle } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, View, type LayoutRectangle } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { ChevronIcon } from '../components/icons';
 import { nativeApplicationVersion, nativeBuildVersion } from 'expo-application';
 import { androidStableUpdatesEnabled, openAndroidUpdate, useManualAndroidUpdate } from '../updates/use-android-update';
+import { androidDownloader, useAndroidDownload } from '../updates/android-download';
 import { BottomPull, listOverScrollMode } from '../components/BottomPull';
 import { SettingsDisclosure } from '../components/SettingsDisclosure';
 import { Button } from '../components/Button';
@@ -62,22 +63,47 @@ function AndroidUpdateRow() {
   const styles = useThemedStyles(makeStyles);
   const { colors } = useTheme();
   const { result, check } = useManualAndroidUpdate();
+  const view = useAndroidDownload();
   const update = typeof result === 'object' ? result : null;
-  const busy = result === 'checking';
-  const message = update ? '发现新版本 ' + update.version
+  const download = view.download;
+  const busy = result === 'checking' || view.busy;
+  const message = download ? (
+    download.phase === 'ready' ? `已下载 ${download.version}`
+      : download.phase === 'failed' ? '下载失败，点按重试'
+      : download.phase === 'waiting' ? '等待网络'
+      : `${Math.min(100, Math.floor(download.bytes / download.size * 100))}%`
+  ) : update ? '发现新版本 ' + update.version
     : result === 'current' ? '已是最新版本'
     : result === 'failed' ? '检查失败，点按重试'
     : result === 'unsupported' ? '暂无适配此设备的安装包'
     : busy ? '检查中…' : '';
-  return <Pressable accessibilityRole="button" disabled={busy || result === 'unsupported'}
-    accessibilityState={{ busy, disabled: busy || result === 'unsupported' }}
-    onPress={() => update ? openAndroidUpdate(update) : void check()}
-    style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-    <SettingsText tone="settingsDeviceName" style={[styles.rowLabel, styles.actionAccentText]}>{update ? '下载更新' : '检查更新'}</SettingsText>
-    <SettingsText tone="textSecondary" accessibilityLiveRegion="polite" style={styles.rowValue}>{message}</SettingsText>
-    {busy ? <ActivityIndicator size="small" color={colors.textSecondary} />
-      : result !== 'unsupported' && <ChevronIcon size={15} color={colors.textSecondary} />}
-  </Pressable>;
+  const title = download ? (download.phase === 'ready' ? '安装更新' : '查看下载') : update ? '下载更新' : '检查更新';
+  return <>
+    <Pressable accessibilityRole="button" disabled={busy || result === 'unsupported'}
+      accessibilityState={{ busy, disabled: busy || result === 'unsupported' }}
+      onPress={() => download ? androidDownloader.show() : update ? openAndroidUpdate(update) : void check()}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      <SettingsText tone="settingsDeviceName" style={[styles.rowLabel, styles.actionAccentText]}>{title}</SettingsText>
+      <SettingsText tone="textSecondary" accessibilityLiveRegion="polite" style={styles.rowValue}>{message}</SettingsText>
+      {busy ? <ActivityIndicator size="small" color={colors.textSecondary} />
+        : result !== 'unsupported' && <ChevronIcon size={15} color={colors.textSecondary} />}
+    </Pressable>
+    {androidDownloader.supported && <>
+      <View style={[styles.dividerLine, styles.cardDivider]} />
+      <View style={styles.row}>
+        <SettingsText tone="textPrimary" style={[styles.rowLabel, styles.autoUpdateLabel]}>仅在 Wi-Fi 下自动下载更新</SettingsText>
+        <Switch accessibilityLabel="仅在 Wi-Fi 下自动下载更新" value={view.autoDownload}
+          disabled={!view.loaded || view.busy || result === 'unsupported'}
+          onValueChange={enabled => void (async () => {
+            await androidDownloader.setAutoDownload(enabled);
+            if (enabled && androidDownloader.getSnapshot().autoDownload && !androidDownloader.getSnapshot().download) {
+              if (update) await androidDownloader.start(update, true);
+              else await check(true);
+            }
+          })()}/>
+      </View>
+    </>}
+  </>;
 }
 
 /** 通用与 MiBo 各自保留滚动位置和编辑草稿，切换入口始终可见。 */
@@ -453,6 +479,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   actionAccentText: { color: colors.settingsDeviceName, fontWeight: '600' },
   voiceExplanation: { paddingHorizontal: CARD_INSET, paddingTop: space.s3,
     color: colors.textPrimary, fontSize: fontSize.base },
+  autoUpdateLabel: { flex: 1, minWidth: 0 },
   rowLabel: { fontSize: fontSize.base, color: colors.textPrimary },
   // 与设置行同高，点进输入时不跳高度
   voiceRow: { flexDirection: 'row', alignItems: 'center' },

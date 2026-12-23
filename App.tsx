@@ -63,7 +63,8 @@ import { makeCommonStyles } from './src/theme/commonStyles';
 import { ThemeProvider, useTheme, useThemedStyles } from './src/theme/theme-context';
 import type { AskAnswer, ComposerControl, ConnectionStatus, ContextUsage, Page } from './src/types';
 
-import { useAndroidUpdate } from './src/updates/use-android-update';
+import { androidStableUpdatesEnabled, useAndroidUpdate } from './src/updates/use-android-update';
+import { AndroidUpdateDialog } from './src/updates/AndroidUpdateDialog';
 
 void SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ duration: 220, fade: true });
@@ -778,6 +779,7 @@ function AppContent() {
       onRequestClose={() => setSettingsOpen(false)}
       onRename={() => void actions.renameSession()}
       onTogglePin={() => { if (menuSession) void actions.setPinned(!menuSession.pinnedAt); }} />
+    <AndroidUpdateDialog enabled={androidStableUpdatesEnabled && Platform.OS === 'android'} />
     <ShellOutputSheet visible={!!viewingShell}
       shell={viewingShell ? { id: viewingShell.id, command: viewingShell.command, running: backgroundShells.some((item) => item.id === viewingShell.id) } : null}
       loadLog={actions.readShellLog} subscribeChunks={subscribeShellChunks}

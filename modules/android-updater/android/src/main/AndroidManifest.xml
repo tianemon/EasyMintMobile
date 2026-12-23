@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <application>
+    <service android:name="expo.modules.androidupdater.GithubDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+    <provider
+      android:name="expo.modules.androidupdater.UpdateFileProvider"
+      android:authorities="${applicationId}.update-files"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/easymint_update_paths" />
+    </provider>
+  </application>
+</manifest>

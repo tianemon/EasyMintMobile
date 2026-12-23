@@ -12,7 +12,7 @@ export function canCheckAndroidStableUpdate(version: string | null | undefined):
 }
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
-export type AndroidUpdate = { version: string; url: string };
+export type AndroidUpdate = { version: string; url: string; size: number; sha256: string | null; assetId?: string; notes?: string };
 
 // null = successfully checked and no upgrade; undefined = no trustworthy answer.
 function releaseResult(installed: string | null, release: unknown): AndroidUpdate | null | undefined {
@@ -25,9 +25,14 @@ function releaseResult(installed: string | null, release: unknown): AndroidUpdat
   if ((to.map((n, i) => n - from[i]).find(n => n !== 0) ?? 0) <= 0) return null;
   const name = `EasyMint-${tag}.apk`;
   const url = `${repo}/releases/download/${tag}/${name}`;
-  return release.assets.some(a => record(a) && a.name === name && a.browser_download_url === url &&
-    a.state === 'uploaded' && typeof a.size === 'number' && Number.isSafeInteger(a.size) && a.size > 0)
-    ? { version, url } : undefined;
+  const asset = release.assets.find(a => record(a) && a.name === name && a.browser_download_url === url &&
+    a.state === 'uploaded' && typeof a.size === 'number' && Number.isSafeInteger(a.size) && a.size > 0);
+  if (!record(asset)) return undefined;
+  const sha256 = typeof asset.digest === 'string' && /^sha256:[0-9a-f]{64}$/i.test(asset.digest)
+    ? asset.digest.slice(7).toLowerCase() : null;
+  const notes = typeof release.body === 'string' && release.body.trim() ? release.body.trim() : undefined;
+  const assetId = typeof asset.id === 'number' && Number.isSafeInteger(asset.id) && asset.id > 0 ? String(asset.id) : undefined;
+  return { version, url, size: asset.size as number, sha256, ...(assetId ? { assetId } : {}), ...(notes ? { notes } : {}) };
 }
 
 export function newerAndroidApk(installed: string | null, release: unknown) {

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { Animated, Easing } from 'react-native';
 import {
-  Bot, Brain, Bug, Check, ChevronDown, ChevronLeft, ChevronRight, Circle as CircleIcon,
+  Bot, Brain, Check, ChevronDown, ChevronLeft, ChevronRight, Circle as CircleIcon,
   CircleCheck, CirclePause, CircleX, Clock, Compass, Contrast, Copy, Eye, FilePen, FileSearchCorner,
   FileText, Folder, FolderKanban, FolderOpen, Image as ImageIcon, Info, ListClock, ListTodo,
   LoaderCircle, MessageCirclePlus, MessageCircleQuestionMark, Mic, Moon, PenLine, Pin, Plug,
@@ -272,11 +272,8 @@ function toolIconShape(name: string): ComponentType<GlyphProps> | null {
     // MCP 工具调用（plug）
     case 'mcp': return Plug;
     // 项目类（folder-kanban）
-    case 'show_confirm_dev': case 'refresh_tasks': case 'set_task_status': case 'show_prototype':
+    case 'show_confirm_dev': case 'show_prototype':
       return FolderKanban;
-    // issue（bug）
-    case 'list_issues': case 'set_issue_status':
-      return Bug;
     case 'browser': return Compass;
     // 联网搜索（world-search：地球 + 放大镜）
     case 'web_search':

@@ -59,6 +59,16 @@ function mount(os = 'android', arch = 'arm64-v8a') {
     '../theme/tokens': { space: { s4: 16 } },
     './android-release': release,
   };
+  const downloadState = { autoDownload: false, download: null, loaded: true, busy: false };
+  const starts = [];
+  const downloader = {
+    supported: true, getSnapshot: () => downloadState, refresh: async () => {},
+    start: async (update, automatic = false) => { starts.push({ update, automatic }); },
+    setAutoDownload: async enabled => { downloadState.autoDownload = enabled; },
+  };
+  deps['./android-download'] = deps['../updates/android-download'] = {
+    androidDownloader: downloader, useAndroidDownload: () => downloadState,
+  };
   deps['../updates/use-android-update'] = load('updates/use-android-update.ts', deps, {
     AbortController, setTimeout, clearTimeout,
     fetch: (url, init) => new Promise(resolve => requests.push({ url, signal: init.signal,
@@ -84,17 +94,17 @@ function mount(os = 'android', arch = 'arm64-v8a') {
       update: nodes.find(n => n.props?.accessibilityState?.busy !== undefined)?.props,
       tabs: nodes.filter(n => n.props?.accessibilityRole === 'tab'), nodes };
   };
-  return { render, requests, opened, effects, slides };
+  return { render, requests, opened, effects, slides, starts };
 }
 
 const name = 'EasyMint-v0.4.0.apk';
 const url = 'https://github.com/tianemon/EasyMintMobile/releases/download/v0.4.0/' + name;
 const data = { tag_name: 'v0.4.0', draft: false, prerelease: false,
-  assets: [{ name, state: 'uploaded', size: 123, browser_download_url: url }] };
+  assets: [{ name, state: 'uploaded', size: 123, digest: 'sha256:' + 'a'.repeat(64), browser_download_url: url }] };
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 test('settings → Android check: one request, current, retry and explicit download only', async () => {
-  const { render, requests, opened } = mount();
+  const { render, requests, opened, starts } = mount();
   const page = render();
   for (const value of ['外观', '设备与连接', '配对电脑', '语音输入', '关于 EasyMint', '0.3.0 (5)', '检查更新'])
     assert.ok(page.text.includes(value), value);
@@ -116,9 +126,10 @@ test('settings → Android check: one request, current, retry and explicit downl
   assert.deepEqual(opened, []);
   assert.ok(render().text.includes('发现新版本 0.4.0'));
   render().update.onPress();
-  assert.deepEqual(opened, [url]);
+  assert.deepEqual(starts.map(s => [s.update.url,s.automatic]), [[url,false]]);
+  assert.deepEqual(opened, []);
   page.tabs[1].props.onPress();
-  assert.deepEqual(opened, [url, 'mibo']);
+  assert.deepEqual(opened, ['mibo']);
 });
 
 test('no APK check on iOS, no download on x86, cancel pending request when closing settings', () => {
@@ -256,4 +267,18 @@ test('Settings freezes just its Android header until the latest tap, swipe or ca
   slides.at(-1).finish();
   assert.equal(frozen('general'), false);
   assert.equal(mount('ios').render('mibo').nodes.find(n => n.type === 'header').props.freezeBackdrop, false);
+});
+
+test('Wi-Fi automatic downloading is off by default and enabling uses the Wi-Fi-only path', async () => {
+  const { render, requests, starts } = mount();
+  const getSwitch = () => render().nodes.find(n => n.props?.accessibilityLabel === '仅在 Wi-Fi 下自动下载更新').props;
+  assert.equal(getSwitch().value, false);
+  getSwitch().onValueChange(true);
+  await flush();
+  assert.equal(getSwitch().value, true);
+  requests[0].reply(data);
+  await flush();
+  assert.equal(starts.length,1);
+  assert.equal(starts[0].automatic,true);
+  assert.equal(starts[0].update.url,url);
 });

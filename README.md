@@ -32,7 +32,7 @@ EasyMint 的手机客户端。可以在局域网接续电脑上的项目会话�
 
 ## 安装
 
-- **Android**：到 [Releases](https://github.com/tianemon/EasyMintMobile/releases) 下载 `EasyMint-v*.apk` 安装即可（仅 arm64-v8a）。从 v0.4.0 起，可在「设置 → 通用 → 关于 EasyMint」检查更新
+- **Android**：到 [Releases](https://github.com/tianemon/EasyMintMobile/releases) 下载 `EasyMint-v*.apk` 安装即可（仅 arm64-v8a）。可在「设置 → 通用 → 关于 EasyMint」检查更新。v0.4.4 起支持应用内续传下载、校验及调用系统安装，首次需按系统提示允许安装应用。仅 Wi-Fi 自动下载默认关闭
 - **iOS**：需要有 Apple 签名才能装到真机，暂未提供现成安装包；仓库里有本地打包脚本（见下），免费 Apple ID 签出的包 7 天有效
 
 ### 先选你要连接的东西

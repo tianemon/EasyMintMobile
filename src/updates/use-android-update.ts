@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Linking, Platform } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 import { nativeApplicationVersion } from 'expo-application';
 import * as SecureStore from 'expo-secure-store';
 import { supportedCpuArchitectures } from 'expo-device';
 import { canCheckAndroidStableUpdate, fetchAndroidUpdate, type AndroidUpdate } from './android-release';
+import { androidDownloader } from './android-download';
 
 const checkKey = 'easymint.android-release.checked';
 const promptKey = 'easymint.android-release.prompt';
@@ -14,13 +15,13 @@ const recent = (timestamp: number, interval: number) => timestamp > 0 && Date.no
 const compatible = supportedCpuArchitectures?.includes('arm64-v8a') === true;
 export const androidStableUpdatesEnabled = canCheckAndroidStableUpdate(nativeApplicationVersion);
 async function checkRelease(controller: AbortController) {
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 15_000);
   try { return await fetchAndroidUpdate(nativeApplicationVersion, fetch, controller.signal); }
   finally { clearTimeout(timer); }
 }
 
 export function openAndroidUpdate(update: AndroidUpdate) {
-  void Linking.openURL(update.url).catch(() => Alert.alert('无法打开下载链接'));
+  void androidDownloader.start(update);
 }
 
 type ManualResult = 'ready' | 'checking' | 'current' | 'failed' | 'unsupported' | AndroidUpdate;
@@ -30,7 +31,7 @@ export function useManualAndroidUpdate() {
   const [result, setResult] = useState<ManualResult>('ready');
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => { pending.current?.abort(); pending.current = null; }, []);
-  async function check() {
+  async function check(automatic = false) {
     if (pending.current || Platform.OS !== 'android' || !androidStableUpdatesEnabled) return;
     if (!compatible) { setResult('unsupported'); return; }
     const controller = new AbortController();
@@ -40,6 +41,10 @@ export function useManualAndroidUpdate() {
     if (pending.current !== controller) return;
     pending.current = null;
     setResult(update === undefined ? 'failed' : update ?? 'current');
+    if (automatic && update) {
+      await androidDownloader.refresh();
+      void androidDownloader.start(update, true);
+    }
     if (update !== undefined) {
       void SecureStore.setItemAsync(checkKey, String(Date.now())).catch(() => {});
     }
@@ -65,16 +70,24 @@ export function useAndroidUpdate(ready: boolean) {
         const update = await checkRelease(controller);
         if (!active() || update === undefined) return;
         if (update) {
-          const lastPrompt = await SecureStore.getItemAsync(promptKey);
+          await androidDownloader.refresh();
           if (!active()) return;
-          const [version, time] = (lastPrompt ?? '').split('|');
-          if (version !== update.version || !recent(Number(time), 7 * day)) {
-            const { version } = update;
-            Alert.alert(`EasyMint ${version} 可更新`, undefined, [
-              { text: '稍后', style: 'cancel' },
-              { text: '下载更新', onPress: () => openAndroidUpdate(update) },
-            ], { cancelable: true });
-            await SecureStore.setItemAsync(promptKey, `${version}|${Date.now()}`);
+          const downloadState = androidDownloader.getSnapshot();
+          if (!downloadState.download) {
+            if (downloadState.autoDownload && androidDownloader.supported && update.sha256) {
+              void androidDownloader.start(update, true);
+            } else {
+              const lastPrompt = await SecureStore.getItemAsync(promptKey);
+              if (!active()) return;
+              const [version, time] = (lastPrompt ?? '').split('|');
+              if (version !== update.version || !recent(Number(time), 7 * day)) {
+                Alert.alert(`EasyMint ${update.version} 可更新`, undefined, [
+                  { text: '稍后', style: 'cancel' },
+                  { text: '下载更新', onPress: () => openAndroidUpdate(update) },
+                ], { cancelable: true });
+                await SecureStore.setItemAsync(promptKey, `${update.version}|${Date.now()}`);
+              }
+            }
           }
         }
         await SecureStore.setItemAsync(checkKey, String(Date.now()));
