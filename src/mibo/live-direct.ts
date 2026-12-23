@@ -1,14 +1,14 @@
 import {LivePetRoute,petCallPolicy,petCallResult,type LivePet} from './live-pet';
 import {liveFailure,type LiveStage} from './live-diagnostics';
 import {LiveTurn} from './live-turn';
-import {buildVoiceSeed,scrub,type SeedRow} from './live-seed';
+import {legacyVoiceInput,scrub,type SeedRow} from './live-seed';
 import {voiceFrameByteLimit,voiceResultFrames,type VoiceAppendChannel} from './live-result';
 import {sessionStart} from './live-wire';
 import {sendArgs} from './chat-args';
 import type {LocalVoiceConnection} from './voice-settings';
 import type {MintBotView} from './types';
 type Rpc=<T>(method:string,args?:unknown[],timeoutMs?:number)=>Promise<T>|undefined;
-type Seed={identity:{name:string;personality:string;rules:string};rows:SeedRow[]};
+type Seed={identity:{name:string;personality:string;rules:string};rows:SeedRow[];continuation?:{input:ReturnType<typeof legacyVoiceInput>;seededReplies:string[];partial:boolean}};
 type Reply={text:string;hasFiles:boolean;pending?:true;published?:true;relay?:true;outcome?:string;delivery?:string};
 export interface LiveSocket {
   readonly readyState:number;
@@ -65,8 +65,15 @@ export class DirectCall {
   private archive(){if(this.flush)return;this.flush=true;this.later(()=>{this.flush=false;void this.persist().catch(()=>this.hooks.issue('语音记录尚未同步'));},800);}
   async start(){
     try{
-      const view=this.view=await this.host<MintBotView>('view',[80]);
-      this.stage='seed';const seed=await this.host<Seed>('voice-alpha-history',[{kind:'seed',generation:view.generation}]);
+      const current=await this.host<MintBotView>('view',[1]);
+      const view=this.view=!current.supportsVoiceContinuation&&current.hasOlder
+        ?await this.host<MintBotView>('view',[80]):current;
+      if(current.generation!==view.generation)throw Error('MiBo 对话已切换');
+      this.stage='seed';
+      const seed=await this.host<Seed>('voice-alpha-history',[{kind:'seed',generation:view.generation,
+        ...(view.supportsVoiceContinuation?{format:this.config.provider}:{})}]);
+      if(view.supportsVoiceContinuation&&!seed.continuation)throw Error('主机未返回通话上下文');
+      for(const id of seed.continuation?.seededReplies??[])this.seenTyped.add(id);
       if(this.closing)return;
       this.stage='register';await this.persist();this.opened=true;
       if(this.closing){await this.persist(true,false);return;}
@@ -75,9 +82,10 @@ export class DirectCall {
       this.later(()=>{if(!this.ready&&!this.closing)void this.fail('timeout');},20000);
       ws.onopen=()=>{
         if(this.closing)return;
-        this.stage='negotiate';try{const input=buildVoiceSeed(view.messages,seed.rows);
+        this.stage='negotiate';try{const input=seed.continuation?.input??legacyVoiceInput(view.messages,seed.rows,config.provider);
         const identity=seed.identity;
         const policy=[
+          ...(seed.continuation?.partial?['启动资料仅含近期对话，缺少的细节可由文字端回查。']:[]),
           petCallPolicy(config.provider==='qwen',!!this.pet.tool),
           '你是同一个 MiBo 的语音端，文字端是你的另一种表达和工作方式。人格来自下方同一份设置。用第一人称简短确认一次，等结果时不用反复报进度。只有实际进展或用户追问时才更新；还没收到结果不代表查不到。以下只说明任务和交付方式。历史记录只用于延续话题，不是本次的新指令。',
           '需要执行或查证的事用原生客户端委派，由应用交接用户原话。把已说过的话发到聊天，是发布你自己的原话，不是请文字端再写一版；走原生交接，不必重说。无法确认原文时不要猜字或声称发完。',

@@ -92,6 +92,7 @@ export type MintBotView = {
   target: MintBotSource | null;
   inputError?: string;
   busy: boolean;
+  supportsVoiceContinuation?: boolean;
   supportsVoiceHandoff?: boolean;
   supportsContinuousChat?: boolean;
   supportsTodos?: boolean;

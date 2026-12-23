@@ -474,3 +474,27 @@ test('mobile carries a spoken scope across a pause and forwards more than eight 
  assert.equal(requests.length,11);
  call.stop();emit('session.closed');await call.done;
 });
+
+for(const provider of ['openai','qwen'])test(provider+' negotiates locally with host-prepared history only once',async()=>{
+ const requests=[],frames=[];
+ const input=[{role:'assistant',content:[{type:'output_text',text:'接续暗号'}]}];
+ const rpc=async(method,args)=>{
+   requests.push([method,args]);
+   if(method==='view')return {generation:'g',supportsVoiceContinuation:true,hasOlder:true,messages:[{role:'user',text:'不要重复界面消息',timestamp:1}]};
+   if(args[0]?.kind==='seed')return {identity:{name:'MiBo'},rows:[],continuation:{input,seededReplies:['r'],partial:false}};
+   return true;
+ };
+ const socket={readyState:1,onopen:null,onmessage:null,onclose:null,onerror:null,send(s){frames.push(JSON.parse(s));},close(){this.readyState=3;}};
+ const config={...c,provider,model:provider==='openai'?'gpt-live-1.2':c.model};
+ const call=new DirectCall(rpc,config,{connected:async()=>{},audio:()=>{},issue:()=>{}},randomUUID,()=>socket);
+ try{
+   await call.start();socket.onopen();
+   assert.deepEqual(requests[1],[ 'voice-alpha-history',[{kind:'seed',generation:'g',format:provider}] ]);
+   assert.equal(requests.filter(([method])=>method==='view').length,1);
+   assert.ok(!JSON.stringify(requests).includes(config.apiKey));
+   assert.equal(JSON.stringify(frames).split('接续暗号').length,2);
+   assert.ok(!JSON.stringify(frames).includes('不要重复界面消息'));
+   assert.equal(frames[0].type,provider==='openai'?'session.start':'session.update');
+   if(provider==='openai')assert.equal(frames[0].session.store,false);
+ }finally{call.stop();socket.onmessage({data:JSON.stringify({type:'session.closed'})});await call.done;}
+});

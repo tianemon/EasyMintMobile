@@ -38,3 +38,14 @@ test('reads complete English, Chinese, and mixed glyphs without broken Unicode',
     assert.ok(texts.every(s=>s.isWellFormed()));
   }
 });
+
+test('legacy OpenAI startup reserves its boundary and never splits an exchange',async()=>{
+  const {legacyVoiceInput}=await import('../src/mibo/live-seed.ts');
+  const messages=Array.from({length:140},(_,i)=>({timestamp:i,role:i%2?'assistant':'user',text:'test'+i}));
+  const result=legacyVoiceInput(messages,[],'openai');
+  assert.equal(result.length,126);
+  assert.equal(result[0].role,'user');
+  assert.equal(legacyVoiceInput(messages,[],'qwen').length,140);
+  messages[139].text='字'.repeat(5000);
+  assert.deepEqual(legacyVoiceInput(messages,[],'openai'),[]);
+});

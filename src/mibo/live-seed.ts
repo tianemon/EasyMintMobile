@@ -34,3 +34,21 @@ export function buildVoiceSeed(messages:MintBotChatMessage[],rows:SeedRow[]){
   }
   return result;
 }
+
+// Older hosts do not provide the server-side offline token counter. Use the
+// UTF-8 upper bound for OpenAI only, keeping a complete suffix of exchanges.
+export function legacyVoiceInput(messages:MintBotChatMessage[],rows:SeedRow[],provider:'openai'|'qwen'){
+  const input=buildVoiceSeed(messages,rows);
+  if(provider!=='openai')return input;
+  const encoder=new TextEncoder();
+  let remaining=8192-128,first=input.length;
+  while(first>0){
+    let start=first-1;
+    while(start>0&&input[start]!.role==='assistant')start--;
+    if(input.length-start>127)break;
+    for(let i=start;i<first&&remaining>=0;i++)remaining-=8+encoder.encode(input[i]!.content[0]!.text).length;
+    if(remaining<0)break;
+    first=start;
+  }
+  return input.slice(first);
+}
