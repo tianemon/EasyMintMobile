@@ -43,9 +43,12 @@ test('legacy OpenAI startup reserves its boundary and never splits an exchange',
   const {legacyVoiceInput}=await import('../src/mibo/live-seed.ts');
   const messages=Array.from({length:140},(_,i)=>({timestamp:i,role:i%2?'assistant':'user',text:'test'+i}));
   const result=legacyVoiceInput(messages,[],'openai');
-  assert.equal(result.length,126);
+  assert.equal(result.length,40);
   assert.equal(result[0].role,'user');
-  assert.equal(legacyVoiceInput(messages,[],'qwen').length,140);
+  assert.equal(legacyVoiceInput(messages,[],'qwen').length,40);
+  const single=messages.map((m,i)=>({...m,role:i?'assistant':'user'}));
+  assert.equal(legacyVoiceInput(single,[],'openai').length,0);
+  assert.equal(legacyVoiceInput(single,[],'qwen').length,140);
   messages[139].text='字'.repeat(5000);
   assert.deepEqual(legacyVoiceInput(messages,[],'openai'),[]);
 });
