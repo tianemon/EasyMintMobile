@@ -35,6 +35,8 @@ const mintPalette = [
   [0.91, 110, 226, 165],
   [1, 143, 237, 184],
 ];
+const restingRadius = (2.23 * 2) / 3;
+const peakRadius = 4.28;
 function makeDots(palette: number[][]) {
   return Array.from({ length: 129 }, (_, index) => {
     const v = index / 128;
@@ -44,7 +46,7 @@ function makeDots(palette: number[][]) {
       b = palette[i]!;
     const u = (v - a[0]!) / (b[0]! - a[0]!);
     const rgb = a.slice(1).map((c, n) => Math.round(c + (b[n + 1]! - c) * u));
-    return { color: "rgb(" + rgb.join(",") + ")", radius: 2.23 + 2.05 * v ** 0.83 };
+    return { color: "rgb(" + rgb.join(",") + ")", radius: restingRadius + (peakRadius - restingRadius) * v ** 0.83 };
   });
 }
 const palettes = { light: makeDots(mintPalette), dark: makeDots(darkPalette) };
