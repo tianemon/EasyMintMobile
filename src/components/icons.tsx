@@ -256,7 +256,7 @@ function toolIconShape(name: string): ComponentType<GlyphProps> | null {
     case 'bash': case 'powershell': return SquareTerminal;
     case 'edit': return FilePen;
     case 'read': return Eye;
-    case 'generate_image': return ImageIcon;
+    case 'list_image_models': return ImageIcon;
     case 'write': return PenLine;
     // 搜索文件（file-search-corner）
     case 'grep': return FileSearchCorner;
@@ -291,7 +291,7 @@ function toolIconShape(name: string): ComponentType<GlyphProps> | null {
     case 'ask_user': case 'offer_domain_guidance':
       return MessageCircleQuestionMark;
     // 图片（photo-ai）
-    case 'describe_image': case 'inline_image':
+    case 'generate_image': case 'describe_image': case 'inline_image':
       return PhotoAi;
     default: return null;
   }

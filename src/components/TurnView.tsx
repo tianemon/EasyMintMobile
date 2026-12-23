@@ -1,3 +1,4 @@
+import { GeneratedImages } from './GeneratedImages';
 import { memo, useEffect, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
@@ -81,6 +82,7 @@ export const TurnRow = memo(function TurnRow({ turn, onInnerScrollGesture }: Tur
 
     {!foldable && pieces()}
 
+    <GeneratedImages turn={turn} />
     {turn.conclusion.length > 0 && <View style={styles.conclusion}>
       {turn.conclusion.map((item) => <View key={item.key} style={styles.agentBlock}>
         <MarkdownView text={item.text} />

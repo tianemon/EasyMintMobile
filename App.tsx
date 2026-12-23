@@ -1,3 +1,4 @@
+import { GenerationSource } from './src/session/generated-images';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -224,6 +225,12 @@ function AppContent() {
   const credential = useMemo(() => devices.find((item) => item.pcId === activePcId) ?? null, [activePcId, devices]);
 
   /** 当前会话（未创建的新会话用草稿格）——界面读的就是这一份 */
+  const imageSource = useMemo(() => {
+    if (!client || !project || !session || connection !== 'connected') return null;
+    return (callId: string) => client.command<string[]>('session.generatedImages', {
+      projectId: project.id, sessionId: session.sessionId, data: {callId},
+    });
+  }, [client, connection, project?.id, session?.sessionId]);
   const activeSessionId = session?.sessionId ?? DRAFT_SESSION_ID;
   const active = runtime[activeSessionId] ?? EMPTY_RUNTIME;
   const {
@@ -703,14 +710,14 @@ function AppContent() {
     onRefresh={() => { setReloading(true); void reloadSessions().finally(() => setReloading(false)); }}
     onBack={goBack} onSwitchProject={() => void refreshProjects()} onOpenSession={(item) => void actions.openSession(item)}
     onLongPressSession={openSessionMenu} onNewSession={() => void actions.startNewSession()} />;
-  else projectTab = <ChatScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} title={session?.title ?? '新会话'} connection={connection} messages={messages}
+  else projectTab = <GenerationSource.Provider value={imageSource}><ChatScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} title={session?.title ?? '新会话'} connection={connection} messages={messages}
     pendingAsk={pendingAsk}
     onAnswerSubmit={submitAsk}
     backgroundShells={backgroundShells} backgroundAgents={backgroundAgents}
     onOpenShellOutput={(shell) => setViewingShell({ id: shell.id, command: shell.command })}
     onStopShell={(shellId) => void actions.stopShell(shellId)}
     onStopAgent={(delegationId, taskIndex) => void actions.stopAgent(delegationId, taskIndex)}
-    running={running} mintStatus={mintStatus} mintIcon={mintIcon} composer={composer} onBack={goBack} />;
+    running={running} mintStatus={mintStatus} mintIcon={mintIcon} composer={composer} onBack={goBack} /></GenerationSource.Provider>;
 
   // 状态栏图标明暗跟主题走：深色主题上用浅色图标（PC 亦然）
   // 各业务页的玻璃页头统一延伸到系统状态栏，页头在内部避开顶端安全区。

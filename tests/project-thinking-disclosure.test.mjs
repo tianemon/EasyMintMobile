@@ -37,6 +37,7 @@ function harness() {
     './icons': { ChevronIcon: 'Chevron', SpinIcon: 'Spin', ToolIcon: 'ToolIcon', iconSize: {} },
     './markdown/MarkdownView': { MarkdownView: 'MarkdownView' },
     './ToolCard': { ToolCard: 'ToolCard' },
+    './GeneratedImages': { GeneratedImages: () => null },
   };
   const exports = {};
   vm.runInNewContext(code, { exports, require: (name) => modules[name] });
