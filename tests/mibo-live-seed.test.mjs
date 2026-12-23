@@ -40,22 +40,28 @@ test('reads complete English, Chinese, and mixed glyphs without broken Unicode',
   }
 });
 
-test('legacy OpenAI startup reserves its boundary and never splits an exchange',async()=>{
-  const {legacyVoiceInput}=await import('../src/mibo/live-seed.ts');
+test('legacy OpenAI startup keeps the question when only the answer exceeds capacity',async()=>{
+  const {legacyVoiceContinuation}=await import('../src/mibo/live-seed.ts');
+  const legacyVoiceInput=(...args)=>legacyVoiceContinuation(...args).input;
   const messages=Array.from({length:140},(_,i)=>({timestamp:i,role:i%2?'assistant':'user',replyToRequestId:'q',text:'test'+i}));
   const result=legacyVoiceInput(messages,[],'openai');
   assert.equal(result.length,40);
   assert.equal(result[0].role,'user');
   assert.equal(legacyVoiceInput(messages,[],'qwen').length,40);
   const single=messages.map((m,i)=>({...m,role:i?'assistant':'user'}));
-  assert.equal(legacyVoiceInput(single,[],'openai').length,0);
+  assert.equal(legacyVoiceInput(single,[],'openai').length,1);
   assert.equal(legacyVoiceInput(single,[],'qwen').length,140);
   messages[139].text='字'.repeat(5000);
-  assert.deepEqual(legacyVoiceInput(messages,[],'openai'),[]);
+  const partial=legacyVoiceContinuation(messages,[],'openai');
+  assert.equal(partial.overflow,true);
+  assert.deepEqual(partial.input.map(m=>m.content[0].text),['test138']);
+  messages[138].text='问'.repeat(5000);
+  assert.deepEqual(legacyVoiceContinuation(messages,[],'openai'),{input:[],partial:true,overflow:true});
 });
 
 test('older hosts send only direct dialogue, never stages, reports or attachment labels',async()=>{
- const {legacyVoiceInput}=await import('../src/mibo/live-seed.ts');
+ const {legacyVoiceContinuation}=await import('../src/mibo/live-seed.ts');
+  const legacyVoiceInput=(...args)=>legacyVoiceContinuation(...args).input;
  const messages=[
   {role:'user',ref:'g:input/q',text:'看看图片',imageCount:1},
   {role:'assistant',ref:'g:pi/x/step',text:'我先看看'},

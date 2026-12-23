@@ -498,3 +498,21 @@ for(const provider of ['openai','qwen'])test(provider+' negotiates locally with 
    if(provider==='openai')assert.equal(frames[0].session.store,false);
  }finally{call.stop();socket.onmessage({data:JSON.stringify({type:'session.closed'})});await call.done;}
 });
+
+test('an omitted turn is signalled only at startup without replaying a synthetic user message',async()=>{
+ const frames=[];
+ const rpc=async(method,args)=>{
+   if(method==='view')return {generation:'g',supportsVoiceContinuation:true,messages:[]};
+   if(args[0]?.kind==='seed')return {identity:{name:'MiBo'},rows:[],continuation:{input:[],seededReplies:[],partial:true,omittedAt:123456789}};
+   return true;
+ };
+ const socket={readyState:1,onopen:null,onmessage:null,onclose:null,onerror:null,send(s){frames.push(JSON.parse(s));},close(){this.readyState=3;}};
+ const call=new DirectCall(rpc,{...c,provider:'openai',model:'gpt-live-1.2'},{connected:async()=>{},audio:()=>{},issue:()=>{}},randomUUID,()=>socket);
+ try{
+   await call.start();socket.onopen();
+   assert.equal(frames.length,1);
+   assert.deepEqual(frames[0].session.input,[]);
+   assert.ok(frames[0].session.instructions.includes(new Date(123456789).toISOString()));
+   assert.match(frames[0].session.instructions,/未载入正文/);
+ }finally{call.stop();socket.onmessage({data:JSON.stringify({type:'session.closed'})});await call.done;}
+});

@@ -33,7 +33,7 @@ const legacyVoiceStartupRounds=20;
 
 // Older hosts do not provide the server-side offline token counter. Use the
 // UTF-8 upper bound for OpenAI only, keeping a complete suffix of exchanges.
-export function legacyVoiceInput(messages:MintBotChatMessage[],rows:SeedRow[],provider:'openai'|'qwen'){
+export function legacyVoiceContinuation(messages:MintBotChatMessage[],rows:SeedRow[],provider:'openai'|'qwen'){
   const dialogue=messages.filter(m=>m.role==='user'||(m.role==='assistant'&&
     (m.replyToRequestId||m.ref?.includes(':voice/'))));
   const input=buildVoiceSeed(dialogue,rows);
@@ -43,11 +43,16 @@ export function legacyVoiceInput(messages:MintBotChatMessage[],rows:SeedRow[],pr
     let start=first-1;
     while(start>0&&input[start]!.role==='assistant')start--;
     if(encoder){
-      if(input.length-start>127)break;
-      for(let i=start;i<first&&remaining>=0;i++)remaining-=8+encoder.encode(input[i]!.content[0]!.text).length;
-      if(remaining<0)break;
+      const question=input[start]!;
+      remaining-=8+encoder.encode(question.content[0]!.text).length;
+      const fits=question.role==='user'&&remaining>=0;
+      for(let i=start+1;input.length-start<=127&&i<first&&remaining>=0;i++)remaining-=8+encoder.encode(input[i]!.content[0]!.text).length;
+      if(input.length-start>127||remaining<0){
+        if(round===0)return {input:fits?[question]:[],partial:true,overflow:true};
+        break;
+      }
     }
     first=start;
   }
-  return input.slice(first);
+  return {input:input.slice(first),partial:first>0,overflow:false};
 }

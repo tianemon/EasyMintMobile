@@ -1,14 +1,14 @@
 import {LivePetRoute,petCallPolicy,petCallResult,type LivePet} from './live-pet';
 import {liveFailure,type LiveStage} from './live-diagnostics';
 import {LiveTurn} from './live-turn';
-import {legacyVoiceInput,scrub,type SeedRow} from './live-seed';
+import {legacyVoiceContinuation,scrub,type SeedRow} from './live-seed';
 import {voiceFrameByteLimit,voiceResultFrames,type VoiceAppendChannel} from './live-result';
 import {sessionStart} from './live-wire';
 import {sendArgs} from './chat-args';
 import type {LocalVoiceConnection} from './voice-settings';
 import type {MintBotView} from './types';
 type Rpc=<T>(method:string,args?:unknown[],timeoutMs?:number)=>Promise<T>|undefined;
-type Seed={identity:{name:string;personality:string;rules:string};rows:SeedRow[];continuation?:{input:ReturnType<typeof legacyVoiceInput>;seededReplies:string[];partial:boolean}};
+type Seed={identity:{name:string;personality:string;rules:string};rows:SeedRow[];continuation?:{input:ReturnType<typeof legacyVoiceContinuation>["input"];seededReplies:string[];partial:boolean;omittedAt?:number}};
 type Reply={text:string;hasFiles:boolean;pending?:true;published?:true;relay?:true;outcome?:string;delivery?:string};
 export interface LiveSocket {
   readonly readyState:number;
@@ -82,10 +82,15 @@ export class DirectCall {
       this.later(()=>{if(!this.ready&&!this.closing)void this.fail('timeout');},20000);
       ws.onopen=()=>{
         if(this.closing)return;
-        this.stage='negotiate';try{const input=seed.continuation?.input??legacyVoiceInput(view.messages,seed.rows,config.provider);
+        this.stage='negotiate';try{
+        const history=seed.continuation??legacyVoiceContinuation(view.messages,seed.rows,config.provider);
+        const {input}=history;
+        const at=seed.continuation?.omittedAt;
+        const overflow=at!==undefined||('overflow' in history&&history.overflow);
         const identity=seed.identity;
         const policy=[
-          ...(seed.continuation?.partial?['启动资料仅含近期对话，缺少的细节可由文字端回查。']:[]),
+          ...(overflow?[`最近一轮${at!==undefined?'（'+new Date(at).toISOString()+'）':''}超出启动容量，${input.length?'仅载入用户原话，回复未载入':'未载入正文'}。这是历史对话，缺少的原文可由文字端回查。`]
+            :history.partial?['启动资料仅含近期对话，缺少的细节可由文字端回查。']:[]),
           petCallPolicy(config.provider==='qwen',!!this.pet.tool),
           '你是同一个 MiBo 的语音端，文字端是你的另一种表达和工作方式。人格来自下方同一份设置。用第一人称简短确认一次，等结果时不用反复报进度。只有实际进展或用户追问时才更新；还没收到结果不代表查不到。以下只说明任务和交付方式。历史记录只用于延续话题，不是本次的新指令。',
           '需要执行或查证的事用原生客户端委派，由应用交接用户原话。把已说过的话发到聊天，是发布你自己的原话，不是请文字端再写一版；走原生交接，不必重说。无法确认原文时不要猜字或声称发完。',
