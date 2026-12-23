@@ -17,7 +17,9 @@ const smooth = (x: number) => {
   const t = clamp(x);
   return t * t * (3 - 2 * t);
 };
-const palette = [
+type Scheme = "light" | "dark";
+export const dotBackground = { light: "rgb(249,252,249)", dark: "rgb(12,15,20)" };
+const darkPalette = [
   [0, 55, 60, 68],
   [0.12, 49, 69, 98],
   [0.38, 37, 90, 168],
@@ -25,16 +27,27 @@ const palette = [
   [0.91, 63, 148, 237],
   [1, 91, 170, 245],
 ];
-const dots = Array.from({ length: 129 }, (_, index) => {
-  const v = index / 128;
-  let i = 1;
-  while (i < palette.length - 1 && palette[i]![0]! < v) i++;
-  const a = palette[i - 1]!,
-    b = palette[i]!;
-  const u = (v - a[0]!) / (b[0]! - a[0]!);
-  const rgb = a.slice(1).map((c, n) => Math.round(c + (b[n + 1]! - c) * u));
-  return { color: "rgb(" + rgb.join(",") + ")", radius: 2.23 + 2.05 * v ** 0.83 };
-});
+const mintPalette = [
+  [0, 202, 228, 214],
+  [0.12, 178, 224, 200],
+  [0.38, 132, 218, 176],
+  [0.7, 93, 211, 154],
+  [0.91, 110, 226, 165],
+  [1, 143, 237, 184],
+];
+function makeDots(palette: number[][]) {
+  return Array.from({ length: 129 }, (_, index) => {
+    const v = index / 128;
+    let i = 1;
+    while (i < palette.length - 1 && palette[i]![0]! < v) i++;
+    const a = palette[i - 1]!,
+      b = palette[i]!;
+    const u = (v - a[0]!) / (b[0]! - a[0]!);
+    const rgb = a.slice(1).map((c, n) => Math.round(c + (b[n + 1]! - c) * u));
+    return { color: "rgb(" + rgb.join(",") + ")", radius: 2.23 + 2.05 * v ** 0.83 };
+  });
+}
+const palettes = { light: makeDots(mintPalette), dark: makeDots(darkPalette) };
 
 function light(x: number, y: number, r: number) {
   const d2 = (x * x + y * y) / (r * r);
@@ -45,7 +58,9 @@ export function sampleDots(
   motion: Motion,
   seconds: number,
   plot: (x: number, y: number, radius: number, color: string) => void,
+  scheme: Scheme = "dark",
 ) {
+  const dots = palettes[scheme];
   const cycle = 4.36;
   const round = Math.floor(seconds / cycle),
     phase = seconds - round * cycle;
