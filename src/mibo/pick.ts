@@ -5,7 +5,7 @@ import { attachmentFormat, base64Bytes, checkAttachmentCount, checkAttachmentSiz
 
 
 /** 待上传的附件：`data` 是 base64（主机侧 `mibo-host.ts` 会转成 ArrayBuffer）。 */
-export type PickedFile = { name: string; type: string; data: string; kind: 'image' | 'file' };
+export type PickedFile = { name: string; type: string; data: string; kind: 'image' | 'file'; pastedText?: true };
 
 /**
  * 从相册选图片。

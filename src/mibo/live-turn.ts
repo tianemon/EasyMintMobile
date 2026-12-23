@@ -1,7 +1,7 @@
 // Mirrors desktop LiveTurn's transcript-bound, idempotent native delegation.
 import {z} from 'zod';
 const voiceArchiveFragmentLimit=32000,voiceArchiveTextByteLimit=8*1024*1024;
-const voiceFragment=z.object({id:z.string().min(1).max(200),role:z.enum(['user','assistant']),text:z.string().min(1).max(4000),start:z.number().int().nonnegative(),end:z.number().int().nonnegative()}).refine(x=>x.end>=x.start);
+const voiceFragment=z.object({id:z.string().min(1).max(200),role:z.enum(['user','assistant']),text:z.string().min(1),start:z.number().int().nonnegative(),end:z.number().int().nonnegative()}).refine(x=>x.end>=x.start);
 type VoiceFragment=z.infer<typeof voiceFragment>;
 type VoiceCallState={id:string;phase:'connecting'|'connected'|'finishing'|'ended';fragments:VoiceFragment[];pending?:{id:string;text:string;revision:number};heard:'unknown'|'interrupted';error?:string;submitted?:string;notice?:{id:string;kind:'transcriptMissing'|'resultWaitTimedOut'}};
 export class LiveTurn {
@@ -123,7 +123,7 @@ export class LiveTurn {
     const previous=this.candidate,pending=this.state(false).pending;
     if(this.phase!=="connected"||!previous||!pending||id!==previous.id||revision!==pending.revision)
       throw new Error("转写有新内容，请核对最新版后再提交。");
-    if(!text.trim()||text.length>24_000)throw new Error("这条语音请求过长，尚未提交。可在聊天中发送完整内容");
+    if(!text.trim())throw new Error("语音请求不能为空。");
     this.delegated.add(id);
     const matched=this.candidateFragments(previous.offset,previous.scopeOffset);
     const end=Math.max(previous.offset,...matched.map(x=>x.end));

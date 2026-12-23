@@ -27,7 +27,8 @@ test('phone lists, marks completed and edits the same host row using the existin
 });
 test('normalizes a new todo, preserves the original revision on conflict and never retries a write without the user',async()=>{
   assert.deepEqual(todoTextChange('  新条目  '),{action:'create',text:'新条目'});
-  for(const value of ['  ','x'.repeat(2001),first.text])assert.equal(todoTextChange(value,first),undefined);
+  assert.equal(todoTextChange('x'.repeat(2001),first)?.text.length,2001);
+  for(const value of ['  ',first.text])assert.equal(todoTextChange(value,first),undefined);
   let attempts=0;
   await assert.rejects(writeTodo(async(_method,[change])=>{
     attempts++;

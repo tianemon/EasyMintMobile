@@ -453,9 +453,9 @@ export function useMiBo() {
     if (!link || !files.length) return false;
     try {
       checkAttachmentCount((viewRef.current?.draftAttachments.length ?? 0) + files.length);
-      for (const file of files) checkAttachmentSize(base64Bytes(file.data), attachmentFormat(file.name, file.type, file.kind));
+      for (const file of files) if (!file.pastedText) checkAttachmentSize(base64Bytes(file.data), attachmentFormat(file.name, file.type, file.kind));
       // 4MB 的 base64 在慢 Wi-Fi 下会超过默认 12 秒
-      await link.rpc('add-attachments', [files.map((file) => ({ name: file.name, type: file.type, data: file.data }))], 60_000);
+      await link.rpc('add-attachments', [files.map((file) => ({ name: file.name, type: file.type, data: file.data, ...(file.pastedText ? { pastedText: true } : {}) }))], 60_000);
       await refreshView();
       setActionError('');
       return true;

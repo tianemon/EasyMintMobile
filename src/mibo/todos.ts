@@ -8,11 +8,10 @@ export type MiBoTodoChange =
   | { action: 'update'; id: string; revision: number; completed: boolean };
 export type MiBoTodoRpc = <T>(method: string, args?: unknown[]) => Promise<T> | undefined;
 
-export const MAX_MIBO_TODO_TEXT = 2000;
 
 export function todoTextChange(value: string, original?: MiBoTodo): MiBoTodoChange | undefined {
   const text = value.trim();
-  if (!text || text.length > MAX_MIBO_TODO_TEXT || original?.text === text) return;
+  if (!text || original?.text === text) return;
   return original ? {action: 'update', id: original.id, revision: original.revision, text} : {action: 'create', text};
 }
 

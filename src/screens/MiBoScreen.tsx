@@ -20,6 +20,7 @@ import { Alert, ActivityIndicator, Animated, Keyboard, AppState, Image, Modal, P
 import { Text } from '../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReactionPicker, UserMessageMenu, type MessageMenuPoint } from '../components/MiBoMessageActions';
+import { longPaste } from '../mibo/long-paste';
 import { MiBoComposer } from '../components/MiBoComposer';
 import { MarkdownView } from '../components/markdown/MarkdownView';
 import type { useMiBo } from '../mibo/useMiBo';
@@ -157,7 +158,29 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
   const latest=useRef({owner:dictationOwner,mibo,draft,quoted,setDraft});
   latest.current={owner:dictationOwner,mibo,draft,quoted,setDraft};
   const typedSink=useRef<((input:TypedVoiceInput)=>void)|null>(null);
+  const [pastePreview, setPastePreview] = useState<{owner:string; value:string; remaining:string}>();
+  const pendingPaste = useRef(false);
+  const uploadingPaste = pastePreview?.owner === dictationOwner;
+  const editDraft = (value:string) => {
+    const {owner, draft:before, mibo:host, setDraft:update} = latest.current;
+    const paste = host.canSend && !pendingPaste.current ? longPaste(before,value) : undefined;
+    // Retain the unmodified draft until the host has accepted the attachment.
+    latest.current.draft = value;
+    update(value);
+    if (!paste) return;
+    pendingPaste.current = true;
+    setPastePreview({owner, value, remaining:paste.remaining});
+    void host.addAttachments([paste.file]).then(saved => {
+      if (!saved || latest.current.owner !== owner || latest.current.draft !== value) return;
+      latest.current.draft = paste.remaining;
+      update(current => current === value ? paste.remaining : current);
+    }).finally(() => {
+      pendingPaste.current = false;
+      setPastePreview(undefined);
+    });
+  };
   const sendDraft=(text:string)=>{
+    if(pendingPaste.current)return;
     const {owner,mibo:host,quoted:quote,setDraft:update}=latest.current;
     if(!host.canSend || (host.view?.supportsContinuousChat !== true && host.sending))return;
     void host.send(text,{replyQuote:quote?.preview,replyToNotice:quote?.noticeId,onAccepted:input=>{if(latest.current.owner===owner)typedSink.current?.(input);},onQueued:()=>{
@@ -447,8 +470,8 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
             </View>
           )}
           {!!notice && <MiBoNotice text={notice} action={action} />}
-          <MiBoComposer draft={draft} busy={!!mibo.view?.busy} supportsContinuousChat={mibo.view?.supportsContinuousChat}
-            sendDisabled={!mibo.canSend || (mibo.view?.supportsContinuousChat !== true && mibo.sending)}
+          <MiBoComposer draft={uploadingPaste && pastePreview?.value === draft ? pastePreview.remaining : draft} busy={!!mibo.view?.busy} supportsContinuousChat={mibo.view?.supportsContinuousChat}
+            uploadingPaste={uploadingPaste} sendDisabled={uploadingPaste || !mibo.canSend || (mibo.view?.supportsContinuousChat !== true && mibo.sending)}
             attachments={mibo.attachments}
             onAddImage={() => pickAttachment(pickImages)}
             onAddFile={() => pickAttachment(pickFiles)}
@@ -456,7 +479,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
             attachmentImage={(id) => mibo.attachmentImage(id) ?? Promise.resolve(undefined)}
             voice={voice} ownTurnActive={mibo.hasLiveView && !!mibo.view?.turnId} onVoice={() => { void dictation.toggle(); }} blurTarget={blurTarget}
             selection={voiceSelection.selection} onSelectionChange={voiceSelection.onSelectionChange}
-            onDraftChange={value=>{latest.current.draft=value;setDraft(value);}}
+            onDraftChange={editDraft}
             // 失败保留在原气泡里重试，不覆盖正在写的新消息。
             onSend={() => {if(!dictation.finishForSend())sendDraft(latest.current.draft);}}
             onStop={() => void mibo.stopReply()} />

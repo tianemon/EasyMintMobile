@@ -4,7 +4,7 @@ import { ActivityIndicator, Keyboard, LayoutAnimation, Pressable, ScrollView, St
 import { Text, TextInput } from '../components/Typography';
 import { useReduceMotion } from '../components/useReduceMotion';
 import { CheckIcon } from '../components/icons';
-import { MAX_MIBO_TODO_TEXT, readTodos, todoTextChange, toggleTodo, writeTodo } from '../mibo/todos';
+import { readTodos, todoTextChange, toggleTodo, writeTodo } from '../mibo/todos';
 import type { MiBoTodo, MiBoTodoChange, MiBoTodoRpc } from '../mibo/todos';
 import type { MiBoPhase } from '../mibo/useMiBo';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
@@ -126,7 +126,7 @@ export function MiBoTodos({rpc, phase, supported, revision}: {
     {rows&&editorMode&&<View style={styles.editor}>
       <TextInput ref={editor} autoFocus accessibilityLabel={editing?'编辑待办':'新待办'} placeholder={editing?'编辑待办':'添加一条待办'}
         placeholderTextColor={colors.textMuted} value={draft} onChangeText={setDraft}
-        editable={ready&&!saving} maxLength={MAX_MIBO_TODO_TEXT} multiline style={styles.input} />
+        editable={ready&&!saving} multiline style={styles.input} />
       <View style={styles.editorActions}>
         <Pressable accessibilityRole="button" style={styles.action} disabled={saving}
           onPress={closeEditor}><Text style={styles.muted}>取消</Text></Pressable>

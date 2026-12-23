@@ -26,6 +26,7 @@ type MiBoComposerProps = {
   busy: boolean;
   supportsContinuousChat?: boolean;
   /** 主机没连上：草稿照样能写，但发不出去（打断键也不给——远端已经够不着了） */
+  uploadingPaste?: boolean;
   sendDisabled?: boolean;
   /** 主机侧草稿附件（`view.draftAttachments`）：发送时跟着这条消息一起走 */
   attachments?: MintBotAttachment[];
@@ -87,7 +88,7 @@ const DraftAttachmentChip = memo(function DraftAttachmentChip({ attachment, load
  * 连续聊天始终保留发送键；旧主机空输入时仍显示显式停止。
  */
 export function MiBoComposer({
-  draft, busy, supportsContinuousChat, sendDisabled, attachments, onAddImage, onAddFile, onRemoveAttachment, attachmentImage,
+  draft, busy, supportsContinuousChat, uploadingPaste, sendDisabled, attachments, onAddImage, onAddFile, onRemoveAttachment, attachmentImage,
   voice = 'idle', ownTurnActive = false, onVoice, selection, onSelectionChange, blurTarget, onDraftChange, onSend, onStop,
 }: MiBoComposerProps) {
   const { colors, effectiveMode } = useTheme();
@@ -142,7 +143,7 @@ export function MiBoComposer({
               <PlusIcon size={16} color={colors.textSecondary} />
             </Pressable>
           )}
-          {voice === 'recording' ? <DictationWave /> : <TextInput value={draft} onChangeText={onDraftChange} maxLength={24000}
+          {voice === 'recording' ? <DictationWave /> : <TextInput editable={!uploadingPaste} value={draft} onChangeText={onDraftChange}
             selection={selection} onSelectionChange={onSelectionChange}
             placeholder={busy && supportsContinuousChat !== true ? '输入以引导当前回复…' : '给 MiBo 发送消息…'}
             placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode}

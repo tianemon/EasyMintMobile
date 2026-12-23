@@ -232,7 +232,6 @@ export class DirectCall {
       const p=this.turn.state(false).pending;
       if(!p||p.id!==this.candidate||this.closing)return;
       this.candidate=undefined;
-      if(p.text.length>24_000){this.turn.dismissCandidate(p.id);this.hooks.issue('这条语音请求超出主机单条输入上限，尚未提交。可以把完整内容拆成几条聊天消息发送');return;}
       const r=this.turn.confirm(p.id,p.revision,p.text);
       void this.delegate(r,p.text);
     },1200);
