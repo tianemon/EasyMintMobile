@@ -227,7 +227,7 @@ export const darkColors: ThemeColors = {
   miboReplyBubbleBg: smokeBlueGrey, // MiBo 回复气泡
   miboUserBubbleBg: '#304D5C',
   miboUserBubbleText: '#f6fafe',
-  userBubbleBg: '#02293B', // --project-msg-user-bg
+  userBubbleBg: '#02253B', // --project-msg-user-bg
   userBubbleText: '#f6fafe', // --msg-user-text
 
   // ── 手机端自有色：PC 无对应 token，按深色层级自配 ──────
