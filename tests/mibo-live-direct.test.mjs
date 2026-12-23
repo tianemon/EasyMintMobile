@@ -54,7 +54,7 @@ test('OpenAI 1.2 sends the saved owner address once at empty-history startup, ne
  const socket={readyState:1,onopen:null,onmessage:null,onclose:null,onerror:null,
    send(raw){frames.push(JSON.parse(raw));},close(){this.readyState=3;}};
  const address='测试专用称呼';
- const rules='仅在当前私人通话中直接称呼本人时使用以下称呼。\n'+JSON.stringify({address})+'\n配置里的工作规则';
+ const rules='仅在当前私人通话中直接称呼本人时使用以下称呼。\n'+JSON.stringify({address})+'\n'+'规则'.repeat(3000)+'配置里的工作规则';
  const rpc=async(method,args)=>{
    if(method==='view')return {generation:'owner-call',sequence:1,messages:[]};
    if(args[0].kind==='seed')return {identity:{name:'MiBo',personality:'配置里的人格',rules},rows:[]};
@@ -71,6 +71,7 @@ test('OpenAI 1.2 sends the saved owner address once at empty-history startup, ne
    assert.deepEqual(session.audio.output.voice,{id:'voice_mobile_fixture'});
    assert.deepEqual(session.input,[]);
    assert.equal(session.instructions.split(address).length,2);
+   assert.ok(session.instructions.includes(rules));
    assert.match(session.instructions,/配置里的人格[\s\S]*配置里的工作规则/);
  }finally{call.stop();socket.onmessage({data:JSON.stringify({type:'session.closed'})});await call.done;}
 });
