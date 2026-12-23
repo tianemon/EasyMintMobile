@@ -172,7 +172,7 @@ export function useSessionActions(options: SessionActionsOptions): SessionAction
         const result = await client.command<{ sessionId: string }>('session.send', {
           projectId: project.id, sessionId: session?.sessionId,
           data: { text, attachments: remoteAttachments, permissionMode: permission, thinkingLevel: thinking,
-            ...(model ? { model } : {}) },
+            ...(!session && model ? { model } : {}) },
         });
         if (!session) {
           const created = { sessionId: result.sessionId, title: text.slice(0, 30) || outgoingAttachments[0]?.name || '附件', createdAt: Date.now(), updatedAt: Date.now() };

@@ -412,7 +412,11 @@ function AppContent() {
     setMenuSession, setModels, setPage, setProject, setRenameTitle, setSession, setSessions, updateMintStatus]);
 
   const remoteStore = useMemo<RemoteEventsStore>(() => ({
-    patchRuntime, setMintStatus: updateMintStatus, syncBackground, emitShellChunk,
+    patchRuntime, setModels, setMintStatus: updateMintStatus, syncBackground, emitShellChunk,
+    // Provider changes are global. Keep the rest of each session's runtime intact.
+    resetSessionModels: (model) => setRuntime(current => Object.fromEntries(
+      Object.entries(current).map(([id, state]) => [id, { ...state, model }]),
+    )),
   }), [emitShellChunk, patchRuntime, syncBackground, updateMintStatus]);
 
   const actions = useSessionActions({
