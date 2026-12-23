@@ -198,6 +198,14 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
   }, [setDeliveryNotice]);
   const fetchOnce = useRef(singleFlight<{name:string;uri:string}>()).current;
   const actionOnce = useRef(singleFlight<void>()).current;
+  const loadGenerated = useCallback(async (id: string) => {
+    const source = activeScope.current;
+    if (!source) throw new Error('主机未连接');
+    const file = await mibo.openDelivery(id);
+    if (!file || source.instanceId !== activeScope.current?.instanceId ||
+        source.credential !== activeScope.current?.credential) throw new Error('主机已切换');
+    return saveDelivery(file);
+  }, [mibo.openDelivery]);
   const openDelivery = useCallback((id: string, save = false) => {
     if (!scope) return;
     const key = JSON.stringify([scope.instanceId,scope.deviceId,scope.pairedAt,id]);
@@ -351,6 +359,8 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
             {chatImePlane('transcript', <Transcript key={quoteScope} active={chatActive}>
               {mibo.view ? (
                 <MiBoChat actionsRef={chatActions} key={quoteScope} messages={mibo.messages} outgoing={mibo.outgoing} onRetry={mibo.canSend ? mibo.retrySend : undefined} voiceCards={cards} name={name}
+                  generatingImage={mibo.hasLiveView ? mibo.view.generatingImage : undefined}
+                  loadGenerated={mibo.hasLiveView ? loadGenerated : undefined}
                   working={mibo.hasLiveView && !!mibo.view?.busy}
                   watchThrows={chatActive && !preview && !reactionTarget && !userMenuMessage ? mibo.watchThrows : undefined}
                   bottomInset={floatingHeight + floaterBottom} topInset={bodyTop}

@@ -114,3 +114,19 @@ test('large previews read a bounded prefix without splitting UTF-8; exporting us
   const exact=await api.readDeliveryText(uri);
   assert.equal(exact.truncated,false);assert.equal(exact.text,files.get(uri).toString());
 });
+
+test('generated photos open inline only on a connected MiBo, keeping the ordinary card for other attachments',()=>{
+  const screen=readFileSync(new URL('../src/screens/MiBoChat.tsx',import.meta.url),'utf8');
+  const card=screen.slice(screen.indexOf('  const delivery = '),screen.indexOf('  if (message.role',screen.indexOf('  const delivery = ')));
+  const js=ts.transpileModule(card,{compilerOptions:{jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText;
+  const render=(name,loadGenerated)=>vm.runInNewContext(js+'\ndelivery({id:"abc",path:name})',{
+    name,deliveryLabel,deliverySize,loadGenerated,GeneratedPhoto:'GeneratedPhoto',
+    React:{createElement:(type,props)=>({type,props})},Pressable:'Pressable',Text:'Text',styles:{},
+    onOpenDelivery:()=>{},onSaveDelivery:()=>{}
+  });
+  const name='mibo-image-11111111-1111-4111-8111-111111111111.png';
+  const load=()=>{};
+  assert.equal(render(name,load).type,'GeneratedPhoto');
+  assert.equal(render(name,undefined).type,'Pressable');
+  assert.equal(render('receipt.png',load).type,'Pressable');
+});

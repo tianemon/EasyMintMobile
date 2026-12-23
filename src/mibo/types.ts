@@ -98,6 +98,7 @@ export type MintBotView = {
   supportsMessageReply?: boolean;
   supportsUserReactions?: boolean;
   queuedRequestIds?: string[];
+  generatingImage?: string;
   turnId?: string;
   replyCount: number;
   draftAttachments: MintBotAttachment[];

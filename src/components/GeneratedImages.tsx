@@ -8,7 +8,7 @@ import { useTheme } from '../theme/theme-context';
 import { radius } from '../theme/tokens';
 import { Text } from './Typography';
 
-function Dots({ id }: { id: string }) {
+export function ImageDots({ id }: { id: string }) {
   const { effectiveMode } = useTheme();
   const [start] = useState(() => performance.now());
   const [paths, setPaths] = useState<[string, string][]>([]);
@@ -79,7 +79,7 @@ function Result({ id, finished }: { id: string; finished: boolean }) {
   const [selected, select] = useState('');
   const [started] = useState(!finished);
   const images = useGeneratedImages(id, finished);
-  if (!images) return started ? <Dots id={id} /> : null;
+  if (!images) return started ? <ImageDots id={id} /> : null;
   if (!images.length) return <Text>图片暂不可用</Text>;
   return (
     <View>

@@ -2,6 +2,7 @@ import { BottomPull, listOverScrollMode } from '../components/BottomPull';
 import { chatHistoryAnchor, isAwayFromChatBottom, type ChatScrollActions } from '../session/chat-scroll';
 import { deliveryLabel, deliverySize } from '../mibo/delivery-card';
 import { hasReadReceipt } from '../mibo/chat-args';
+import { ImageDots } from '../components/GeneratedImages';
 import Svg, { ClipPath, Defs, Path } from 'react-native-svg';
 import { connectionTarget, type ConnectionTarget } from '../mibo/host-connections';
 import { Button } from '../components/Button';
@@ -150,7 +151,27 @@ function BubbleNotch({ outgoing, fill }: { outgoing: boolean; fill: string }) {
   </View>;
 }
 
-const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, message, name, rpc, read, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar }: {
+function GeneratedPhoto({ id, load, fallback, open, save }: {
+  id: string; load: (id: string) => Promise<string>; fallback: ReactNode;
+  open?: (id: string) => void; save?: (id: string) => void;
+}) {
+  const [uri, setUri] = useState<string>();
+  const [ratio, setRatio] = useState(1);
+  useEffect(() => {
+    let active = true;
+    void load(id).then(value => { if (active) setUri(value); }).catch(() => { if (active) setUri(''); });
+    return () => { active = false; };
+  }, [load, id]);
+  if (uri === '') return <>{fallback}</>;
+  return <Pressable accessibilityRole="button" accessibilityLabel="生成的图片" accessibilityHint="轻点预览，长按保存"
+    onPress={() => open?.(id)} onLongPress={() => save?.(id)}>
+    {uri ? <Image source={{uri}} resizeMode="contain" style={{width: Math.min(260, 340 * ratio), maxWidth:'100%', aspectRatio:ratio, borderRadius:radius.lg}}
+      onLoad={({nativeEvent:{source}}) => { if (source.height && source.width) setRatio(source.width / source.height); }}
+      onError={() => setUri('')} /> : <View style={{ width:108, height:192 }} />}
+  </Pressable>;
+}
+
+const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, message, name, rpc, read, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar }: {
   targets: ReturnType<typeof fileTargets<View>>; onPreview: (visible: boolean) => void;
   message: MintBotChatMessage; name: string; rpc: Rpc;
   /** 这条是本机发的、且主机已写进时间线（桌面端 `mintbot.messageRead` 同款） */
@@ -160,6 +181,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
   onReact?: (ref: string) => void;
   supportsMessageReply?: boolean;
   onOpenTopic?: (topicId: string) => void;
+  loadGenerated?: (id: string) => Promise<string>;
   onOpenDelivery?: (id: string) => void;
   onSaveDelivery?: (id: string) => void;
   onOpenChannel?: (target: ConnectionTarget) => void;
@@ -180,7 +202,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
   </View>;
   const delivery = (file: { id: string; path: string; size?: number }) => {
     const {name, type} = deliveryLabel(file.path);
-    return <Pressable key={file.id} collapsable={false}
+    const card = <Pressable key={file.id} collapsable={false}
       ref={node => node && published ? targets.register(file.id, node) : undefined}
       style={styles.deliveryCard} accessibilityRole="button"
       accessibilityLabel={name + '，' + type + '，' + deliverySize(file.size)} accessibilityHint="轻点预览，长按保存"
@@ -190,6 +212,11 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.delivery}>{name}</Text>
       <Text numberOfLines={1} style={styles.deliveryMeta}>{type}{' · ' + deliverySize(file.size)}</Text>
     </Pressable>;
+    if (/^mibo-image-[a-f0-9-]{36}\.(png|jpg|webp|gif)$/i.test(name) && loadGenerated) {
+      return <GeneratedPhoto key={file.id} id={file.id} load={loadGenerated} fallback={card}
+        open={onOpenDelivery} save={onSaveDelivery} />;
+    }
+    return card;
   };
   if (message.role === 'user') {
     const showBubble = !!(message.text || deliveries.length || message.issue || message.quote);
@@ -261,6 +288,7 @@ export type MiBoChatActions = ChatScrollActions;
 type MiBoChatProps = {
   actionsRef?: Ref<MiBoChatActions>;
   watchThrows?: WatchThrows;
+  generatingImage?: string;
   working?: boolean;
   /** 最新在前（inverted 列表） */
   messages: MintBotChatMessage[];
@@ -282,6 +310,7 @@ type MiBoChatProps = {
   supportsMessageReply?: boolean;
   onOpenTopic?: (topicId: string) => void;
   /** 点交付文件：取回内容后只读预览 */
+  loadGenerated?: (id: string) => Promise<string>;
   onOpenDelivery?: (id: string) => void;
   onSaveDelivery?: (id: string) => void;
   /** 点头像（桌面端进形象设置） */
@@ -291,7 +320,7 @@ type MiBoChatProps = {
 };
 
 /** MiBo 聊天视图：贴底的倒置列表。 */
-export const MiBoChat = memo(function MiBoChat({ watchThrows, working, messages, outgoing, onRetry, voiceCards, name, bottomInset, topInset, readReceiptIds, hasOlder, onLoadOlder, rpc, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar, onAwayFromBottomChange, actionsRef }: MiBoChatProps) {
+export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatingImage, messages, outgoing, onRetry, voiceCards, name, bottomInset, topInset, readReceiptIds, hasOlder, onLoadOlder, rpc, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar, onAwayFromBottomChange, actionsRef }: MiBoChatProps) {
   const styles = useThemedStyles(makeStyles);
   const [imageOpen, setImageOpen] = useState(false);
   const targets = useMemo(fileTargets<View>, []);
@@ -329,6 +358,7 @@ export const MiBoChat = memo(function MiBoChat({ watchThrows, working, messages,
         maintainVisibleContentPosition={chatHistoryAnchor(awayFromBottom)}
         style={styles.list}
         data={rows}
+        ListHeaderComponent={generatingImage ? <ImageDots id={generatingImage} /> : null}
         keyExtractor={(item) => 'message' in item && item.message.role === 'user' && item.message.requestId
           ? 'request:' + item.message.requestId : item.key}
         renderItem={({ item: entry }: ListRenderItemInfo<MiBoTimelineRow<MintBotChatMessage>>) => {
@@ -336,7 +366,7 @@ export const MiBoChat = memo(function MiBoChat({ watchThrows, working, messages,
           const item = entry.message;
           const row = <MiBoMessageRow targets={targets} onPreview={setImageOpen} message={item} name={name} rpc={rpc}
             read={hasReadReceipt(item, readReceiptIds)} onReply={onReply} onUserMenu={onUserMenu} onReact={onReact} supportsMessageReply={supportsMessageReply} onOpenTopic={onOpenTopic}
-            onOpenDelivery={onOpenDelivery} onSaveDelivery={onSaveDelivery} onOpenChannel={onOpenChannel} onPressAvatar={onPressAvatar} />;
+            loadGenerated={loadGenerated} onOpenDelivery={onOpenDelivery} onSaveDelivery={onSaveDelivery} onOpenChannel={onOpenChannel} onPressAvatar={onPressAvatar} />;
           if (!item.ref.startsWith('pending:')) return row;
           const local = outgoing.find(r => r.id === item.requestId);
           if (local?.status === 'pending') return <SendingRow>{row}</SendingRow>;
