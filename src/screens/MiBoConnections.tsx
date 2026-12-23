@@ -9,7 +9,7 @@ import { SettingsDisclosure } from '../components/SettingsDisclosure';
 import { Text, TextInput } from '../components/Typography';
 import type { MiBoCredential } from '../mibo/credential-store';
 import {
-  groupForwardingLimits, channelPatch, editChannel, hasOwnerBinding, ownerCandidate, hasGroupProfile, localQr, readConnections, securePairing, senderList,
+  groupForwardingLimits, channelPatch, editChannel, hasOwnerBinding, ownerCandidate, hasGroupProfile, localQr, readConnections, securePairing,
   type Channel, type GroupSettings, type GroupProfile, type GroupBehavior, type GroupDefaults, type SaveDefaults, type SaveChatDisplay, type ConnectionTarget, type ChannelDraft, type ChannelPatch, type HostConnections,
 } from '../mibo/host-connections';
 import { tones, toneNames } from '../mibo/interaction';
@@ -144,7 +144,7 @@ function ConnectionList({ host, rpc, target, connectionRevision }: Pick<Props, '
   useEffect(() => {
     if (!foreground || pending || !snapshot) return;
     const pollQr = waiting && login?.state !== 'pin_required' && !expired;
-    const discover = snapshot.channels.some(c => c.status === 'connecting' || (c.enabled && (hasOwnerBinding(c) ? !c.ownerSenderId && !ownerCandidate(c) : !c.allowedSenders.length && !c.lastSenderId)));
+    const discover = snapshot.channels.some(c => c.status === 'connecting' || (c.enabled && hasOwnerBinding(c) && !c.ownerSenderId && !ownerCandidate(c)));
     if (!pollQr && !snapshot.channels.some(c => c.enabled)) return;
     const timer = setTimeout(() => {
       if (!pollQr || Date.now() < deadline) void run({ method: 'host-connections' });
@@ -155,7 +155,7 @@ function ConnectionList({ host, rpc, target, connectionRevision }: Pick<Props, '
   return <>
     <View style={styles.row}>
       <Text style={[styles.note, styles.grow]}>{snapshot?.channels.length && snapshot.channels.every(c => c.autoWake === undefined)
-        ? '当前主机仅支持独立回复，升级主机后可接入主会话' : '本人账号的私聊接入同一个 MiBo，群聊独立处理'}</Text>
+        ? '请升级主机以绑定本人账号' : '只有绑定本人的私聊接入 MiBo，群聊独立处理'}</Text>
       {busy && <ActivityIndicator size="small" color={colors.textSecondary} />}
       <Button compact secondary label="刷新" disabled={!!pending} onPress={() => void run({ method: 'host-connections' })} />
     </View>
@@ -322,10 +322,9 @@ function ChannelEditor({ channel, defaults, reviewClear, instanceId, run, busy, 
   const change = (partial: Partial<ChannelDraft>) => { setSaved(undefined); setEdit({ ...draft, ...partial }); };
   const result = channelPatch(instanceId, channel, edit ?? draft);
   const changed = 'patch' in result && result.changed;
-  const { login, lastSenderId } = channel;
+  const { login } = channel;
   const waiting = !!login && login.state !== 'error';
   const locked = busy || writing || waiting || stale;
-  const ids = senderList(draft.senders);
   const ownerOnly = hasOwnerBinding(channel);
   const candidate = ownerCandidate(channel);
   const changingOwnerSetup = ownerOnly && (draft.clearSecrets.length > 0 || (channel.id === 'weixin' && !!draft.values.botToken?.trim()) ||
@@ -369,9 +368,7 @@ function ChannelEditor({ channel, defaults, reviewClear, instanceId, run, busy, 
   function bind(ownerSenderId: string) {
     if (channel.id === 'qq' || locked || edit || channel.autoWake === undefined) return;
     if (ownerOnly && ownerSenderId && (channel.ownerSenderId || ownerSenderId !== candidate)) return;
-    const previous = ownerOnly && !ownerSenderId ? channel.allowedSenders.filter(id => id !== channel.ownerSenderId) : channel.allowedSenders;
-    const allowedSenders = [...new Set([...previous, ...(ownerSenderId ? [ownerSenderId] : [])])];
-    if (allowedSenders.length > 128) return;
+    const allowedSenders = ownerSenderId ? [ownerSenderId] : [];
     setSaved(undefined);
     void run({ method: 'save-host-connection', input: {
       instanceId, id: channel.id, revision: channel.revision, enabled: channel.enabled || (channel.id === "weixin" && !!ownerSenderId && ownerSenderId === channel.pairingSenderId), ownerSenderId, allowedSenders, values: {},
@@ -428,32 +425,10 @@ function ChannelEditor({ channel, defaults, reviewClear, instanceId, run, busy, 
           <Button compact secondary label="解除绑定" disabled={locked || !!edit} onPress={() => bind('')} />
         </View> : candidate ? <View style={styles.group}>
           <Text selectable style={styles.label}>待确认账号：{candidate}</Text>
-          <Button compact tone="mist" label="确认是本人，接入主会话" disabled={locked || !!edit ||
-            (!ids.includes(candidate) && ids.length >= 128)} onPress={() => bind(candidate)} />
+          <Button compact tone="mist" label="确认是本人，接入主会话" disabled={locked || !!edit} onPress={() => bind(candidate)} />
         </View> : <Text style={styles.note}>{channel.id === "weixin" ? "用本人微信扫码；扫码已确认时，无需再发消息" : "启用后，用本人账号私聊机器人，在这里确认接入"}</Text>}
       {channel.groupMentionsOpen && !changingOwnerSetup && <Text style={styles.note}>群成员 @ 机器人即可互动，不用逐个授权</Text>}
-    </View> : <View style={styles.field}>
-      <View style={styles.row}>
-        <Text style={styles.label}>允许的发送者</Text>
-        {!!ids.length && <Button compact secondary label="清空名单" disabled={locked} onPress={() => change({ senders: '' })} />}
-      </View>
-      <TextInput {...common} multiline textAlignVertical="top" accessibilityLabel="允许的发送者 ID"
-        style={[styles.input, styles.multiline]} value={draft.senders} placeholder="每行一个 ID，也可用逗号分隔"
-        onChangeText={senders => change({ senders })} />
-      {!ids.length && <Text style={styles.note}>启用后向机器人发送一条消息，核对下方自动出现的 ID。名单为空时不会回复</Text>}
-      {channel.autoWake !== undefined && <Text style={styles.note}>仅绑定自己的账号，绑定后私聊可使用 MiBo 的记忆和工具。其他获准账号仅能收到独立回复</Text>}
-      {!!channel.ownerSenderId && <View style={styles.group}>
-        <Text selectable style={styles.online}>已接入主会话：{channel.ownerSenderId}</Text>
-        <Button compact secondary label="解除本人绑定" disabled={locked || !!edit} onPress={() => bind('')} />
-      </View>}
-      {!!lastSenderId && <View key={lastSenderId} style={styles.group}>
-        <Text selectable style={styles.label}>最近发送者：{lastSenderId}</Text>
-        {channel.autoWake !== undefined && !channel.ownerSenderId && (channel.lastSenderDirect ?? !chat) && <Button compact tone="mist" label="这是我的账号，接入主会话"
-          disabled={locked || !!edit || (!ids.includes(lastSenderId) && ids.length >= 128)} onPress={() => bind(lastSenderId)} />}
-        {!ids.includes(lastSenderId) && <Button compact secondary label={channel.autoWake === undefined ? '核对后加入名单' : '仅加入普通名单'} disabled={locked}
-          onPress={() => change({ senders: [...ids, lastSenderId].join('\n') })} />}
-      </View>}
-    </View>}
+    </View> : null}
     {chat && channel.groupForwarding && forwarding && <View style={styles.archive}>
       <SettingsDisclosure label="转发到主会话" adjacentChevron
         toggle={{ value: forwarding.enabled, disabled: locked,
@@ -499,7 +474,7 @@ function ChannelEditor({ channel, defaults, reviewClear, instanceId, run, busy, 
         </ScrollView>}
         <SettingsDisclosure key={groupId} label="本群单独设置" adjacentChevron summary={defaults && !hasGroupProfile(group) ? '沿用通用设置' : undefined}>
           <View style={styles.group}>
-            {defaults && <Text style={styles.note}>只修改这个群，留空的项目沿用通用设置。保存后生效，不会改动允许名单</Text>}
+            {defaults && <Text style={styles.note}>只修改这个群，留空的项目沿用通用设置。保存后生效</Text>}
             <GroupFields value={group ?? {}} defaults={defaults} qq={channel.id === 'qq'} locked={locked} onChange={editGroup} />
             {channel.id !== 'weixin' && chat.capabilities?.receiveAll && <>
               <View style={styles.row}>

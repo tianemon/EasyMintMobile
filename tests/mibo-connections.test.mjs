@@ -43,13 +43,11 @@ test('sparse credentials, explicit clear, default deny and sender/account bounda
   assert.ok(patch({ clearSecrets: ['appSecret'] }).error);
   assert.deepEqual(patch({ enabled: false, clearSecrets: ['appSecret'] }).patch.clearSecrets, ['appSecret']);
   assert.ok(patch({ revision: 2 }).error);
-  assert.deepEqual(patch({ senders: 'a,b， c\r\na ' }).patch.allowedSenders, ['a', 'b', 'c']);
-  for (const senders of ['a b', 'bad\u0000', 'x'.repeat(257), Array.from({ length: 129 }, (_, i) => i).join(',')])
-    assert.ok(patch({ senders }).error);
-  const previous = { ...channel, allowedSenders: ['owner'] };
-  const next = { ...editChannel(previous), values: { appId: 'replacement' } };
-  assert.ok(channelPatch('A', previous, next).error);
-  assert.ok(channelPatch('A', previous, { ...next, senders: '' }).changed);
+  assert.deepEqual(patch({senders:'retired'}).patch.allowedSenders,[]);
+  const previous={...channel,allowedSenders:['old-member'],ownerSenderId:'me',autoWake:true};
+  assert.deepEqual(channelPatch('A',previous,editChannel(previous)).patch.allowedSenders,['me']);
+  const next={...editChannel(previous),values:{appId:'replacement'}};
+  assert.deepEqual(channelPatch('A',previous,next).patch.allowedSenders,[]);
 });
 
 test('QR matrix stays local, uses full quiet zone and handles an oversized payload', () => {
@@ -169,7 +167,7 @@ test('manager permission + pinned HTTPS required before fetching any configurati
   }
 });
 
-test('add sender only on explicit save, ignore duplicate tap, block stale draft on conflict and clear on revocation', async () => {
+test('no sender list, save credentials only on explicit save, ignore duplicate tap, block stale draft on conflict and clear on revocation', async () => {
   const app = mount();
   app.render();
   assert.equal(app.calls[0].pairing, host);
@@ -182,14 +180,15 @@ test('add sender only on explicit save, ignore duplicate tap, block stale draft 
   assert.equal(app.render().field('应用 ID').value, 'demo');
   assert.equal(app.render().field('显示密钥'), undefined);
   assert.equal(app.render().button('保存').disabled, true);
-  app.render().button('核对后加入名单').onPress();
+  assert.equal(app.render().button('核对后加入名单'),undefined);
+  app.render().field('密钥').onChangeText('replacement');
   assert.equal(app.calls.length, 1);
   const { onPress, disabled } = app.render().button('保存');
   assert.equal(disabled, false);
   onPress(); onPress();
   assert.equal(app.calls.length, 2);
   assert.equal(app.calls[1].method, 'save-host-connection');
-  assert.deepEqual(app.calls[1].args, [{ instanceId: 'A', id: 'feishu', revision: 3, enabled: true, values: {}, allowedSenders: ['user-1'] }]);
+  assert.deepEqual(app.calls[1].args, [{ instanceId: 'A', id: 'feishu', revision: 3, enabled: true, values: {appSecret:'replacement'}, allowedSenders: [] }]);
   app.calls[1].resolve(snapshot({ ...channel, allowedSenders: ['user-1'], revision: 4 }));
   await flush();
   assert.ok(app.render().text.includes('已保存'));

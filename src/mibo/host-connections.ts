@@ -83,7 +83,7 @@ export type SaveChatDisplay={instanceId:string;id:'chat-display';revision:number
 export type HostConnections = z.infer<typeof snapshot>;
 export type ChannelDraft = {
   groups?: GroupSettings[]; groupForwarding?: GroupForwarding;
-  revision: number; enabled: boolean; autoWake?: boolean; values: Record<string, string>; clearSecrets: string[]; senders: string;
+  revision: number; enabled: boolean; autoWake?: boolean; values: Record<string, string>; clearSecrets: string[];
 };
 export type ChannelPatch = {
   groupChat?: { groups: GroupSettings[] }; groupForwarding?: GroupForwarding;
@@ -159,12 +159,8 @@ export function readConnections(data: unknown, instanceId: string, saved?: Chann
 export function editChannel(channel: Channel): ChannelDraft {
   return {
     revision: channel.revision, enabled: channel.enabled, autoWake: channel.autoWake, values: channel.values,
-    senders: channel.allowedSenders.join('\n'), clearSecrets: [],
+    clearSecrets: [],
   };
-}
-
-export function senderList(input: string) {
-  return [...new Set(input.split(/[\r\n,，]/).map(id => id.trim()).filter(Boolean))];
 }
 
 export const hasOwnerBinding = (channel: Channel) => channel.autoWake !== undefined;
@@ -178,9 +174,6 @@ export function ownerCandidate(channel: Channel) {
 export function channelPatch(instanceId: string, channel: Channel, draft: ChannelDraft):
   { error: string } | { patch: ChannelPatch; changed: boolean } {
   if (channel.revision !== draft.revision) return { error: '其他设备已更新此连接，请重新载入再编辑' };
-  let allowedSenders = senderList(draft.senders);
-  if (allowedSenders.length > 128 || !allowedSenders.every(id => sender.safeParse(id).success))
-    return { error: '最多 128 个 ID，每个不超过 256 个字符，不能包含空格' };
   const values: Record<string, string> = {};
   const clearSecrets: string[] = [];
   for (const field of channel.fields) {
@@ -197,9 +190,7 @@ export function channelPatch(instanceId: string, channel: Channel, draft: Channe
   }
   const keys = Object.keys(values);
   const changingBot = clearSecrets.length || keys.some(k => ['appId', 'botId', 'clientId', 'botToken'].includes(k));
-  if (changingBot && hasOwnerBinding(channel)) allowedSenders = [];
-  if (allowedSenders.length && channel.allowedSenders.length && changingBot)
-    return { error: '更换机器人或清除密钥前，请先清空允许名单，保存后重新核对身份' };
+  const allowedSenders = !changingBot && channel.ownerSenderId ? [channel.ownerSenderId] : [];
   let groupChat: ChannelPatch['groupChat'];
   if (draft.groups) {
     if (changingBot || !channel.groupChat) return { error: '请将群聊设置与更换机器人分开保存' };
@@ -227,8 +218,7 @@ export function channelPatch(instanceId: string, channel: Channel, draft: Channe
       groupForwarding = checked.data;
     }
   }
-  const changed = !!groupForwarding || !!groupChat || draft.autoWake !== channel.autoWake || !!keys.length || !!clearSecrets.length || channel.enabled !== draft.enabled ||
-    allowedSenders.join('\n') !== channel.allowedSenders.join('\n');
+  const changed = !!groupForwarding || !!groupChat || draft.autoWake !== channel.autoWake || !!keys.length || !!clearSecrets.length || channel.enabled !== draft.enabled;
   return { patch: { instanceId, id: channel.id, revision: draft.revision, enabled: draft.enabled,
     values, allowedSenders, ...(groupForwarding && { groupForwarding }),
     ...(groupChat && { groupChat }), ...(draft.autoWake !== undefined && { autoWake: draft.autoWake }), ...(clearSecrets.length ? { clearSecrets } : {}) }, changed };
