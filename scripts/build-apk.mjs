@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, copyFileSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
-import { homedir } from 'node:os';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { homedir, tmpdir } from 'node:os';
 import { DEFAULT_KEEP_COUNT, pruneOldApks } from './prune-apks.mjs';
 import { resolveAndroidBuildVersion } from './android-build-version.mjs';
 
@@ -56,6 +56,57 @@ if (!existsSync(expo)) {
 }
 if (!androidSdk) {
   throw new Error('找不到 Android SDK。请设置 ANDROID_HOME，或安装到系统默认 SDK 目录。');
+}
+
+// 本机验收包和公开发行包保持同一证书。其他开发者可显式选择本地调试签名。
+const signingMode = process.env.APK_SIGNING ?? 'release';
+if (!['release', 'debug'].includes(signingMode)) {
+  throw new Error('APK_SIGNING 只能为 release 或 debug');
+}
+const signingDir = join(homedir(), '.android', 'easymint-release-signing');
+const keystore = process.env.EASYMINT_ANDROID_KEYSTORE ?? join(signingDir, 'android-release.p12');
+const passwordFile = process.env.EASYMINT_ANDROID_KEYSTORE_PASSWORD_FILE ?? join(signingDir, 'android-release.pass');
+const releaseCertificate = '1fe7f2497c48fe5e18318ef3f5e880096cd08e61f6622e044ba9cf9d8281751a';
+const buildToolsDir = join(androidSdk, 'build-tools');
+const apksigner = existsSync(buildToolsDir)
+  ? readdirSync(buildToolsDir)
+    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+    .map(version => join(buildToolsDir, version, 'lib', 'apksigner.jar'))
+    .find(existsSync)
+  : undefined;
+const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', isWindows ? 'java.exe' : 'java') : 'java';
+if (signingMode === 'release') {
+  if (!existsSync(keystore) || !existsSync(passwordFile)) {
+    throw new Error('缺少 EasyMint 正式发布签名凭据。其他开发者可使用 APK_SIGNING=debug 生成调试签名包。');
+  }
+  if (!apksigner) throw new Error('Android SDK build-tools 中找不到 apksigner。');
+}
+
+function exportApk(source, output) {
+  if (signingMode === 'debug') {
+    console.log('使用 Android 调试签名，仅供独立开发测试。');
+    copyFileSync(source, output);
+    return;
+  }
+  const staging = mkdtempSync(join(tmpdir(), 'easymint-signed-apk-'));
+  try {
+    const signed = join(staging, 'app-release.apk');
+    execFileSync(java, [
+      '-jar', apksigner, 'sign', '--ks', keystore, '--ks-type', 'PKCS12',
+      '--ks-pass', 'file:' + passwordFile, '--out', signed, source,
+    ], { env: buildEnv, stdio: 'inherit' });
+    const verification = execFileSync(java, ['-jar', apksigner, 'verify', '--print-certs', signed], {
+      env: buildEnv, encoding: 'utf8',
+    });
+    const certificates = Array.from(verification.matchAll(/^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]+)\s*$/gmi), match => match[1].toLowerCase());
+    if (certificates.length !== 1 || certificates[0] !== releaseCertificate) {
+      throw new Error('APK 签名证书与 EasyMint 正式发布证书不一致。');
+    }
+    copyFileSync(signed, output);
+    console.log('已使用并验证 EasyMint 正式发布签名。');
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 /** 把限定后的 ABI 写进 gradle.properties（expo prebuild 会重置该文件，故每次 prebuild 后重新写） */
@@ -115,7 +166,7 @@ const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate()
 const outputDir = build.internal ? join(projectRoot, 'apk', 'internal') : join(projectRoot, 'apk');
 const output = join(outputDir, `EasyMint-${build.internal ? 'android-' + apkArchName + '-' + build.version : stamp}.apk`);
 mkdirSync(outputDir, { recursive: true });
-copyFileSync(source, output);
+exportApk(source, output);
 
 // 新包落盘后才清理旧包——构建失败时不动已有产物。
 const pruned = pruneOldApks(outputDir, DEFAULT_KEEP_COUNT);
