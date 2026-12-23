@@ -97,7 +97,7 @@ export const lightColors = {
   miboReplyBubbleBg: '#f3f6f3', // MiBo 回复气泡
   miboUserBubbleBg: '#C8DDE2',
   miboUserBubbleText: '#243C47',
-  userBubbleBg: '#ECF7FF', // --project-msg-user-bg
+  userBubbleBg: '#E3F1FB', // --project-msg-user-bg
   userBubbleText: '#1a1a1a', // --msg-user-text = --color-text-primary
 
   // ── 手机端自有色：PC index.css 无对应 token ──────────
