@@ -11,12 +11,13 @@ export const previewWithViewer = (uri:string,name:string) => Platform.OS === 'an
 export type Delivery = { name: string; base64?: string; uri?: string };
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
-const TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'tsv', 'json', 'jsonl', 'log', 'yaml', 'yml', 'xml', 'html', 'css', 'js', 'ts', 'tsx', 'py', 'sql', 'toml', 'ini'];
+const TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'tsv', 'json', 'jsonl', 'log', 'yaml', 'yml', 'xml', 'css', 'js', 'ts', 'tsx', 'py', 'sql', 'toml', 'ini'];
 
 /** 能在手机上直接看的就预览，其余走系统分享。 */
-export function deliveryKind(name: string): 'image' | 'text' | 'other' {
+export function deliveryKind(name: string): 'image' | 'html' | 'text' | 'other' {
   const dot = name.lastIndexOf('.');
   const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+  if (extension === 'html' || extension === 'htm') return 'html';
   if (IMAGE_EXTENSIONS.includes(extension)) return 'image';
   return TEXT_EXTENSIONS.includes(extension) ? 'text' : 'other';
 }
@@ -32,6 +33,11 @@ export async function saveDelivery(delivery: Delivery): Promise<string> {
   const uri = `${directory}mibo-${Date.now()}-${safe}`;
   await FileSystem.writeAsStringAsync(uri, delivery.base64, { encoding: FileSystem.EncodingType.Base64 });
   return uri;
+}
+
+// HTML needs the complete document, including closing tags and inline scripts.
+export function readDeliveryHtml(uri: string): Promise<string> {
+  return FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.UTF8 });
 }
 
 // Only the inline preview is bounded. Saving still exports the original cached file.

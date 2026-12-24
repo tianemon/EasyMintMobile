@@ -26,7 +26,8 @@ import { MarkdownView } from '../components/markdown/MarkdownView';
 import type { useMiBo } from '../mibo/useMiBo';
 import type { MiBoPhase } from '../mibo/useMiBo';
 import { pickFiles, pickImages } from '../mibo/pick';
-import { deliveryKind, readDeliveryText, saveDelivery, previewWithViewer, exportDelivery } from '../mibo/delivery';
+import { MiBoHtmlPreview } from '../components/MiBoHtmlPreview';
+import { deliveryKind, readDeliveryHtml, readDeliveryText, saveDelivery, previewWithViewer, exportDelivery } from '../mibo/delivery';
 import { cancelRecording, discardRecording, startRecording, stopRecording, transcribeRecording } from '../voice/voice-input';
 import type { VoicePhase } from '../voice/voice-input';
 import type { Dispatch, SetStateAction } from 'react';
@@ -147,8 +148,8 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
   }, [reactionDraft, reactionTarget]);
   /** 从聊天里的「↪ 话题」跳到任务面板的哪个主题 */
   const [topicJump, setTopicJump] = useState<string>();
-  /** 正在看的交付文件（图片 / 文本）；其余类型用系统只读查看器 */
-  const [preview, setPreview] = useState<{ name: string; uri?: string; id?:string; text?: string; truncated?: boolean }>();
+  /** 正在看的交付文件（图片 / HTML / 文本）；其余类型用系统只读查看器 */
+  const [preview, setPreview] = useState<{ name: string; uri?: string; id?:string; html?: string; text?: string; truncated?: boolean }>();
   const [deliveryNotice, setDeliveryNotice] = useTransientNotice();
   const [voice, setVoice] = useState<VoicePhase>('idle');
   const [voiceError, setVoiceError] = useTransientNotice();
@@ -253,6 +254,11 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
         }
         switch (deliveryKind(name)) {
           case 'image': setPreview({name,uri,id}); break;
+          case 'html': {
+            const html = await readDeliveryHtml(uri);
+            if (stillHere()) setPreview({name,id,html});
+            break;
+          }
           case 'text': {
             const excerpt = await readDeliveryText(uri);
             if (stillHere()) setPreview({name,id,...excerpt});
@@ -527,6 +533,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
             </Pressable>
           </View>
           {!!preview?.uri && <Image source={{ uri: preview.uri }} style={styles.previewImage} resizeMode="contain" />}
+          {preview?.html !== undefined && <MiBoHtmlPreview key={preview.id} html={preview.html} />}
           {preview?.text !== undefined && (
             <ScrollView style={styles.previewScroll} contentContainerStyle={styles.previewContent}>
               {preview.truncated && <Text style={styles.previewLimit}>仅预览前 64 KB，点“保存”可获取完整文件</Text>}

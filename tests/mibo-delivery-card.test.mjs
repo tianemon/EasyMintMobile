@@ -73,11 +73,12 @@ const deliveryModule = ts.transpileModule(readFileSync(new URL('../src/mibo/deli
 function withDeliveryCache() {
   const files=new Map(), reads=[], exports=[];
   const fs={
-    cacheDirectory:'cache://', EncodingType:{Base64:'base64'},
+    cacheDirectory:'cache://', EncodingType:{Base64:'base64',UTF8:'utf8'},
     writeAsStringAsync:async(uri,value,options)=>files.set(uri,Buffer.from(value,options.encoding)),
     readAsStringAsync:async(uri,options)=>{
       reads.push(options);
       const bytes=files.get(uri);assert.ok(bytes);
+      if (options.encoding==="utf8") return bytes.toString("utf8");
       return bytes.subarray(options.position,options.position+options.length).toString(options.encoding);
     },
   };
@@ -129,4 +130,16 @@ test('generated photos open inline only on a connected MiBo, keeping the ordinar
   assert.equal(render(name,load).type,'GeneratedPhoto');
   assert.equal(render(name,undefined).type,'Pressable');
   assert.equal(render('receipt.png',load).type,'Pressable');
+});
+
+test('HTML and HTM open as full pages, and saving still uses the unchanged file',async()=>{
+  const {api, files, reads, exports}=withDeliveryCache();
+  for(const name of ['行程.html','REPORT.HTM','foo.bar.HtMl']) assert.equal(api.deliveryKind(name),'html');
+  for(const name of ['x.html.txt','test.md','test.js']) assert.equal(api.deliveryKind(name),'text');
+  const html='<p>杭州</p>'+' '.repeat(65537)+'<script>document.title="末尾"</script>';
+  files.set('cache://html',Buffer.from(html));
+  assert.equal(await api.readDeliveryHtml('cache://html'),html);
+  assert.equal(reads[0].length,undefined);
+  await api.exportDelivery('cache://html','报表.html');
+  assert.equal(exports[0].data.toString(),html);
 });
