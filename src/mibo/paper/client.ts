@@ -56,7 +56,6 @@ export interface PaperItem {
 export interface PaperView {
   extensions?: Manifest["extensions"];
   items: PaperItem[];
-  agent: boolean;
   ready: boolean;
   connected: boolean;
   generation: string;
@@ -71,7 +70,6 @@ export type Command =
   | { type: "asset-add"; id: string; offset: number; data: string }
   | { type: "asset-read"; asset: AssetRef; offset: number }
   | { type: "sync" }
-  | { type: "preferences"; agent: boolean }
   | { type: "submit"; request: Submission }
   | { type: "withdraw"; id: string }
   | {
@@ -89,7 +87,6 @@ export function emptyView(): PaperView {
     ready: false,
     connected: false,
     generation: "",
-    agent: false,
     busy: false,
     pending: [],
     refreshed: 0,
@@ -155,7 +152,6 @@ export class PaperClient implements PaperPort {
         pending: dirty(c),
         conflict: c.conflict?.doc,
       })),
-      agent: this.state.manifest?.agent ?? false,
       ready: !!this.state.manifest,
       connected: !!this.rpc,
       generation: this.generation || this.state.generation || "",
@@ -261,14 +257,14 @@ export class PaperClient implements PaperPort {
       if (state.manifest && state.manifest.library !== hello.library)
         throw new Error("主机资料库已更换。本机原稿已保留，请重新核对配对。");
       if (state.cursor > hello.cursor) throw new Error("主机版本回退，本机修改已保留。");
-      if (state.manifest && state.manifest.settingsRev >= hello.settingsRev && state.generation === this.generation && same(state.manifest.extensions, hello.extensions))
+      if (state.manifest && state.generation === this.generation && same(state.manifest.extensions, hello.extensions))
         return;
       // Re-read the snapshot when a previously excluded collection reopens.
       const prior = state.manifest?.extensions;
       if (prior && ((!prior.notes && hello.extensions?.notes !== false) ||
           (!prior.journal && hello.extensions?.journal !== false))) state.cursor = 0;
       state.generation = this.generation;
-      if (!state.manifest || state.manifest.settingsRev <= hello.settingsRev) state.manifest = hello;
+      state.manifest = hello;
       return [];
     });
     // A folder/book must arrive before its contents.
@@ -439,15 +435,6 @@ export class PaperClient implements PaperPort {
         });
         this.requestSync(0);
         break;
-      case "preferences": {
-        const rev = this.state.manifest?.settingsRev ?? 0;
-        const settings = await this.call<Manifest>({ action: "preferences", rev, agent: cmd.agent });
-        await this.change((state) => {
-          state.manifest = settings;
-          return [];
-        });
-        break;
-      }
       case "asset-add":
         await this.store.writePart(cmd.id, cmd.offset, cmd.data);
         break;
