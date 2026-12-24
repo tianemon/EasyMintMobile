@@ -127,7 +127,7 @@ export type MintBotTaskState =
 
 export type MintBotTaskSummary = {
   id: string; runId: string; revision: number;
-  kind: 'research' | 'work' | 'session' | 'parent';
+  kind: 'research' | 'work' | 'session' | 'parent' | 'dialogue';
   title: string; instruction: string; state: MintBotTaskState;
   projectId?: string; projectName?: string; roleName?: string; agentId?: string;
   sessionId?: string; paused?: boolean;
