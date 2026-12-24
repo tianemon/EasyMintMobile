@@ -14,6 +14,9 @@ test('native file download pins its selected host and checks bytes without redir
   assert.match(download,/clientFor\(fingerprint\)/);
   assert.match(download,/followRedirects\(false\)\.followSslRedirects\(false\)/);
   assert.match(download,/byteStream\(\)/);
+  assert.match(download,/total\s*>\s*size\.toLong\(\)/);
+  assert.match(download,/readTimeout\(60, TimeUnit\.SECONDS\)/);
+  assert.doesNotMatch(download,/20\s*\*\s*1024\s*\*\s*1024|call\.timeout\(\)/);
   assert.match(download,/total!=size.toLong\(\) \|\| hash!=sha256/);
   assert.match(download,/file.delete\(\)/);
 });

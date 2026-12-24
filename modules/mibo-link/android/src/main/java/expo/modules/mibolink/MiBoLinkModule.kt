@@ -258,15 +258,18 @@ class MiBoLinkModule : Module() {
       val file = java.io.File(context.cacheDir, "mibo-${java.util.UUID.randomUUID()}-$safeName")
       val builder = Request.Builder().url(url).get()
       headers.forEach { (key,value) -> builder.header(key,value) }
-      val call = clientFor(fingerprint).newBuilder().followRedirects(false).followSslRedirects(false).build().newCall(builder.build())
-      call.timeout().timeout(60, TimeUnit.SECONDS)
+      // Time out stalled reads, not a large download that keeps making progress.
+      val call = clientFor(fingerprint).newBuilder()
+        .followRedirects(false).followSslRedirects(false)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build().newCall(builder.build())
       call.enqueue(object:Callback {
         override fun onFailure(call:Call,e:IOException) { file.delete();promise.reject("E_MIBO_DOWNLOAD",e.message,e) }
         override fun onResponse(call:Call,response:Response) {
           try {
             response.use {
               if(!it.isSuccessful) throw IOException("文件下载失败（${it.code}）")
-              if(size<0 || size>20*1024*1024 || !sha256.matches(Regex("[0-9a-f]{64}"))) throw IOException("文件回执无效")
+              if(!size.isFinite() || size < 0 || size > 9_007_199_254_740_991.0 || size % 1.0 != 0.0 || !sha256.matches(Regex("[0-9a-f]{64}"))) throw IOException("文件回执无效")
               val digest=MessageDigest.getInstance("SHA-256")
               var total=0L
               requireNotNull(it.body).byteStream().use { input ->
@@ -276,7 +279,7 @@ class MiBoLinkModule : Module() {
                     val count=input.read(buffer)
                     if(count<0) break
                     total+=count
-                    if(total>size.toLong() || total>20*1024*1024) throw IOException("文件超过大小限制")
+                    if(total > size.toLong()) throw IOException("下载内容超过文件回执声明的大小")
                     digest.update(buffer,0,count);output.write(buffer,0,count)
                   }
                   output.fd.sync()

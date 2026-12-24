@@ -473,7 +473,7 @@ export function useMiBo() {
   /** 草稿附件的缩略图（主机按 id 返回 data URL；不是图片就没有）。 */
   const attachmentImage = useCallback((id: string) => linkRef.current?.rpc<string | undefined>('attachment-image', [id]), []);
 
-  /** 取一份交付文件（headless 主机返回 `{name, base64}`，≤20MB）；传输放宽到 60 秒。 */
+  /** 优先流式下载交付原件；旧主机可回退到内联文本。 */
   const openDelivery = useCallback((id: string) => linkRef.current?.openDelivery(id), []);
 
   /** 已读回执：桌面端要求「窗口可见且滚到底」才发，手机端由调用方在 MiBo 页可见时调用。 */
