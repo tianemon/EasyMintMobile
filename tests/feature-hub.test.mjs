@@ -33,10 +33,11 @@ function mount(){
     '../components/Typography':{Text:'text'},
     '../theme/theme-context':{useThemedStyles:f=>f({}),useTheme:()=>({colors:{}})},
     '../theme/tokens':{fontSize:{},space:{}},
-    './MiBoPackageHost':{usePackageSlot:()=>mibo.entries??[],PackageIconView:'plugin-icon'},
+    './MiBoPackageHost':{usePackages:()=>({directory:appDirectory(),rpc:mibo.packageRpc}),usePackageSlot:()=>mibo.entries??[],PackageIconView:'plugin-icon'},
     '../mibo/mibo-features':registry,'./MiBoPaper':{MiBoPaperModal:'editor'},
   };
   const {FeatureHubScreen}=load('screens/CloudAssetsScreen.tsx',modules);
+  function appDirectory(){return mibo.directory}
   const mibo={active:{instanceId:'A'},view:{extensions:{...registry.featureDefaults}},hostStatus:{access:{manage:true}},
     rpcForPairing:async(pair,action,[change])=>{calls.push([pair,action,change]);return change.enabled;},
     refreshView:async()=>{const change=calls.at(-1)[2];mibo.view.extensions[change.id]=change.enabled;}};
@@ -103,4 +104,19 @@ test("two newly installed pages share the native grid without taking over built-
  assert.equal(app.calls.length,0)
  app.mibo.entries=[]
  assert.equal(app.render().all("tile").filter(t=>t.accessibilityLabel).length,4)
+})
+test("a shipped package is managed by its feature switch and never impersonates a single native tool",async()=>{
+ const app=mount(),requests=[]
+ const shipped={id:"sample",builtin:true,title:"功能扩展",revision:12,enabled:true,installId:"stable",placements:[]}
+ app.mibo.directory={items:[shipped,{...shipped,id:"helper",builtin:false}]}
+ app.mibo.packageRpc=async q=>{requests.push(q);return {enabled:q.request.enabled}}
+ app.mibo.refreshView=async()=>{}
+ app.render().find("header").right.onPress()
+ const switches=app.render().all("switch")
+ assert.equal(switches.length,5)
+ assert.equal(switches.at(-1).accessibilityLabel,"功能扩展")
+ switches.at(-1).onValueChange(false)
+ await new Promise(r=>setImmediate(r))
+ assert.deepEqual(JSON.parse(JSON.stringify(requests)),[{action:"admin",request:{action:"configure",id:"sample",revision:12,enabled:false}}])
+ assert.equal(app.calls.length,0)
 })

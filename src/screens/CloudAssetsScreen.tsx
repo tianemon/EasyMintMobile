@@ -8,7 +8,7 @@ import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { fontSize, space, type ThemeColors } from '../theme/tokens';
 import { miBoFeatures, featureDefaults, type FeatureId } from '../mibo/mibo-features';
 import type { useMiBo } from '../mibo/useMiBo';
-import {usePackageSlot, PackageIconView} from './MiBoPackageHost';
+import {usePackageSlot, usePackages, PackageIconView} from './MiBoPackageHost';
 import { MiBoPaperModal } from './MiBoPaper';
 
 const icons = { FolderOpen, BookHeart, Wallet, NotebookPen };
@@ -25,6 +25,7 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
   const [error, setError] = useState('');
   const cached = useSyncExternalStore(mibo.papers?.subscribe ?? idle, () => mibo.papers?.view().extensions);
   const state = mibo.view?.extensions ?? cached ?? featureDefaults;
+  const {directory,rpc}=usePackages();
   const plugins=usePackageSlot('mibo.features');
   const rows = miBoFeatures.filter(item => state[item.id]);
   const current = rows.find(item => item.id === selected);
@@ -34,13 +35,14 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
     if (!mibo.active || mibo.phase === 'revoked') return onChat();
     select(id);
   }
-  async function toggle(id: FeatureId, enabled: boolean) {
+  async function toggle(id: string, enabled: boolean, revision?:number) {
     const pairing = mibo.active;
     if (!pairing || !canManage || busy) return;
     setBusy(true);
     setError('');
     try {
-      const result = await mibo.rpcForPairing(pairing, 'set-extension', [{ instanceId: pairing.instanceId, id, enabled }]);
+      const result = revision===undefined ? await mibo.rpcForPairing(pairing, 'set-extension', [{ instanceId: pairing.instanceId, id, enabled }])
+        : (await rpc?.<{enabled:boolean}>({action:"admin",request:{action:"configure",id,revision,enabled}}))?.enabled;
       if (result !== enabled) throw new Error('主机未确认修改，请重新连接后再试。');
       await mibo.refreshView();
       mibo.papers?.requestSync(0);
@@ -89,6 +91,13 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
                 onValueChange={value => void toggle(item.id, value)} />
             </View>;
           })}
+          {directory?.items.filter(item=>item.builtin).map(item=>
+            <View key={item.installId} style={styles.row}>
+              <PackageIconView name={item.placements[0]?.icon??"Blocks"} size={23}/>
+              <Text style={[styles.title,styles.grow]}>{item.title}</Text>
+              <Switch accessibilityLabel={item.title} value={item.enabled} disabled={!canManage||busy||!rpc}
+                onValueChange={value=>void toggle(item.id,value,item.revision)}/>
+            </View>)}
           <Text style={styles.hint}>{canManage ? '对当前 MiBo 主机的配对设备生效。关闭会保留内容，已安排的提醒和任务继续执行。'
             : !mibo.hostStatus ? '连接 MiBo 主机后可管理扩展。' : !mibo.view?.extensions ? '请更新 MiBo 主机后管理扩展。' : '请在管理设备上修改扩展。'}</Text>
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}

@@ -132,3 +132,9 @@ test("only verified offline artifacts for this specific pairing are reusable", a
   );
   assert.equal(map.size, 1);
 });
+test("a settings edit keeps the active page, a disable/reactivation starts a new one",()=>{
+ const initial={...entry,activeSince:1}
+ const original={...page,entry:initial}
+ assert.equal(launchAvailable({...dir,items:[{...initial,revision:9}]},original),true)
+ assert.equal(launchAvailable({...dir,items:[{...initial,revision:10,activeSince:10}]},original),false)
+})
