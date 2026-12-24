@@ -27,6 +27,7 @@
     "expo-secure-store": "~57.0.4",
     "expo-sharing": "~57.0.27",
     "expo-splash-screen": "~57.0.9",
+    "expo-sqlite": "~57.0.7",
     "expo-status-bar": "~57.0.1",
     "expo-system-ui": "~57.0.4",
     "lucide-react-native": "^1.91.0",
@@ -37,6 +38,7 @@
     "react-native-safe-area-context": "~5.7.0",
     "react-native-svg": "^15.15.4",
     "react-native-webrtc": "155.0.2",
+    "react-native-webview": "13.16.1",
     "toqr": "0.1.1",
     "zod": "^4.6.5"
   },

@@ -18,13 +18,14 @@ type HeaderProps = {
   onBack?: () => void;
   left?: ReactNode;
   right?: ReactNode;
+  rightSlots?: number;
   onOpenSettings?: () => void;
   chatTint?: boolean;
   contentHeight?: number;
 };
 
 /** 统一页头：左右固定留位，标题不会因一侧多一个操作而偏移。 */
-export function Header({ title, onBack, left, right, onOpenSettings, chatTint, contentHeight = HEADER_HEIGHT }: HeaderProps) {
+export function Header({ title, onBack, left, right, rightSlots, onOpenSettings, chatTint, contentHeight = HEADER_HEIGHT }: HeaderProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeHeaderStyles);
   const backIcon = (color: string) => <ChevronIcon size={HEADER_ICON_SIZE} direction="left" color={color} />;
@@ -40,7 +41,7 @@ export function Header({ title, onBack, left, right, onOpenSettings, chatTint, c
       {typeof title === 'string'
         ? <Text accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>{title}</Text>
         : <View style={styles.titleSlot} pointerEvents="box-none">{title}</View>}
-      <View style={[styles.headerSide, styles.headerRight]} pointerEvents="box-none">
+      <View style={[styles.headerSide, styles.headerRight,rightSlots!==undefined&&{width:38*rightSlots}]} pointerEvents="box-none">
         {right}
         {onOpenSettings && <HeaderAction label="设置" onPress={onOpenSettings} chatIcon={settingsIcon}
           lightIconColor={miboNeutral.light.textSecondary} />}

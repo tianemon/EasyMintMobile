@@ -1,3 +1,5 @@
+import type {PaperClient} from '../mibo/paper/client';
+import {tasks} from '../mibo/paper/model';
 import { uiCopy } from '../components/ui-copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, LayoutAnimation, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -11,11 +13,13 @@ import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { chatInset, fontSize, radius, space } from '../theme/tokens';
 import type { ThemeColors } from '../theme/tokens';
 
-export function MiBoTodos({rpc, phase, supported, revision}: {
+export function MiBoTodos({rpc, phase, supported, revision,papers,openNote}: {
+  papers?:PaperClient;openNote?:(id:string,item:string)=>void;
   rpc: MiBoTodoRpc; phase: MiBoPhase; supported?: boolean; revision: number;
 }) {
   const {colors}=useTheme();
   const styles=useThemedStyles(makeStyles);
+  const [notes,setNotes]=useState(papers?.view().items??[]);
   const [rows,setRows]=useState<MiBoTodo[]>();
   const [completed,setCompleted]=useState(false);
   const [editorMode,setEditorMode]=useState<'create'|MiBoTodo>();
@@ -76,6 +80,11 @@ export function MiBoTodos({rpc, phase, supported, revision}: {
   },[rpc]);
   useEffect(()=>{if(ready)void refresh();else sequence.current++;},[ready, refresh, revision]);
 
+  useEffect(()=>{
+    if(!papers){setNotes([]);return;}
+    setNotes(papers.view().items);
+    return papers.subscribe(()=>setNotes(papers.view().items));
+  },[papers]);
   async function save(change:MiBoTodoChange, fromEditor=false) {
     if(pending.current || !currentReady.current || !rows)return;
     pending.current=true;
@@ -99,8 +108,10 @@ export function MiBoTodos({rpc, phase, supported, revision}: {
   const input=editorMode?todoTextChange(draft,editing):null;
   const newDisabled=!ready||!rows||saving||!!editorMode;
   const visible=rows?.filter(row=>row.completed===completed)??[];
+  const noteRows=notes.flatMap(item=>item.doc.kind==='note'&&!item.doc.trashed?
+    tasks(item.doc.body).filter(t=>t.checked===completed).map(task=>({task,page:item.id,name:item.doc.title||'笔记'})):[]);
   const notice=phase==='connecting'?'正在连接 MiBo…'
-    : phase!=='connected'&&phase!=='needs-model'?'主机未连接，待办暂不可更改'
+    : phase!=='connected'&&phase!=='needs-model'?'主机未连接，独立待办暂不可更改'
     : supported===false?'当前 MiBo 主机版本不支持待办'
     : supported===undefined?'正在读取主机能力…':'';
   return <ScrollView ref={list} style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -138,7 +149,17 @@ export function MiBoTodos({rpc, phase, supported, revision}: {
       </View>
     </View>}
     {!!saveError&&<Text accessibilityLiveRegion="polite" style={styles.error}>{uiCopy(saveError)}</Text>}
-    {rows&&!visible.length&&<Text style={styles.empty}>{completed?'还没有已完成的待办':'没有未完成的待办'}</Text>}
+    {rows&&!visible.length&&!noteRows.length&&<Text style={styles.empty}>{completed?'还没有已完成的待办':'没有未完成的待办'}</Text>}
+    {noteRows.map(({page,name,task})=><View key={page+'/'+task.id} style={styles.row}>
+      <Pressable accessibilityRole="checkbox" accessibilityLabel={task.text} accessibilityState={{checked:task.checked}}
+        style={styles.check} onPress={()=>void papers?.toggle(page,task.id,!task.checked).catch(e=>setSaveError(String(e)))}>
+        <View style={[styles.box,task.checked&&styles.checked]}>{task.checked&&<CheckIcon size={13} color={colors.textInverse}/>}</View>
+      </Pressable>
+      <Pressable accessibilityRole="button" style={styles.note} onPress={()=>openNote?.(page,task.id)}>
+        <Text style={[styles.label,task.checked&&styles.completed]}>{task.text}</Text>
+        <Text style={styles.muted}>{name}</Text>
+      </Pressable>
+    </View>)}
     {visible.map(todo=><View key={todo.id} style={styles.row}>
       <Pressable accessibilityRole="checkbox" accessibilityLabel={todo.text}
         accessibilityState={{checked:todo.completed,disabled:!ready||saving}}
@@ -156,6 +177,7 @@ export function MiBoTodos({rpc, phase, supported, revision}: {
 
 const makeStyles=(colors:ThemeColors)=>StyleSheet.create({
   scroll:{flex:1},
+  note:{flex:1,minWidth:0,paddingVertical:space.s2},
   body:{paddingHorizontal:chatInset,paddingVertical:space.s4,gap:space.s2},
   topRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:space.s2},
   newTouch:{minHeight:44,minWidth:48,justifyContent:'center',alignItems:'stretch'},

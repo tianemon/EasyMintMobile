@@ -96,6 +96,8 @@ export type MintBotView = {
   supportsVoiceHandoff?: boolean;
   supportsContinuousChat?: boolean;
   supportsTodos?: boolean;
+  paperVersion?: 1;
+  paperChange?: string;
   supportsMessageReply?: boolean;
   supportsUserReactions?: boolean;
   queuedRequestIds?: string[];

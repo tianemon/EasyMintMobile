@@ -45,6 +45,7 @@ function mount(reduced = false) {
     '../mibo/useChatVoiceCards':{ useChatVoiceCards:()=>[] }, '../mibo/delivery-card':{ singleFlight:()=>()=>{} },
     '../hooks/useChatDock':{ chatImePlane:(_, children)=>children, useChatDock:()=>({}) }, '../voice/dictation-send':{ dictationComposer:()=>({cancel(){}}) },
     './MiBoTasks':{ MiBoTasks:'tasks' }, './MiBoTodos':{ MiBoTodos:'todos' }, './MiBoChat':{ MiBoChat:'chat' },
+    './MiBoPaper':{ MiBoMore:'more', MiBoPaper:'paper' },
   };
   function load(file) {
     const source=readFileSync(new URL('../src/screens/'+file,import.meta.url),'utf8');
@@ -71,10 +72,27 @@ function mount(reduced = false) {
     const find=type=>nodes.find(n=>n.type===type);
     const header=find('call').render();
     const panel=nodes.find(n=>n.type==='animated'&&n.style?.[2]?.transformOrigin);
-    return { find, panel, press:label=>children(header.left).find(n=>n.label===label).onPress() };
+    return { find, panel, more:children(header.right).find(n=>n.type==='more'),
+      press:label=>children(header.left).find(n=>n.label===label).onPress() };
   }
   return { render, motions, back:()=>back(), reads:()=>reads, mibo };
 }
+
+test('the MiBo right-hand grid opens the appropriate editor and lets it handle back first',()=>{
+  const app=mount();
+  app.mibo.view.paperVersion=1;
+  for (const section of ['notes','journal']){
+    app.render().more.onOpen(section);
+    const paper=app.render().find('paper');
+    assert.equal(paper.section,section);
+    assert.equal(paper.supported,true);
+    paper.back.current=()=>true;
+    assert.equal(app.back(),true);
+    assert.equal(app.render().find('paper').section,section);
+    paper.close();
+    assert.equal(app.render().find('paper'),undefined);
+  }
+});
 
 test('both top-left actions share a native anchored reveal; return keeps chat quiet until the exit finishes',()=>{
   const app=mount();

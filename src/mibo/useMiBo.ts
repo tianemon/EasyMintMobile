@@ -1,3 +1,4 @@
+import { usePaperClient } from './paper/native-store';
 import type {TypedVoiceInput} from './live-direct';
 import { useTransientNotice } from '../components/useTransientNotice';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -518,7 +519,9 @@ export function useMiBo() {
     };
   }, [active, liveEpoch, chatGeneration, hostStatus?.instanceId, hostStatus?.mobilePetProtocol]);
 
+  const papers=usePaperClient(active,linkRef,phase,view?.generation,view?.paperVersion===1,view?.paperChange);
   return {
+    papers,
     watchThrows,
     recovery:phase==='offline'&&recovery?.link===linkRef.current?recovery?.status:undefined,
     restartingService:!!restartPending&&restartPending===linkRef.current,restartService,
