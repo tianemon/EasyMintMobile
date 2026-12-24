@@ -28,7 +28,7 @@ function mount(){
     'react/jsx-runtime':{jsx,jsxs:jsx},
     'react-native':{Pressable:'tile',Modal:'modal',Switch:'switch',ScrollView:'scroll',StyleSheet:{create:x=>x}, View:'view'},
     'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:25,bottom:12})},
-    'lucide-react-native':{BookHeart:'book',NotebookPen:'note',SlidersHorizontal:'manage'},
+    'lucide-react-native':{BookHeart:'book',NotebookPen:'note',Wallet:'wallet',FolderOpen:'folder',SlidersHorizontal:'manage'},
     '../components/Header':{Header:'header',HeaderAction:'action'},
     '../components/Typography':{Text:'text'},
     '../theme/theme-context':{useThemedStyles:f=>f({}),useTheme:()=>({colors:{}})},
@@ -50,6 +50,11 @@ test('third tab has three square launchers, stays in hub on back and goes to cha
   const app=mount();
   const initial=app.render();
   assert.equal(initial.find('header').title,'功能');
+  const library=initial.all('view').find(n=>n.accessibilityLabel==='资料库');
+  assert.equal(library.accessibilityState.disabled,true);
+  assert.equal(library.onPress,undefined);
+  assert.equal(library.style.aspectRatio,1);
+  assert.equal(initial.all('folder').length,1);
   assert.deepEqual(initial.all('tile').map(n=>n.accessibilityLabel),['笔记','手账','记账']);
   for(const [index,id] of ['notes','journal','ledger'].entries()){
     const tile=app.render().all('tile')[index];
