@@ -1,4 +1,5 @@
 import { Asset } from 'expo-asset';
+import { isDevice } from 'expo-device';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, Keyboard, Modal, Pressable, StyleSheet, View } from 'react-native';
@@ -223,8 +224,11 @@ export function MiBoPaper({ client, section, supported, close, back, jump }: Pro
   if (!source) return <ActivityIndicator style={styles.empty} />;
   return (
     <View style={styles.web}>
+      {/* Android's emulated GPU can reuse stale SVG tiles after a resize.
+          Keep hardware acceleration on physical phones. */}
       <WebView
         key={epoch}
+        androidLayerType={!isDevice && section === 'journal' ? 'software' : 'none'}
         style={styles.web}
         ref={web}
         source={source}
