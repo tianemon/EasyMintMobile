@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Search, Settings2, Check, Blocks, Boxes, Wrench, X, RefreshCw } from "lucide-react-native";
+import { Search, Check, Blocks, Boxes, Wrench, X, RefreshCw } from "lucide-react-native";
 import { Modal, View, ScrollView, Pressable, Switch, StyleSheet, Alert } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, TextInput } from "../components/Typography";
@@ -7,35 +7,14 @@ import { Button } from "../components/Button";
 import { ChevronIcon } from "../components/icons";
 import { useTheme, useThemedStyles } from "../theme/theme-context";
 import { fontSize, space, radius, type ThemeColors } from "../theme/tokens";
-import type { ModeChoice, PluginEdit, PluginSettings, PluginGroup, PluginTool } from "../mibo/plugins";
+import type { PluginEdit, PluginSettings, PluginGroup, PluginTool } from "../mibo/plugins";
 
 type Props = {
   id: string;
   revision: number;
   rpc: <T>(id: string | undefined, method: string, args?: unknown[]) => Promise<T> | undefined;
 };
-const names = {
-  inherit: "继承上级",
-  direct: "直接加载",
-  "model-only": "仅模型直调",
-  deferred: "按需搜索",
-  codemode: "代码模式",
-  hidden: "已停用",
-};
-const modes: ModeChoice[] = ["direct", "model-only", "deferred", "codemode"];
-const hints: Record<ModeChoice, string> = {
-  inherit: "自动跟随上一级的设置",
-  direct: "每次请求都提供完整工具定义",
-  "model-only": "允许模型直接调用，不允许脚本调用",
-  deferred: "搜索匹配后加入当前会话",
-  codemode: "通过脚本组合使用，减少中间结果占用",
-};
-type Page =
-  | { kind: "settings" }
-  | { kind: "group"; id: string }
-  | { kind: "tool"; id: string; name: string }
-  | { kind: "mode"; id?: string; name?: string }
-  | { kind: "params" | "versions"; id: string; name: string };
+type Page = { kind: "group"; id: string } | { kind: "tool" | "versions"; id: string; name: string };
 export function MiBoPlugins({ rpc, id, revision }: Props) {
   const [open, set] = useState(false);
   const back = useRef<() => void>(() => set(false));
@@ -131,20 +110,13 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
   const group = page && "id" in page ? data?.groups.find((g) => g.id === page.id) : undefined;
   const tool = page && "name" in page ? group?.tools.find((t) => t.name === page.name) : undefined;
   const builtin = group?.source === "builtin";
-  const groupMode = group?.mode && group.mode !== "inherit" ? group.mode : (data?.defaultMode ?? "direct");
   const title = !page
     ? "插件"
-    : page.kind === "settings"
-      ? "加载设置"
-      : page.kind === "mode"
-        ? "调用方式"
-        : page.kind === "params"
-          ? "参数和定义"
-          : page.kind === "versions"
-            ? "版本记录"
-            : page.kind === "tool"
-              ? "工具详情"
-              : (group?.title ?? "插件详情");
+    : page.kind === "versions"
+      ? "版本记录"
+      : page.kind === "tool"
+        ? "工具详情"
+        : (group?.title ?? "插件详情");
   const groups = data?.groups.filter((g) => g.source !== "builtin" || show) ?? [];
   const openTool = (g: PluginGroup, t: PluginTool) => go({ kind: "tool", id: g.id, name: t.name });
   const sw = (name: string, value: boolean, change: (v: boolean) => void, disabled = false) => (
@@ -174,7 +146,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
         <Text style={s.name}>{t.title}</Text>
         <Text numberOfLines={1} style={s.secondary}>
           {q && !page ? g.title + " · " : ""}
-          {t.effective === "hidden" && t.enabled && g.enabled ? "入口已关闭" : names[t.effective]}
+          {t.enabled && g.enabled && t.effective === "hidden" ? "暂不可用" : t.description}
         </Text>
       </Pressable>
       {g.source !== "builtin" &&
@@ -219,7 +191,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
                   : !g.enabled
                     ? "已停用"
                     : g.tools.length
-                      ? g.tools.filter((t) => t.effective !== "hidden").length + " / " + g.tools.length + " 已启用"
+                      ? g.tools.filter((t) => t.enabled).length + " / " + g.tools.length + " 已启用"
                       : "还没有工具"}
             </Text>
           </View>
@@ -237,41 +209,6 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
       </View>
     );
   };
-  const picker = () => {
-    const parent = tool ? groupMode : data!.defaultMode;
-    const current = tool?.mode ?? group?.mode ?? data!.defaultMode;
-    const options = group ? ["inherit" as const, ...modes] : modes;
-    return (
-      <>
-        <Text style={s.section}>{tool?.title ?? group?.title ?? "全局默认"}</Text>
-        <View style={s.card}>
-          {options.map((v) => (
-            <Pressable
-              key={v}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: v === current, disabled: busy }}
-              disabled={busy}
-              style={({ pressed }) => [s.row, pressed && s.pressed]}
-              onPress={() => {
-                if (v !== current) {
-                  if (group) edit({ scope: tool ? "tool" : "plugin", plugin: group.id, name: tool?.name, mode: v });
-                  else if (v !== "inherit") edit({ scope: "settings", defaultMode: v });
-                }
-                pop();
-              }}
-            >
-              <View style={s.body}>
-                <Text style={s.name}>{v === "inherit" ? "继承 · " + names[parent] : names[v]}</Text>
-                <Text style={s.secondary}>{hints[v]}</Text>
-              </View>
-              {current === v && <Check color={colors.accent} size={19} />}
-            </Pressable>
-          ))}
-        </View>
-        <Text style={s.footer}>选择按需搜索或代码模式会自动打开相应入口。代码模式允许脚本组合调用兼容工具。</Text>
-      </>
-    );
-  };
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <View style={s.entry}>
@@ -282,15 +219,11 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
         <Pressable
           accessibilityRole="button"
           style={s.icon}
-          accessibilityLabel={page ? "刷新" : "加载设置"}
+          accessibilityLabel="刷新"
           disabled={busy}
-          onPress={() => (page ? void load() : go({ kind: "settings" }))}
+          onPress={() => void load()}
         >
-          {page ? (
-            <RefreshCw size={18} color={colors.textSecondary} />
-          ) : (
-            <Settings2 size={21} color={colors.textPrimary} />
-          )}
+          <RefreshCw size={18} color={colors.textSecondary} />
         </Pressable>
       </View>
       <ScrollView
@@ -312,8 +245,8 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
                 <Search size={17} color={colors.textSecondary} />
                 <TextInput
                   style={s.input}
-                  placeholder="搜索插件或工具"
-                  accessibilityLabel="搜索插件或工具"
+                  placeholder="筛选插件或工具"
+                  accessibilityLabel="筛选插件或工具"
                   placeholderTextColor={colors.textSecondary}
                   value={query}
                   onChangeText={filter}
@@ -352,32 +285,12 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
                 {!q && groups.filter((g) => g.source === "builtin").map(groupCard)}
               </View>
             </>
-          ) : page.kind === "settings" ? (
-            <>
-              <View style={s.card}>{row("默认调用方式", () => go({ kind: "mode" }), names[data.defaultMode])}</View>
-              <Text style={s.footer}>只影响选择了继承的自建工具和外接插件。</Text>
-              <Text style={s.section}>工具入口</Text>
-              <View style={s.card}>
-                {toggleRow("工具搜索", data.search, (search) => edit({ scope: "settings", search }))}
-                {toggleRow("代码模式", data.code, (code) => edit({ scope: "settings", code }))}
-              </View>
-              <Text style={s.footer}>
-                工具搜索会按需加载匹配项。代码模式允许脚本调用兼容工具，包括延迟工具。关闭入口会暂停依赖它的工具，保留原配置。
-              </Text>
-            </>
-          ) : page.kind === "mode" && (!page.id || group) && (!page.name || tool) ? (
-            picker()
           ) : page.kind === "group" && group ? (
             <>
               {!builtin && (
                 <View style={s.card}>
                   {toggleRow("启用插件", group.enabled, (enabled) =>
                     edit({ scope: "plugin", plugin: group.id, enabled }),
-                  )}
-                  {row(
-                    "默认调用方式",
-                    () => go({ kind: "mode", id: group.id }),
-                    group.mode === "inherit" ? "继承 · " + names[groupMode] : names[groupMode],
                   )}
                 </View>
               )}
@@ -389,13 +302,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
             </>
           ) : group && tool ? (
             <>
-              {page.kind === "params" ? (
-                <View style={s.card}>
-                  <Text selectable style={s.code}>
-                    {JSON.stringify(tool.parameters, null, 2)}
-                  </Text>
-                </View>
-              ) : page.kind === "versions" ? (
+              {page.kind === "versions" ? (
                 <>
                   <Text style={s.footer}>当前版本 {tool.revision}，恢复历史定义会生成新版本。</Text>
                   <View style={s.card}>
@@ -428,11 +335,6 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
               ) : (
                 <>
                   <Text style={s.toolTitle}>{tool.title}</Text>
-                  {tool.title !== tool.name && (
-                    <Text selectable style={s.footer}>
-                      {tool.name}
-                    </Text>
-                  )}
                   <Text style={s.description}>{tool.description}</Text>
                   <View style={s.card}>
                     {!builtin &&
@@ -442,19 +344,10 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
                         (enabled) => edit({ scope: "tool", plugin: group.id, name: tool.name, enabled }),
                         !group.enabled,
                       )}
-                    {builtin ? (
-                      <View style={s.row}>
-                        <Text style={s.label}>调用方式</Text>
-                        <Text style={s.secondary}>{names[tool.effective]}</Text>
-                      </View>
-                    ) : (
-                      row(
-                        "调用方式",
-                        () => go({ kind: "mode", id: group.id, name: tool.name }),
-                        tool.mode === "inherit" ? "继承 · " + names[groupMode] : names[tool.mode],
-                      )
+                    {builtin && <Text style={s.footer}>内置工具 · 只读</Text>}
+                    {tool.enabled && group.enabled && tool.effective === "hidden" && (
+                      <Text style={s.footer}>暂不可用，请在桌面端检查插件设置。</Text>
                     )}
-                    {row("参数和定义", () => go({ kind: "params", id: group.id, name: tool.name }))}
                     {!!tool.revision &&
                       row(
                         "版本记录",
@@ -492,7 +385,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
           ))}
         {(busy || saved) && (
           <Text accessibilityLiveRegion="polite" style={s.footer}>
-            {busy ? "正在保存…" : "已保存到主机，下次请求生效。"}
+            {busy ? "正在保存…" : "已保存到主机。"}
           </Text>
         )}
       </ScrollView>
@@ -546,7 +439,6 @@ const styles = (c: ThemeColors) =>
       marginBottom: space.s6,
     },
     toolTitle: { fontSize: fontSize.xl, color: c.textPrimary, fontWeight: "600", marginHorizontal: space.s3 },
-    code: { color: c.textPrimary, fontSize: fontSize.sm, padding: space.s3 },
     error: { color: c.danger, fontSize: fontSize.sm, flex: 1 },
     search: {
       paddingHorizontal: space.s3,
