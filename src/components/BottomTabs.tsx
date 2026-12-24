@@ -20,7 +20,7 @@ const TAB_INDICES = [0, 1, 2];
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'mibo', label: 'MiBo' },
   { key: 'project', label: '项目' },
-  { key: 'cloud-assets', label: '云端资产' },
+  { key: 'cloud-assets', label: '功能' },
 ];
 
 type BottomTabsProps = {
@@ -35,7 +35,7 @@ type BottomTabsProps = {
 };
 
 /**
- * 全局底部切换栏：MiBo / 项目 / 云端资产。
+ * 全局底部切换栏：MiBo / 项目 / 功能。
  *
  * 绝对定位在内容上方；把实测高度通知页面，用来避让输入卡与列表的悬浮按钮。
  * 切换不销毁另一侧的状态——项目侧的页面层级与会话运行态都留在 App 的状态里。

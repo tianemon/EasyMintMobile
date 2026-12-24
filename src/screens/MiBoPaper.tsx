@@ -2,16 +2,18 @@ import { Asset } from 'expo-asset';
 import { isDevice } from 'expo-device';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ActivityIndicator, Keyboard, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { BookHeart, Ellipsis, NotebookPen } from 'lucide-react-native';
-import { HeaderAction, HEADER_ACTION_ICON_SIZE } from '../components/Header';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { miBoFeatures } from '../mibo/mibo-features';
+import type { useMiBo } from '../mibo/useMiBo';
+import { Header } from '../components/Header';
 import { Text } from '../components/Typography';
 import { exportDelivery, saveDelivery } from '../mibo/delivery';
 import type { Command, PaperClient, PaperView } from '../mibo/paper/client';
 import type { Section } from '../mibo/paper/model';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
-import { radius, type ThemeColors } from '../theme/tokens';
+import { type ThemeColors } from '../theme/tokens';
 
 const editorOrigin = 'https://mibo-paper.invalid/';
 async function readEditor() {
@@ -20,51 +22,34 @@ async function readEditor() {
   return FileSystem.readAsStringAsync(local.localUri);
 }
 
-export function MiBoMore({ top, onOpen }: { top: number; onOpen: (key: Section) => void }) {
+export function MiBoPaperModal({ mibo, section, close, onChat, jump }: {
+  mibo: ReturnType<typeof useMiBo>;
+  section: Section;
+  close: () => void;
+  onChat: () => void;
+  jump?: { id: string; item: string };
+}) {
+  const back = useRef<(() => boolean) | null>(null);
+  const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const styles = useThemedStyles(makeStyles);
-  const [open, set] = useState(false);
+  const goBack = () => { if (!back.current?.()) close(); };
+  const feature = miBoFeatures.find(item => item.id === section)!;
   return (
-    <>
-      <HeaderAction
-        label="更多"
-        onPress={() => {
-          Keyboard.dismiss();
-          set(true);
-        }}
-        chatIcon={(color) => <Ellipsis color={color} size={HEADER_ACTION_ICON_SIZE} strokeWidth={2} />}
-      />
-      {open && (
-        <Modal transparent animationType="fade" statusBarTranslucent visible onRequestClose={() => set(false)}>
-          <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="收起更多" onPress={() => set(false)} />
-          <View style={[styles.menu, { top }]} accessibilityViewIsModal>
-            {(['notes', 'journal'] as const).map((section) => {
-              const Icon = section === 'notes' ? NotebookPen : BookHeart;
-              const label = section === 'notes' ? '笔记' : '手账';
-              return (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                  key={section}
-                  style={({ pressed }) => [styles.item, pressed && styles.pressed]}
-                  onPress={() => {
-                    set(false);
-                    onOpen(section);
-                  }}
-                >
-                  <Icon size={24} color={section === 'notes' ? colors.accent : colors.warning} strokeWidth={1.8} />
-                  <Text style={styles.label}>{label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </Modal>
-      )}
-    </>
+    <Modal visible animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={goBack}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.content }}>
+        <View style={{ flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom }}>
+          <Header title={feature.title} onBack={goBack} />
+          <MiBoPaper key={[mibo.active?.instanceId, mibo.active?.deviceId, section].join(':')}
+            section={section} back={back} client={mibo.papers} jump={jump}
+            supported={mibo.view ? mibo.view.paperVersion === 1 : undefined} close={close} onChat={onChat} />
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
 
 type Props = {
+  onChat: () => void;
   client?: PaperClient;
   section: Section;
   supported?: boolean;
@@ -79,7 +64,7 @@ function sectionView(view: PaperView, section: Section) {
   const ids = new Set(items.map((i) => i.id));
   return { ...view, items, pending: view.pending.filter((req) => ids.has(req.page)) };
 }
-export function MiBoPaper({ client, section, supported, close, back, jump }: Props) {
+function MiBoPaper({ client, section, supported, close, back, jump, onChat }: Props) {
   const { colors, effectiveMode } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const web = useRef<WebView>(null);
@@ -177,6 +162,7 @@ export function MiBoPaper({ client, section, supported, close, back, jump }: Pro
       setLoaded(true);
       return;
     }
+    if (message.type === 'chat') { onChat(); return; }
     if (message.type === 'close') {
       close();
       return;
@@ -258,23 +244,6 @@ export function MiBoPaper({ client, section, supported, close, back, jump }: Pro
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    menu: {
-      position: 'absolute',
-      right: 12,
-      width: 196,
-      padding: 8,
-      flexDirection: 'row',
-      gap: 4,
-      backgroundColor: colors.card,
-      elevation: 8,
-      shadowColor: colors.textPrimary,
-      shadowOpacity: 0.1,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-      borderRadius: radius.lg,
-    },
-    item: { flex: 1, minHeight: 76, gap: 8, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg },
-    pressed: { backgroundColor: colors.surfaceHover },
     label: { fontSize: 14, color: colors.textPrimary },
     retry: { color: colors.accent, padding: 12 },
     web: { flex: 1, backgroundColor: colors.content },

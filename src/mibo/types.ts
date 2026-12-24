@@ -7,6 +7,7 @@
 
 /** 主机侧能力（`miboCapabilities` 的键全集） */
 export type MiBoCapability =
+  | import('./mibo-features').FeatureId
   | 'project-read' | 'project-work' | 'dispatch' | 'web' | 'memory' | 'schedule'
   | 'memory-maintenance' | 'follow-up' | 'automatic-discovery' | 'idle-compaction' | 'host-info';
 
@@ -97,6 +98,7 @@ export type MintBotView = {
   supportsContinuousChat?: boolean;
   supportsTodos?: boolean;
   paperVersion?: 1;
+  extensions?: Record<import('./mibo-features').FeatureId, boolean>;
   paperChange?: string;
   supportsMessageReply?: boolean;
   supportsUserReactions?: boolean;

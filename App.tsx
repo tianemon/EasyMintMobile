@@ -687,7 +687,8 @@ function AppContent() {
     </Animated.View>
   </SafeAreaProvider>;
 
-  const cloudTab = <FeatureHubScreen bottomInset={bottomNavHeight} />;
+  const cloudTab = <FeatureHubScreen key={mibo.active?.deviceId} bottomInset={bottomNavHeight}
+    mibo={mibo} onChat={() => setTab('mibo')} />;
   const miboTab = <MiBoScreen pcConnected={connection === 'connected'} hasPc={!!devices.length} onProjects={() => { setPage('home'); setTab('project'); }} onOpenChannel={openChannel} mibo={mibo} onScan={openScanner} bottomInset={bottomNavHeight} registerBack={registerMiBoBack} onOpenSettings={openGeneralSettings} onOpenMiBoSettings={openMiBoSettings} coveredBySettings={settingsSection !== null}
     sharedText={sharedText} draft={miBoDraft} onDraftChange={setMiBoDraft}
     onSharedTextConsumed={() => setSharedText(undefined)} />;

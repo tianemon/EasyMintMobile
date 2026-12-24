@@ -132,7 +132,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   const mounted = mountBottomTabs();
   const { tabs, pill, badges, motion, centers } = mounted.render();
-  assert.deepEqual(tabs.map(tab => tab.accessibilityLabel), ['MiBo','项目','云端资产']);
+  assert.deepEqual(tabs.map(tab => tab.accessibilityLabel), ['MiBo','项目','功能']);
   assert.deepEqual(tabs.map(tab => tab.children.type), ['mibo-icon','project-icon','cloud-assets-icon']);
   assert.equal(tabs[0].children.style, undefined);
   assert.equal(badges[0].children.children, '99+');
@@ -158,7 +158,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(mounted.anims.at(-1).toValue, 2);
   assert.equal(mounted.anims.at(-1).useNativeDriver, true);
   assert.doesNotMatch(app, /<BottomTabs[^>]*miboStyle=/);
-  assert.match(app, /const cloudTab = <FeatureHubScreen bottomInset=\{bottomNavHeight\} \/>/);
+  assert.match(app, /const cloudTab = <FeatureHubScreen[^>]*bottomInset=\{bottomNavHeight\}\s+mibo=\{mibo\}/);
   assert.match(app, /if \(tab === 'cloud-assets'\) \{\s+setTab\('mibo'\);/);
   assert.match(app, /scenes=\{\{ mibo: miboTab, project: projectTab, 'cloud-assets': cloudTab \}\}/);
 });

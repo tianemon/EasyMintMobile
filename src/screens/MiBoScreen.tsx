@@ -16,7 +16,7 @@ import { AmbientBackground } from '../components/AmbientBackground';
 import { ChatJumpButton } from '../components/ChatJumpButton';
 import { ChevronIcon, Icon, MiBoTodosIcon, TasksIcon } from '../components/icons';
 import { FloatingHeader, Header, HeaderAction, HEADER_HEIGHT, HEADER_ICON_SIZE, HEADER_ACTION_ICON_SIZE } from '../components/Header';
-import { Alert, ActivityIndicator, Animated, Keyboard, KeyboardAvoidingView, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ActivityIndicator, Animated, Keyboard, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReactionPicker, UserMessageMenu, type MessageMenuPoint } from '../components/MiBoMessageActions';
@@ -42,12 +42,12 @@ import { useChatVoiceCards } from '../mibo/useChatVoiceCards';
 import { useMiBoPanel } from './useMiBoPanel';
 import { MiBoTasks } from './MiBoTasks';
 import { MiBoTodos } from './MiBoTodos';
-import { MiBoMore, MiBoPaper } from './MiBoPaper';
+import { MiBoPaperModal } from './MiBoPaper';
 import type { MiBoTaskDetail } from './MiBoTasks';
 
 const noReadReceipts = new Set<string>();
 
-type Segment = 'chat' | 'tasks' | 'todos' | 'notes' | 'journal';
+type Segment = 'chat' | 'tasks' | 'todos';
 
 // 保留倒置列表的原生滚动位置。退到后台的第一帧先解绑抛接，之后不再投递新消息或触发贴底。
 const Transcript = memo(function Transcript({ children }: { active: boolean; children: ReactNode }) {
@@ -267,9 +267,8 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
     });
   }, [mibo.openDelivery,scope,actionOnce,fetchOnce]);
   /** 任务详情提到这里：返回键要能先关它（MiBoTasks 内部持有的话，App 的返回键看不见） */
-  const paperPanel=segment==="notes" || segment==="journal";
-  const paperBack=useRef<(()=>boolean)|null>(null);
   const [jump,setJump]=useState<{id:string;item:string}>();
+  useEffect(() => { setJump(undefined); }, [instanceId, mibo.active?.deviceId, mibo.view?.extensions?.notes]);
   const [taskDetail, setTaskDetail] = useState<MiBoTaskDetail>();
   const detailRef = useRef(taskDetail);
   detailRef.current = taskDetail;
@@ -280,17 +279,13 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
     setSegment(next);
   }, []);
   const goBack = useCallback(() => {
-    if (paperPanel){
-      if(!paperBack.current?.())setSegment('chat');
-      return true;
-    }
     if (detailRef.current) { setTaskDetail(undefined); return true; }
     if (!pageRef.current) return false;
     Keyboard.dismiss();
     setTopicJump(undefined);
     setSegment('chat');
     return true;
-  }, [paperPanel]);
+  }, []);
 
   useLayoutEffect(() => {
     registerBack?.(() => {
@@ -426,23 +421,15 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
             {page.displayed === 'todos' && (
               <MiBoTodos key={instanceId + ':' + mibo.active?.deviceId} rpc={phoneRpc}
                 phase={mibo.phase} supported={mibo.view ? mibo.view.supportsTodos === true : undefined}
-                papers={mibo.papers} openNote={(id,item)=>{setJump({id,item});openPage('notes');}}
+                papers={mibo.view?.extensions?.notes === false ? undefined : mibo.papers} openNote={(id,item)=>setJump({id,item})}
                 revision={mibo.revision} />
             )}
           </Animated.View>
         )}
       </BlurTargetView>
-      {(segment==='notes'||segment==='journal') && <Modal visible animationType="fade"
-        statusBarTranslucent navigationBarTranslucent onRequestClose={goBack}>
-        <KeyboardAvoidingView behavior="padding" style={[commonStyles.fill,{backgroundColor:colors.content}]}>
-          <View style={[commonStyles.fill,{paddingTop:insets.top,paddingBottom:insets.bottom}]}>
-          <Header title={segment==='notes'?'笔记':'手账'} onBack={goBack}/>
-          <MiBoPaper key={[instanceId,mibo.active?.deviceId,segment].join(':')} section={segment} back={paperBack}
-            supported={mibo.view ? mibo.view.paperVersion===1:undefined} client={mibo.papers} jump={jump}
-            close={()=>setSegment('chat')}/>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>}
+      {jump && segment === 'todos' && mibo.view?.extensions?.notes !== false &&
+        <MiBoPaperModal mibo={mibo} section="notes" jump={jump} close={() => setJump(undefined)}
+          onChat={() => { setJump(undefined); setSegment('chat'); }} />}
       <MiBoLiveCall typedSink={typedSink} instanceId={instanceId} key={instanceId+":"+mibo.view?.generation} rpc={phoneRpc} visible={page.showUnderlay}
         canCall={mibo.phase==='connected'} openSettings={onOpenMiBoSettings}
         render={(action, panel) => <FloatingHeader contentHeight={headerHeight} chatTint={segment === 'chat'} topInset={insets.top} blurTarget={blurTarget}
@@ -464,11 +451,10 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
               </HeaderAction>
             </Animated.View>}
           </>}
-          rightSlots={action&&onOpenSettings?3:2}
+          rightSlots={action && onOpenSettings ? 2 : 1}
           right={<Animated.View style={[styles.chatActions,page.underlay]} pointerEvents={chatActive ? 'auto' : 'none'}
             accessibilityElementsHidden={!chatActive} importantForAccessibility={chatActive ? 'auto' : 'no-hide-descendants'}>
             {action}
-            <MiBoMore top={bodyTop+4} onOpen={which=>{setJump(undefined);openPage(which);}}/>
           </Animated.View>}
           onOpenSettings={onOpenSettings} />} />
       {/* The button must be outside its own native backdrop target. */}

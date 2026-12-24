@@ -1,23 +1,106 @@
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { BookHeart, NotebookPen, SlidersHorizontal } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Header } from '../components/Header';
+import { Header, HeaderAction, HEADER_ACTION_ICON_SIZE } from '../components/Header';
 import { Text } from '../components/Typography';
-import { useThemedStyles } from '../theme/theme-context';
+import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { fontSize, space, type ThemeColors } from '../theme/tokens';
+import { miBoFeatures, featureDefaults, type FeatureId } from '../mibo/mibo-features';
+import type { useMiBo } from '../mibo/useMiBo';
+import { MiBoPaperModal } from './MiBoPaper';
 
-export function FeatureHubScreen({ bottomInset }: { bottomInset: number }) {
-  const { top } = useSafeAreaInsets();
+const icons = { BookHeart, NotebookPen };
+const idle = () => () => {};
+type Props = { bottomInset: number; mibo: ReturnType<typeof useMiBo>; onChat: () => void };
+
+export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
+  const { top, bottom } = useSafeAreaInsets();
   const styles = useThemedStyles(makeStyles);
+  const { colors } = useTheme();
+  const [selected, select] = useState<FeatureId>();
+  const [manage, setManage] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const cached = useSyncExternalStore(mibo.papers?.subscribe ?? idle, () => mibo.papers?.view().extensions);
+  const state = mibo.view?.extensions ?? cached ?? featureDefaults;
+  const rows = miBoFeatures.filter(item => state[item.id]);
+  const current = rows.find(item => item.id === selected);
+  const canManage = !!mibo.view?.extensions && !!mibo.hostStatus?.access.manage;
+  useEffect(() => { if (!current) select(undefined); }, [current]);
+  function open(id: FeatureId) {
+    if (!mibo.active || mibo.phase === 'revoked') return onChat();
+    select(id);
+  }
+  async function toggle(id: FeatureId, enabled: boolean) {
+    const pairing = mibo.active;
+    if (!pairing || !canManage || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await mibo.rpcForPairing(pairing, 'set-extension', [{ instanceId: pairing.instanceId, id, enabled }]);
+      if (result !== enabled) throw new Error('主机未确认修改，请重新连接后再试。');
+      await mibo.refreshView();
+      mibo.papers?.requestSync(0);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally { setBusy(false); }
+  }
   return <View style={[styles.page, { paddingTop: top, paddingBottom: bottomInset }]}>
-    <Header title="功能" />
-    <View style={styles.empty}>
-      <Text style={styles.hint}>更多功能即将上线</Text>
-    </View>
+    <Header title="功能" right={<HeaderAction label="管理扩展" onPress={() => { setError(''); setManage(true); }}>
+      <SlidersHorizontal size={HEADER_ACTION_ICON_SIZE} color={colors.textPrimary} />
+    </HeaderAction>} />
+    <ScrollView contentContainerStyle={styles.grid}>
+      {rows.map(item => {
+        const Icon = icons[item.icon];
+        return <View key={item.id} style={styles.cell}>
+          <Pressable accessibilityRole="button" accessibilityLabel={item.title} onPress={() => open(item.id)}
+            style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
+            <Icon size={34} color={colors[item.tone]} strokeWidth={1.7} />
+            <Text style={styles.title}>{item.title}</Text>
+          </Pressable>
+        </View>;
+      })}
+      {!rows.length && <Pressable accessibilityRole="button" onPress={() => setManage(true)} style={styles.empty}>
+        <SlidersHorizontal color={colors.textSecondary} size={22} /><Text style={styles.title}>管理扩展</Text>
+      </Pressable>}
+    </ScrollView>
+    {current?.surface === 'paper' && <MiBoPaperModal mibo={mibo} section={current.id}
+      close={() => select(undefined)} onChat={() => { select(undefined); onChat(); }} />}
+    {manage && <Modal visible statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={() => setManage(false)}>
+      <View style={[styles.page, { paddingTop: top, paddingBottom: bottom }]}>
+        <Header title="管理扩展" onBack={() => setManage(false)} />
+        <ScrollView contentContainerStyle={styles.settings}>
+          {miBoFeatures.map(item => {
+            const Icon = icons[item.icon];
+            return <View key={item.id} style={styles.row}>
+              <Icon size={23} color={colors[item.tone]} />
+              <Text style={[styles.title, styles.grow]}>{item.title}</Text>
+              <Switch accessibilityLabel={item.title} value={state[item.id]} disabled={!canManage || busy}
+                onValueChange={value => void toggle(item.id, value)} />
+            </View>;
+          })}
+          <Text style={styles.hint}>{canManage ? '对当前 MiBo 主机的配对设备生效。关闭会保留内容，已安排的提醒和任务继续执行。'
+            : !mibo.hostStatus ? '连接 MiBo 主机后可管理扩展。' : !mibo.view?.extensions ? '请更新 MiBo 主机后管理扩展。' : '请在管理设备上修改扩展。'}</Text>
+          {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        </ScrollView>
+      </View>
+    </Modal>}
   </View>;
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  page: { flex: 1 },
-  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: space.s4 },
-  hint: { color: colors.textMuted, fontSize: fontSize.body, textAlign: 'center' },
+  page: { flex: 1, backgroundColor: colors.content },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', padding: space.s3, width: '100%', maxWidth: 620, alignSelf: 'center' },
+  cell: { width: '50%', padding: space.s2 },
+  tile: { aspectRatio: 1, width: '100%', backgroundColor: colors.card, borderRadius: 20,
+    alignItems: 'center', justifyContent: 'center', gap: space.s3 },
+  pressed: { backgroundColor: colors.surfaceHover },
+  title: { color: colors.textPrimary, fontSize: fontSize.md, fontWeight: '600' },
+  settings: { padding: space.s4, gap: space.s3 },
+  row: { flexDirection: 'row', alignItems: 'center', padding: space.s4, gap: space.s3, backgroundColor: colors.card, borderRadius: 16 },
+  grow: { flex: 1 },
+  empty: { alignItems: 'center', width: '100%', gap: space.s3, padding: space.s8 },
+  hint: { fontSize: fontSize.body, lineHeight: 22, color: colors.textSecondary },
+  error: { color: colors.danger },
 });
