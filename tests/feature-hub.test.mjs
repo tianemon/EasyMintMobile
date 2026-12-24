@@ -15,7 +15,7 @@ function load(file, modules={}) {
   vm.runInNewContext(outputText,{exports,require:n=>modules[n]});
   return exports;
 }
-const registry=load('mibo/mibo-features.ts',Object.fromEntries(['notes','journal','ledger'].map(id=>[
+const registry=load('mibo/mibo-features.ts',Object.fromEntries(['notes','journal','ledger','library'].map(id=>[
   '../extensions/'+id+'/manifest', load('extensions/'+id+'/manifest.ts')
 ])));
 function mount(){
@@ -46,17 +46,13 @@ function mount(){
   }
   return {render,mibo,calls,chats:()=>chats};
 }
-test('third tab has three square launchers, stays in hub on back and goes to chat only on request',()=>{
+test('third tab has four square launchers, stays in hub on back and goes to chat only on request',()=>{
   const app=mount();
   const initial=app.render();
   assert.equal(initial.find('header').title,'功能');
-  const library=initial.all('view').find(n=>n.accessibilityLabel==='资料库');
-  assert.equal(library.accessibilityState.disabled,true);
-  assert.equal(library.onPress,undefined);
-  assert.equal(library.style.aspectRatio,1);
   assert.equal(initial.all('folder').length,1);
-  assert.deepEqual(initial.all('tile').map(n=>n.accessibilityLabel),['笔记','手账','记账']);
-  for(const [index,id] of ['notes','journal','ledger'].entries()){
+  assert.deepEqual(initial.all('tile').map(n=>n.accessibilityLabel),['笔记','手账','记账','资料库']);
+  for(const [index,id] of ['notes','journal','ledger','library'].entries()){
     const tile=app.render().all('tile')[index];
     assert.equal(tile.style({pressed:false})[0].aspectRatio,1);
     tile.onPress();
@@ -74,16 +70,16 @@ test('turning off all retains management, disabling one leaves the other availab
   const app=mount();
   const manage=()=>app.render().find('header').right.onPress();
   manage();
-  for(const i of [0,1,2]) {
+  for(const i of [0,1,2,3]) {
     app.render().all('switch')[i].onValueChange(false);
     await new Promise(r=>setImmediate(r));
     assert.equal(app.calls.at(-1)[0],app.mibo.active);
     assert.equal(app.calls.at(-1)[1],'set-extension');
-    assert.equal(app.render().all('tile').filter(n=>n.accessibilityLabel).length,2-i);
+    assert.equal(app.render().all('tile').filter(n=>n.accessibilityLabel).length,3-i);
   }
   app.render().find('modal').onRequestClose();
   app.render().find('tile').onPress();
-  assert.equal(app.render().all('switch').length,3);
+  assert.equal(app.render().all('switch').length,4);
   app.mibo.hostStatus.access.manage=false;
   assert(app.render().all('switch').every(s=>s.disabled));
   app.mibo.hostStatus.access.manage=true;

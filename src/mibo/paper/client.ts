@@ -74,7 +74,7 @@ export type Command =
   | { type: "withdraw"; id: string }
   | {
       type: "remote";
-      query: Extract<PaperRequest, { action: "previous" | "jobs" | "cancel" | "plan" | "deliveries" | "import" | "ledger" }>;
+      query: Extract<PaperRequest, { action: "previous" | "jobs" | "cancel" | "plan" | "deliveries" | "import" | "ledger" | "library" }>;
     };
 export interface PaperPort {
   view: () => PaperView;

@@ -10,7 +10,7 @@ import { miBoFeatures, featureDefaults, type FeatureId } from '../mibo/mibo-feat
 import type { useMiBo } from '../mibo/useMiBo';
 import { MiBoPaperModal } from './MiBoPaper';
 
-const icons = { BookHeart, Wallet, NotebookPen };
+const icons = { FolderOpen, BookHeart, Wallet, NotebookPen };
 const idle = () => () => {};
 type Props = { bottomInset: number; mibo: ReturnType<typeof useMiBo>; onChat: () => void };
 
@@ -64,13 +64,6 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
       {!rows.length && <Pressable accessibilityRole="button" onPress={() => setManage(true)} style={styles.empty}>
         <SlidersHorizontal color={colors.textSecondary} size={22} /><Text style={styles.title}>管理扩展</Text>
       </Pressable>}
-      <View style={styles.cell}>
-        <View accessible accessibilityRole="button" accessibilityLabel="资料库" accessibilityState={{ disabled: true }}
-          accessibilityHint="暂未开放" style={styles.tile}>
-          <FolderOpen size={34} color={colors.textMuted} strokeWidth={1.7} />
-          <Text style={[styles.title, styles.pendingTitle]}>资料库</Text>
-        </View>
-      </View>
     </ScrollView>
     {current?.surface === 'paper' && <MiBoPaperModal mibo={mibo} section={current.id}
       close={() => select(undefined)} onChat={() => { select(undefined); onChat(); }} />}
@@ -102,7 +95,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   cell: { width: '50%', padding: space.s2 },
   tile: { aspectRatio: 1, width: '100%', backgroundColor: colors.card, borderRadius: 20,
     alignItems: 'center', justifyContent: 'center', gap: space.s3 },
-  pendingTitle: { color: colors.textMuted },
   pressed: { backgroundColor: colors.surfaceHover },
   title: { color: colors.textPrimary, fontSize: fontSize.md, fontWeight: '600' },
   settings: { padding: space.s4, gap: space.s3 },

@@ -59,7 +59,7 @@ type Props = {
 };
 function sectionView(view: PaperView, section: Section) {
   const items = view.items.filter(
-    (item) => section !== 'ledger' && (item.doc.kind === 'note' || item.doc.kind === 'folder') === (section === 'notes'),
+    (item) => section !== 'library' && section !== 'ledger' && (item.doc.kind === 'note' || item.doc.kind === 'folder') === (section === 'notes'),
   );
   const ids = new Set(items.map((i) => i.id));
   return { ...view, items, pending: view.pending.filter((req) => ids.has(req.page)) };
