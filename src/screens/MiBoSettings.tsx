@@ -1,3 +1,4 @@
+import {MiBoPlugins} from "./MiBoPlugins";
 import { CredentialInput } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import type { MiBoStatus, MiBoHostRecovery } from "../mibo/types";
@@ -311,6 +312,7 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
             {!!modelNote && <Text accessibilityLiveRegion="polite" style={styles.settingsHint}>{uiCopy(modelNote)}</Text>}
           </SettingsDisclosure>
           <View style={styles.divider} />
+          {manage&&<><MiBoPlugins id={activeHostId} revision={settingsRevision} rpc={rpcForHost}/><View style={styles.divider}/></>}
           <SettingsDisclosure label="联网服务">
             <MiBoHostWebSettings rpcForHost={rpcForHost} instanceId={activeHostId} manage={manage} />
           </SettingsDisclosure>
