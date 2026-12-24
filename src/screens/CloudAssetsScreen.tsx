@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { BookHeart, NotebookPen, SlidersHorizontal } from 'lucide-react-native';
+import { BookHeart, Wallet, NotebookPen, SlidersHorizontal } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Header, HeaderAction, HEADER_ACTION_ICON_SIZE } from '../components/Header';
 import { Text } from '../components/Typography';
@@ -10,7 +10,7 @@ import { miBoFeatures, featureDefaults, type FeatureId } from '../mibo/mibo-feat
 import type { useMiBo } from '../mibo/useMiBo';
 import { MiBoPaperModal } from './MiBoPaper';
 
-const icons = { BookHeart, NotebookPen };
+const icons = { BookHeart, Wallet, NotebookPen };
 const idle = () => () => {};
 type Props = { bottomInset: number; mibo: ReturnType<typeof useMiBo>; onChat: () => void };
 
