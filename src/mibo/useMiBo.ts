@@ -526,6 +526,7 @@ export function useMiBo() {
     recovery:phase==='offline'&&recovery?.link===linkRef.current?recovery?.status:undefined,
     restartingService:!!restartPending&&restartPending===linkRef.current,restartService,
     phase, view, error, actionError, sending, hostStatus: (phase === 'connected' || phase === 'needs-model') && hostStatus?.instanceId === active?.instanceId ? hostStatus : undefined, links: book.links, active,
+    hasPluginView: (phase === 'connected' || phase === 'needs-model') && !!view && view === liveSnapshot && hostStatus?.instanceId===active?.instanceId,
     hasLiveView: phase === 'connected' && !!view && view === liveSnapshot,
     messages: optimisticMessages, outgoing, retrySend,
     readReceiptIds: phase === 'connected' && view === liveSnapshot ? readReceiptIds : undefined, attachments: outbox.available(view?.draftAttachments ?? []),
@@ -540,9 +541,9 @@ export function useMiBo() {
     addAttachments, removeAttachment, attachmentImage, openDelivery,
     rpc: useCallback(<T,>(method: string, args: unknown[] = []) => linkRef.current?.rpc<T>(method, args), []),
     // Pin write-only channel credentials to this specific pairing, even on a re-pair of the same instance.
-    rpcForPairing: useCallback((pairing: MiBoCredential, method: string, args: unknown[] = []) =>
+    rpcForPairing: useCallback((pairing: MiBoCredential, method: string, args: unknown[] = [], timeoutMs?:number) =>
       activeRef.current === pairing && linkRef.current?.matchesPairing(pairing)
-        ? linkRef.current.rpc<unknown>(method, args) : undefined, []),
+        ? linkRef.current.rpc<unknown>(method, args, timeoutMs) : undefined, []),
     rpcForHost: useCallback(<T,>(instanceId: string|undefined, method: string, args: unknown[] = [], timeoutMs?:number) =>
       instanceId&&activeRef.current?.instanceId===instanceId&&linkRef.current?.matchesInstance(instanceId)===true
         ? linkRef.current.rpc<T>(method,args,timeoutMs) : undefined, []),

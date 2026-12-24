@@ -45,8 +45,8 @@ function FrostedMessagePanel({ blurTarget, children, style, contentStyle }: {
 
 export type MessageMenuPoint = { x: number; y: number };
 
-export function UserMessageMenu({ point, blurTarget, safeTop, safeBottom, onClose, onQuote, onCopy }: {
-  point?: MessageMenuPoint; blurTarget: RefObject<View | null>; safeTop: number; safeBottom: number;
+export function UserMessageMenu({ plugin, point, blurTarget, safeTop, safeBottom, onClose, onQuote, onCopy }: {
+  plugin?:ReactNode; point?: MessageMenuPoint; blurTarget: RefObject<View | null>; safeTop: number; safeBottom: number;
   onClose: () => void; onQuote?: () => void; onCopy?: () => void;
 }) {
   const { colors } = useTheme();
@@ -82,6 +82,7 @@ export function UserMessageMenu({ point, blurTarget, safeTop, safeBottom, onClos
       <FrostedMessagePanel blurTarget={blurTarget} contentStyle={styles.menuContent}>
         {onQuote && action('引用', <CornerDownLeft size={16} color={colors.textPrimary} strokeWidth={1.75} />, onQuote)}
         {onCopy && action('复制', <CopyIcon size={16} color={colors.textPrimary} />, onCopy)}
+        {plugin}
       </FrostedMessagePanel>
     </Animated.View>}
   </View>;

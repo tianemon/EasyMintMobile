@@ -24,6 +24,7 @@ import type {
   BackgroundAgent, BackgroundShell, ModelCapabilities, OpenProject, PendingAsk, PermissionMode,
   SessionListItem, SessionSnapshot,
 } from './src/protocol/types';
+import { MiBoPackageHost } from './src/screens/MiBoPackageHost';
 import { FeatureHubScreen } from './src/screens/CloudAssetsScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -725,6 +726,7 @@ function AppContent() {
   // 各业务页的玻璃页头统一延伸到系统状态栏，页头在内部避开顶端安全区。
   const safeEdges = ['bottom', 'left', 'right'] as const;
   return <SafeAreaProvider>
+    <MiBoPackageHost mibo={mibo}>
     <AmbientBackground />
     <SafeAreaView style={commonStyles.safe} edges={safeEdges}>
       <StatusBar style={effectiveMode === 'dark' ? 'light' : 'dark'} />
@@ -785,5 +787,6 @@ function AppContent() {
       shell={viewingShell ? { id: viewingShell.id, command: viewingShell.command, running: backgroundShells.some((item) => item.id === viewingShell.id) } : null}
       loadLog={actions.readShellLog} subscribeChunks={subscribeShellChunks}
       onStop={(shellId) => void actions.stopShell(shellId)} onClose={() => setViewingShell(null)} />
+    </MiBoPackageHost>
   </SafeAreaProvider>;
 }

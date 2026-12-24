@@ -97,6 +97,7 @@ export type MintBotView = {
   supportsVoiceHandoff?: boolean;
   supportsContinuousChat?: boolean;
   supportsTodos?: boolean;
+  pluginDirectory?: import("./mibo-package").PackageDirectory;
   paperVersion?: 1;
   extensions?: Record<import('./mibo-features').FeatureId, boolean>;
   paperChange?: string;

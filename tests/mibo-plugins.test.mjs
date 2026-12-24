@@ -37,6 +37,7 @@ test("MiBo plugin panel uses the selected host, hides built-ins and edits indivi
     },
   };
   const deps = {
+    "./MiBoPackageHost":{usePackages:()=>({}),usePackageSlot:()=>[]},
     "../theme/tokens": { space: { s4: 16 } },
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     react: hooks,

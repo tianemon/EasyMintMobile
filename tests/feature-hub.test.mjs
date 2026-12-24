@@ -33,6 +33,7 @@ function mount(){
     '../components/Typography':{Text:'text'},
     '../theme/theme-context':{useThemedStyles:f=>f({}),useTheme:()=>({colors:{}})},
     '../theme/tokens':{fontSize:{},space:{}},
+    './MiBoPackageHost':{usePackageSlot:()=>mibo.entries??[],PackageIconView:'plugin-icon'},
     '../mibo/mibo-features':registry,'./MiBoPaper':{MiBoPaperModal:'editor'},
   };
   const {FeatureHubScreen}=load('screens/CloudAssetsScreen.tsx',modules);
@@ -92,3 +93,14 @@ test('unpaired access leads to MiBo without exposing a previous library',()=>{
   app.render().find('tile').onPress();
   assert.equal(app.chats(),1);assert.equal(app.render().find('editor'),undefined);
 });
+test("two newly installed pages share the native grid without taking over built-in switches",()=>{
+ const app=mount(),seen=[]
+ app.mibo.entries=["清单整理","单位换算"].map(title=>({key:title,title,icon:"Blocks",run:()=>seen.push(title)}))
+ const items=app.render().all("tile").filter(t=>t.accessibilityLabel)
+ assert.deepEqual(items.slice(-2).map(i=>i.accessibilityLabel),["清单整理","单位换算"])
+ items.at(-1).onPress()
+ assert.deepEqual(seen,["单位换算"])
+ assert.equal(app.calls.length,0)
+ app.mibo.entries=[]
+ assert.equal(app.render().all("tile").filter(t=>t.accessibilityLabel).length,4)
+})

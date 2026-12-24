@@ -37,6 +37,7 @@ function mount(reduced = false) {
     'react/jsx-runtime':{jsx, jsxs:jsx}, 'react-native':rn,
     'react-native-safe-area-context':{ useSafeAreaInsets:()=>({top:24,bottom:0}) },
     '../components/Header':{ HeaderAction:'action', HEADER_HEIGHT:44 },
+    './MiBoPackageHost':{usePackages:()=>({}),PackageButton:'plugin-button'},
     '../components/MiBoComposer':{ MiBoComposer:'composer' },
     '../components/useReduceMotion':{ useReduceMotion:()=>reduced },
     '../components/useTransientNotice':{ useTransientNotice:()=>['',()=>{}] },

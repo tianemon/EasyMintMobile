@@ -21,6 +21,7 @@ import { Text } from '../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReactionPicker, UserMessageMenu, type MessageMenuPoint } from '../components/MiBoMessageActions';
 import { longPaste } from '../mibo/long-paste';
+import { PackageButton, usePackages } from "./MiBoPackageHost";
 import { MiBoComposer } from '../components/MiBoComposer';
 import { MarkdownView } from '../components/markdown/MarkdownView';
 import type { useMiBo } from '../mibo/useMiBo';
@@ -110,7 +111,8 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
   const chatActions = useRef<MiBoChatActions>(null);
   const [segment, setSegment] = useState<Segment>('chat');
   const page = useMiBoPanel(segment==='tasks'||segment==='todos'?segment:undefined, 'corner');
-  const chatActive = segment === 'chat' && !page.displayed && !coveredBySettings;
+  const pluginOpen = usePackages().active;
+  const chatActive = segment === 'chat' && !page.displayed && !coveredBySettings && !pluginOpen;
   const [olderViewFor, setOlderViewFor] = useState<string>();
   const instanceId = mibo.active?.instanceId;
   const phoneRpc=useCallback(<T,>(method:string,args:unknown[]=[],timeoutMs?:number)=>mibo.rpcForHost<T>(instanceId,method,args,timeoutMs),[instanceId,mibo.rpcForHost]);
@@ -502,7 +504,8 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
         </Animated.View>
       )}
       </>)}
-      {userMenuMessage && <UserMessageMenu point={userMenu?.point} blurTarget={blurTarget} safeTop={insets.top} safeBottom={insets.bottom}
+      {userMenuMessage && <UserMessageMenu plugin={userMenuMessage.text.trim()?<PackageButton slot="mibo.message.actions"
+        context={{text:userMenuMessage.text,messageRef:userMenuMessage.ref}} onSelect={()=>setUserMenu(undefined)}/>:undefined} point={userMenu?.point} blurTarget={blurTarget} safeTop={insets.top} safeBottom={insets.bottom}
         onClose={() => setUserMenu(undefined)}
         onQuote={replyTo && !userMenuMessage.ref.startsWith('pending:') &&
           (mibo.view?.supportsMessageReply === true || !!userMenuMessage.noticeId) ? () => replyTo(userMenuMessage) : undefined}

@@ -1,3 +1,4 @@
+import { PackageButton } from "../screens/MiBoPackageHost";
 import { miboComposerAction } from '../mibo/chat-outbox';
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import type { RefObject } from 'react';
@@ -124,6 +125,7 @@ export function MiBoComposer({
               </Glass>
             </PressableScale>
           ))}
+          <PackageButton slot="mibo.composer.actions" context={{text:draft}} onSelect={()=>setMenuOpen(false)} />
         </View>
       )}
       {/* 与项目聊天输入卡同款结构：玻璃绝对定位铺满，内容直接铺在卡片上。

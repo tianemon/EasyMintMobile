@@ -8,6 +8,7 @@ import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { fontSize, space, type ThemeColors } from '../theme/tokens';
 import { miBoFeatures, featureDefaults, type FeatureId } from '../mibo/mibo-features';
 import type { useMiBo } from '../mibo/useMiBo';
+import {usePackageSlot, PackageIconView} from './MiBoPackageHost';
 import { MiBoPaperModal } from './MiBoPaper';
 
 const icons = { FolderOpen, BookHeart, Wallet, NotebookPen };
@@ -24,6 +25,7 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
   const [error, setError] = useState('');
   const cached = useSyncExternalStore(mibo.papers?.subscribe ?? idle, () => mibo.papers?.view().extensions);
   const state = mibo.view?.extensions ?? cached ?? featureDefaults;
+  const plugins=usePackageSlot('mibo.features');
   const rows = miBoFeatures.filter(item => state[item.id]);
   const current = rows.find(item => item.id === selected);
   const canManage = !!mibo.view?.extensions && !!mibo.hostStatus?.access.manage;
@@ -61,7 +63,14 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
           </Pressable>
         </View>;
       })}
-      {!rows.length && <Pressable accessibilityRole="button" onPress={() => setManage(true)} style={styles.empty}>
+      {plugins.map(item=><View key={item.key} style={styles.cell}>
+        <Pressable accessibilityRole="button" accessibilityLabel={item.title} onPress={item.run}
+          style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
+          <PackageIconView name={item.icon} size={34}/>
+          <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
+        </Pressable>
+      </View>)}
+      {!rows.length && !plugins.length && <Pressable accessibilityRole="button" onPress={() => setManage(true)} style={styles.empty}>
         <SlidersHorizontal color={colors.textSecondary} size={22} /><Text style={styles.title}>管理扩展</Text>
       </Pressable>}
     </ScrollView>

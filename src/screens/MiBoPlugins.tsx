@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
+import { randomUUID } from "expo-crypto";
+import { exportDelivery } from "../mibo/delivery";
+import { usePackages, usePackageSlot } from "./MiBoPackageHost";
+import type { PackagePreview } from "../mibo/mibo-package";
 import { Search, Check, Blocks, Boxes, Wrench, X, RefreshCw } from "lucide-react-native";
 import { Modal, View, ScrollView, Pressable, Switch, StyleSheet, Alert } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -52,6 +58,8 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
     sending = useRef(false);
   const rpcRef = useRef(rpc);
   rpcRef.current = rpc;
+  const { rpc: runPlugin } = usePackages();
+  const entries = usePackageSlot("mibo.settings");
   const s = useThemedStyles(styles),
     insets = useSafeAreaInsets(),
     { colors } = useTheme();
@@ -67,7 +75,17 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
       done(false);
       try {
         const result = await rpcRef.current<PluginSettings>(id, "plugins", [
-          { instanceId: id, ...(state ? { generation: state.generation, revision: state.revision, change } : {}) },
+          {
+            instanceId: id,
+            ...(state
+              ? {
+                  generation: state.generation,
+                  revision: state.revision,
+                  ...(state.packageRevision === undefined ? {} : { packageRevision: state.packageRevision }),
+                  change,
+                }
+              : {}),
+          },
         ]);
         if (!result) throw Error("请连接主机或更新 MiBo 后再试。");
         if (current === serial.current) {
@@ -93,6 +111,75 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
     [],
   );
   const edit = (c: PluginEdit) => void load(c, data);
+  const manage = async <T,>(request: Record<string, unknown>, finish?: (x: T) => void | Promise<void>) => {
+    if (!runPlugin || sending.current) return;
+    const tick = ++serial.current;
+    sending.current = true;
+    wait(true);
+    fail("");
+    done(false);
+    try {
+      const result = await runPlugin<T>({ action: "admin", request });
+      if (tick === serial.current) {
+        if (finish) await finish(result);
+        else {
+          sending.current = false;
+          if (request.action === "remove") navigate([]);
+          await load();
+          done(true);
+        }
+      }
+    } catch (e) {
+      if (tick === serial.current) fail(e instanceof Error ? e.message : String(e));
+    } finally {
+      sending.current = false;
+      wait(false);
+    }
+  };
+  const pick = async () => {
+    try {
+      const file = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
+      if (file.canceled) return;
+      const bundle = await FileSystem.readAsStringAsync(file.assets[0].uri);
+      await manage<PackagePreview>({ action: "import", bundle }, (p) => {
+        const old = data?.groups.find((g) => g.id === p.id);
+        if (old?.source === "builtin") throw Error("内置工具只读。");
+        const expected = old?.pack?.revision ?? 0;
+        Alert.alert(
+          (expected ? "更新" : "安装") + "「" + p.title + "」",
+          p.id +
+            " · " +
+            p.version +
+            "\n" +
+            p.tools.length +
+            " 个工具，" +
+            p.views.length +
+            " 个页面" +
+            (p.executesOnHost ? "\n包含主机程序，可使用 MiBo 服务账号运行。请确认来源可信。" : ""),
+          [
+            { text: "取消", style: "cancel" },
+            {
+              text: expected ? "更新" : "安装",
+              onPress: () => void manage({ action: "install", digest: p.digest, revision: expected }),
+            },
+          ],
+        );
+      });
+    } catch (e) {
+      fail(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const save = async (bundle: unknown) => {
+    if (!FileSystem.cacheDirectory) throw Error("手机存储不可用。");
+    const name = (group?.id ?? "plugin").replace(/[^a-z0-9_-]/gi, "_") + ".mibo.json";
+    const path = FileSystem.cacheDirectory + randomUUID() + "-" + name;
+    try {
+      await FileSystem.writeAsStringAsync(path, JSON.stringify(bundle, null, 2));
+      await exportDelivery(path, name);
+    } finally {
+      await FileSystem.deleteAsync(path, { idempotent: true }).catch(() => {});
+    }
+  };
   const q = query.trim().toLowerCase();
   const page = stack.at(-1);
   const go = (next: Page) => {
@@ -161,6 +248,9 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
       </Pressable>
     </View>
   );
+  const matchingGroups = q
+    ? groups.filter((g) => g.pack && [g.title, g.id].some((t) => t.toLowerCase().includes(q)))
+    : [];
   const matches = q
     ? groups.flatMap((g) =>
         g.tools
@@ -169,7 +259,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
       )
     : [];
   const groupCard = (g: PluginGroup) => {
-    const Icon = g.source === "local" ? Wrench : g.source === "extension" ? Blocks : Boxes;
+    const Icon = g.source === "local" ? Wrench : g.pack || g.source === "extension" ? Blocks : Boxes;
     return (
       <View key={g.id} style={s.row}>
         <Pressable
@@ -184,15 +274,17 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
           <View style={s.body}>
             <Text style={s.name}>{g.title}</Text>
             <Text style={s.secondary}>
-              {g.source === "builtin"
-                ? g.tools.length + " 个工具 · 只读"
-                : !g.available
-                  ? "当前不可用"
-                  : !g.enabled
-                    ? "已停用"
-                    : g.tools.length
-                      ? g.tools.filter((t) => t.enabled).length + " / " + g.tools.length + " 已启用"
-                      : "还没有工具"}
+              {g.pack
+                ? g.pack.version + (g.source === "builtin" ? " · 只读" : g.enabled ? "" : " · 已停用")
+                : g.source === "builtin"
+                  ? g.tools.length + " 个工具 · 只读"
+                  : !g.available
+                    ? "当前不可用"
+                    : !g.enabled
+                      ? "已停用"
+                      : g.tools.length
+                        ? g.tools.filter((t) => t.enabled).length + " / " + g.tools.length + " 已启用"
+                        : "还没有工具"}
             </Text>
           </View>
         </Pressable>
@@ -266,15 +358,28 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
               </View>
               <Text style={s.section}>{q ? "搜索结果" : "我的插件"}</Text>
               {q ? (
-                matches.length ? (
-                  <View style={s.card}>{matches}</View>
+                matches.length || matchingGroups.length ? (
+                  <View style={s.card}>
+                    {matchingGroups.map(groupCard)}
+                    {matches}
+                  </View>
                 ) : (
                   <Text style={s.footer}>未找到匹配的工具</Text>
                 )
               ) : (
                 <>
-                  <View style={s.card}>{groups.filter((g) => g.source !== "builtin").map(groupCard)}</View>
-                  {!groups.some((g) => g.source !== "builtin" && g.tools.length > 0) && (
+                  <View style={s.card}>
+                    {groups.filter((g) => g.source !== "builtin").map(groupCard)}
+                    {runPlugin && data.packageRevision !== undefined && row("导入插件", () => void pick())}
+                  </View>
+                  {!!entries.length && (
+                    <View style={s.card}>
+                      {entries.map((e) => (
+                        <View key={e.key}>{row(e.title, e.run)}</View>
+                      ))}
+                    </View>
+                  )}
+                  {!groups.some((g) => g.source !== "builtin" && (g.tools.length > 0 || g.pack)) && (
                     <Text style={s.footer}>可以请 MiBo 制作一个工具，例如把名单按行去重。注册后会出现在这里。</Text>
                   )}
                 </>
@@ -294,11 +399,53 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
                   )}
                 </View>
               )}
-              <Text style={s.section}>
-                {builtin ? "只读工具" : "工具"} · {group.tools.length}
-              </Text>
-              <View style={s.card}>{group.tools.map((t) => toolRow(group, t))}</View>
-              {!group.tools.length && <Text style={s.footer}>还没有工具</Text>}
+              {!!group.tools.length && (
+                <Text style={s.section}>
+                  {builtin ? "只读工具" : "工具"} · {group.tools.length}
+                </Text>
+              )}
+              {!!group.tools.length && <View style={s.card}>{group.tools.map((t) => toolRow(group, t))}</View>}
+              {group.pack && !builtin && runPlugin && (
+                <>
+                  <Text style={s.section}>版本 {group.pack.version}</Text>
+                  <View style={s.card}>
+                    {row("导出插件", () => void manage({ action: "export", id: group.id }, save))}
+                    {group.pack.versions
+                      .filter((v) => v.digest !== group.pack?.versions[0]?.digest)
+                      .map((v) => (
+                        <View key={v.revision}>
+                          {row("恢复版本 " + v.version, () =>
+                            Alert.alert("恢复版本 " + v.version + "？", "现有插件数据会保留。", [
+                              { text: "取消", style: "cancel" },
+                              {
+                                text: "恢复",
+                                onPress: () =>
+                                  void manage({
+                                    action: "rollback",
+                                    id: group.id,
+                                    revision: group.pack!.revision,
+                                    version: v.revision,
+                                  }),
+                              },
+                            ]),
+                          )}
+                        </View>
+                      ))}
+                    {row("卸载插件", () =>
+                      Alert.alert("卸载「" + group.title + "」？", "将移除插件和所有版本，独立数据仍会保留。", [
+                        { text: "取消", style: "cancel" },
+                        {
+                          text: "卸载",
+                          style: "destructive",
+                          onPress: () =>
+                            void manage({ action: "remove", id: group.id, revision: group.pack!.revision }),
+                        },
+                      ]),
+                    )}
+                  </View>
+                </>
+              )}
+              {!group.tools.length && !group.pack && <Text style={s.footer}>还没有工具</Text>}
             </>
           ) : group && tool ? (
             <>
