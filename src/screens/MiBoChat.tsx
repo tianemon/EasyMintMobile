@@ -10,7 +10,7 @@ import { memo, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef,
 import * as Clipboard from 'expo-clipboard';
 import { Animated, Easing } from 'react-native';
 import type { ReactNode, Ref } from 'react';
-import { FlatList, Image, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Image, Modal, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from '../components/Typography';
 import type { GestureResponderEvent, ListRenderItemInfo } from 'react-native';
 import { Fragment } from "react";
@@ -174,7 +174,7 @@ function GeneratedPhoto({ id, load, fallback, open, save }: {
 }
 
 const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, message, name, rpc, read, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar }: {
-  targets: ReturnType<typeof fileTargets<View>>; onPreview: (visible: boolean) => void;
+  targets: ReturnType<typeof fileTargets<ViewInstance>>; onPreview: (visible: boolean) => void;
   message: MintBotChatMessage; name: string; rpc: Rpc;
   /** 这条是本机发的、且主机已写进时间线（桌面端 `mintbot.messageRead` 同款） */
   read?: boolean;
@@ -328,7 +328,7 @@ type MiBoChatProps = {
 export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatingImage, messages, outgoing, onRetry, voiceCards, name, bottomInset, topInset, readReceiptIds, hasOlder, onLoadOlder, rpc, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar, onAwayFromBottomChange, actionsRef }: MiBoChatProps) {
   const styles = useThemedStyles(makeStyles);
   const [imageOpen, setImageOpen] = useState(false);
-  const targets = useMemo(fileTargets<View>, []);
+  const targets = useMemo(fileTargets<ViewInstance>, []);
   const rows = useMemo(() => voiceTimeline(messages, voiceCards), [messages, voiceCards]);
   const listRef = useRef<FlatList<MiBoTimelineRow<MintBotChatMessage>>>(null);
   useImperativeHandle(actionsRef, () => ({
@@ -363,7 +363,7 @@ export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatin
         maintainVisibleContentPosition={chatHistoryAnchor(awayFromBottom)}
         style={styles.list}
         data={rows}
-        ListHeaderComponent={generatingImage ? <ImageDots id={generatingImage} /> : null}
+        ListHeaderComponent={generatingImage ? <ImageDots id={generatingImage} /> : undefined}
         keyExtractor={(item) => 'message' in item && item.message.role === 'user' && item.message.requestId
           ? 'request:' + item.message.requestId : item.key}
         renderItem={({ item: entry }: ListRenderItemInfo<MiBoTimelineRow<MintBotChatMessage>>) => {
@@ -387,7 +387,7 @@ export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatin
           <Pressable style={styles.older} onPress={onLoadOlder}>
             <Text style={styles.olderText}>加载更早的消息</Text>
           </Pressable>
-        ) : null}
+        ) : undefined}
       />
       </BottomPull>
       {watchThrows && !imageOpen && <MiBoFileCatch watchThrows={watchThrows} working={working} targets={targets}

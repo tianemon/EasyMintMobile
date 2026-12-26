@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from './Typography';
 import type { ThemeColors } from '../theme/tokens';
 import { chatInset, fontSize, miboNeutral } from '../theme/tokens';
@@ -68,7 +68,7 @@ export function HeaderAction({ label, onPress, children, chatIcon, lightIconColo
 /** 只有列表从标题下方滚过时才加这一层，避免把标题自身拍进模糊源。 */
 export function FloatingHeader({ topInset, blurTarget, below, freezeBackdrop, ...header }: HeaderProps & {
   topInset: number;
-  blurTarget: RefObject<View | null>;
+  blurTarget: RefObject<ViewInstance | null>;
   below?: ReactNode;
   freezeBackdrop?: boolean;
 }) {

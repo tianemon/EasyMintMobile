@@ -19,7 +19,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
-import { WebView } from "react-native-webview";
+import { WebView, type WebViewProps } from "react-native-webview";
 import { randomUUID } from "expo-crypto";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -221,7 +221,7 @@ function PackagePage({
   const { placement } = launch;
   const { colors, effectiveMode } = useTheme(),
     dark = effectiveMode === "dark";
-  const web = useRef<WebView>(null);
+  const web = useRef<WebView<WebViewProps>>(null);
   const bridge = useRef<ReturnType<typeof createGuestChannel> | undefined>(undefined);
   const [nonce] = useState(() => randomUUID());
   const [error, fail] = useState("");
@@ -309,7 +309,7 @@ function PackagePage({
               </Text>
             </ScrollView>
           ) : source ? (
-            <WebView
+            <WebView<WebViewProps>
               ref={web}
               source={source}
               style={styles.page}

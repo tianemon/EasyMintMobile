@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, PanResponder, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { SettingsText, useSettingsColor } from '../theme/SettingsThemePaint';
 import type { ThemeMode } from '../theme/theme-preference';
 import type { ThemeColors } from '../theme/tokens';
@@ -37,7 +37,7 @@ export function AppearanceSlider() {
   const trackColor = useSettingsColor('glassFillStrong');
   const styles = useThemedStyles(makeStyles);
   const [width, setWidth] = useState(0);
-  const trackTarget = useRef<View>(null);
+  const trackTarget = useRef<ViewInstance>(null);
   const index = Math.max(0, ITEMS.findIndex((item) => item.mode === mode));
   const scale = (width - PADDING * 2) / 3;
 

@@ -2,7 +2,7 @@ import type {PaperClient} from '../mibo/paper/client';
 import {tasks} from '../mibo/paper/model';
 import { uiCopy } from '../components/ui-copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, LayoutAnimation, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Keyboard, LayoutAnimation, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { useReduceMotion } from '../components/useReduceMotion';
 import { CheckIcon } from '../components/icons';
@@ -29,7 +29,7 @@ export function MiBoTodos({rpc, phase, supported, revision,papers,openNote}: {
   const [loadError,setLoadError]=useState('');
   const [saveError,setSaveError]=useState('');
   const reduceMotion=useReduceMotion();
-  const list=useRef<ScrollView>(null);
+  const list=useRef<ScrollViewInstance>(null);
   const editor=useRef<TextInput>(null);
   const sequence=useRef(0);
   const mounted=useRef(false);

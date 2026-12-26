@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { Glass } from './Glass';
 import { ChevronIcon } from './icons';
 import { PressableScale } from './PressableScale';
@@ -10,7 +10,7 @@ const SIZE = 40;
 
 /** Keep the jump button outside its own blur target, even though it floats over the list. */
 export function ChatJumpButton({ blurTarget, bottom, onPress, align = 'center' }: {
-  blurTarget: RefObject<View | null>;
+  blurTarget: RefObject<ViewInstance | null>;
   bottom: number;
   onPress: () => void;
   align?: 'center' | 'end';

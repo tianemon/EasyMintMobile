@@ -1,10 +1,10 @@
 import type { RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { Glass } from './Glass';
 
 /** Shared background for the top header and the bottom navigation bar. */
 export function NavigationBarBackdrop({ blurTarget, height, freezeSampling }: {
-  blurTarget?: RefObject<View | null>;
+  blurTarget?: RefObject<ViewInstance | null>;
   height?: number;
   freezeSampling?: boolean;
 }) {

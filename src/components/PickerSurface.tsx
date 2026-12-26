@@ -1,15 +1,15 @@
 import { createContext, useContext } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { Glass } from './Glass';
 import { useTheme } from '../theme/theme-context';
 
 /** Only model / voice pickers use this material; other menus keep their appearance. */
-export const PickerBlurTarget = createContext<RefObject<View | null> | undefined>(undefined);
+export const PickerBlurTarget = createContext<RefObject<ViewInstance | null> | undefined>(undefined);
 export function PickerSurface({ children, style, contentStyle, target, neutral = false, radius = 16 }: {
   children: ReactNode; style?: StyleProp<ViewStyle>; contentStyle?: StyleProp<ViewStyle>;
-  target?: RefObject<View | null>; neutral?: boolean; radius?: number;
+  target?: RefObject<ViewInstance | null>; neutral?: boolean; radius?: number;
 }) {
   const inherited = useContext(PickerBlurTarget);
   const blurTarget = target ?? inherited;

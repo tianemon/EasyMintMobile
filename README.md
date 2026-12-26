@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://reactnative.dev/"><img src="https://img.shields.io/badge/React%20Native-0.86.3-147E9A?style=flat&amp;logo=react&amp;logoColor=61DAFB" alt="React Native 0.86.3" /></a>
+  <a href="https://reactnative.dev/"><img src="https://img.shields.io/badge/React%20Native-0.88.2-147E9A?style=flat&amp;logo=react&amp;logoColor=61DAFB" alt="React Native 0.88.2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748B?style=flat&amp;logo=opensourceinitiative&amp;logoColor=white" alt="MIT license" /></a>
 </p>
 
@@ -55,6 +55,8 @@ EasyMint 的手机客户端。可以在局域网接续电脑上的项目会话�
 
 ## 开发
 
+使用 Node.js 22.13 以上的 22.x、24.3 以上的 24.x 或 Node.js 26。Android 需要 SDK Platform 37.0 和 Build Tools 37.0.0。从 SDK 57 切换到 58 时，安装依赖后请按 [Expo 升级指南](https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/) 重新生成旧版原生工程。确认没有需要保留的手工修改后运行 `npx expo prebuild --clean --platform android --no-install`，iOS 将平台参数换成 `ios`。之后重新构建开发客户端。
+
 ```bash
 npm install
 npm run check          # tsc --noEmit + expo-doctor
@@ -69,7 +71,7 @@ npm run ipa            # 出已签名 IPA；`npm run ipa -- --unsigned` 出未�
 
 推 `v*` tag 时，CI 校验版本号和更新日志（`.github/workflows/release.yml`）；分支 push 与 PR 跑类型检查和单元测试（`.github/workflows/ci.yml`）。维护者的 `npm run apk` 默认使用现有正式发布密钥签名并核对证书，生成的正式版 APK 可上传至 Releases。签名凭据默认从本机 `~/.android/easymint-release-signing/` 读取，也可通过 `EASYMINT_ANDROID_KEYSTORE` 和 `EASYMINT_ANDROID_KEYSTORE_PASSWORD_FILE` 指定。调试签名包仅供开发测试，与正式签名包之间无法直接覆盖安装。
 
-项目使用 Expo SDK 57 Development Build；相机、相册、SecureStore 与局域网权限由 `app.json` 配置。
+项目使用 [Expo SDK 58](https://expo.dev/changelog/sdk-58) Development Build 和 React Native 0.88.2。相机、相册、SecureStore 与局域网权限由 `app.json` 配置。
 
 ## 数据边界
 

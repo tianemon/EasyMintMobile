@@ -1,12 +1,12 @@
 import type { RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { Glass } from './Glass';
 import { PressableScale } from './PressableScale';
 import { listFabGap, listFabSize, tabBarHeight } from '../theme/layout';
 import { useTheme } from '../theme/theme-context';
 import { NewChatIcon } from './icons';
 
-type NewSessionFabProps = { onPress: () => void; bottomInset?: number; blurTarget?: RefObject<View | null> };
+type NewSessionFabProps = { onPress: () => void; bottomInset?: number; blurTarget?: RefObject<ViewInstance | null> };
 
 /** 会话列表右下角的新建会话悬浮按钮 */
 export function NewSessionFab({ onPress, blurTarget, bottomInset = tabBarHeight }: NewSessionFabProps) {

@@ -6,7 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { WebView, type WebViewProps, type WebViewMessageEvent } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { miBoFeatures } from '../mibo/mibo-features';
 import type { useMiBo } from '../mibo/useMiBo';
@@ -89,7 +89,7 @@ function sectionView(view: PaperView, section: Section) {
 function MiBoPaper({ client, section, supported, close, back, jump, onChat, onReady, onMode }: Props) {
   const { colors, effectiveMode } = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const web = useRef<WebView>(null);
+  const web = useRef<WebView<WebViewProps>>(null);
   const [html, setHtml] = useState<string>();
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -255,7 +255,7 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat, onRe
     <View style={styles.web}>
       {/* Android's emulated GPU can reuse stale SVG tiles after a resize.
           Keep hardware acceleration on physical phones. */}
-      <WebView
+      <WebView<WebViewProps>
         key={epoch}
         androidLayerType={!isDevice && section === 'journal' ? 'software' : 'none'}
         style={styles.web}

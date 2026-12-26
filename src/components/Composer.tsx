@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { AppState, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Image, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text, TextInput } from './Typography';
 import Svg, { Circle } from 'react-native-svg';
 import { Gauge, Paperclip, PencilSparkles } from 'lucide-react-native';
@@ -28,7 +28,7 @@ export type ModelProvider = ModelCapabilities['providers'][number];
 export type ComposerProps = {
   draft: string;
   /** Android 模糊目标（消息区）；由 ChatScreen 传入，不参与业务 */
-  blurTarget?: RefObject<View | null>;
+  blurTarget?: RefObject<ViewInstance | null>;
   running: boolean;
   /** 上下文整理中：桌面端此时蒙住输入卡片并禁用输入/发送（ChatInput.tsx:421-441） */
   compacting: boolean;

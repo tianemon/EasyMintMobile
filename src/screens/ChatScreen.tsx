@@ -1,6 +1,6 @@
 import { ContentEdgeMask } from '../components/ContentEdgeMask';
 import { useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientBackground } from '../components/AmbientBackground';
@@ -56,7 +56,7 @@ function ChatScreenBody(props: ChatScreenProps) {
   const insets = useSafeAreaInsets();
   const { viewportProps, floaterBottom, floatingHeight, floatingProps } = useChatDock(props.bottomInset ?? tabBarHeight);
   // 输入卡的玻璃要模糊「卡片背后的消息」，Android 必须显式给 BlurView 一个目标视图
-  const blurTarget = useRef<View>(null);
+  const blurTarget = useRef<ViewInstance>(null);
   const [awayFromBottom, setAwayFromBottom] = useState(false);
   const chatActions = useRef<ChatScrollActions>(null);
   // 缓存尾部元素：MessageList 是 memo，tail 每次都是新元素会让它恒不命中（输入框打字也会穿透到列表）

@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Alert, Animated, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
-import type { View } from 'react-native';
+import type { ViewInstance } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BlurTargetView } from 'expo-blur';
 import { AmbientBackground } from './src/components/AmbientBackground';
@@ -88,7 +88,7 @@ function AppContent() {
     selectedTab.current = tab;
   }, [tab]);
   /** 底部栏玻璃的模糊目标（页面内容） */
-  const shellBlur = useRef<View>(null);
+  const shellBlur = useRef<ViewInstance>(null);
   const [devices, setDevices] = useState<StoredDevice[]>([]);
   /** 本机名字：设置页可改，配对与重连都上报它 */
   const [selfName, setSelfName] = useState('');
@@ -134,7 +134,7 @@ function AppContent() {
   const openScanner = useCallback(() => { scanReturnPage.current = page; setPage('scanner'); }, [page]);
   const [composerControl, setComposerControl] = useState<ComposerControl>(null);
   const [renameTitle, setRenameTitle] = useState('');
-  const sessionBackdrop = useRef<View>(null);
+  const sessionBackdrop = useRef<ViewInstance>(null);
   const [menuSession, setMenuSession] = useState<SessionListItem | null>(null);
   /** 正在查看输出的后台命令（只存打开时的 id/命令：命令结束后从运行态清单里消失，弹层仍要保留内容） */
   const [viewingShell, setViewingShell] = useState<{ id: string; command: string } | null>(null);

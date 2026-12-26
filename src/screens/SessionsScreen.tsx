@@ -3,7 +3,7 @@ import type { RefObject } from 'react';
 import { BlurTargetView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientBackground } from '../components/AmbientBackground';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from '../components/Typography';
 import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
 import { NewSessionFab } from '../components/NewSessionFab';
@@ -19,7 +19,7 @@ import { MistNeutralScope, useTheme, useThemedStyles } from '../theme/theme-cont
 import type { ConnectionStatus } from '../types';
 
 type SessionsScreenProps = {
-  blurTarget: RefObject<View | null>;
+  blurTarget: RefObject<ViewInstance | null>;
   project: OpenProject | null;
   activity: ProjectSessionActivity;
   connection: ConnectionStatus;

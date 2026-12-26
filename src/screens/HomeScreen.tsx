@@ -4,7 +4,7 @@ import { BlurTargetView } from 'expo-blur';
 import { ScanSquare } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientBackground } from '../components/AmbientBackground';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from '../components/Typography';
 import { Button } from '../components/Button';
 import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
@@ -45,7 +45,7 @@ type HomeScreenProps = {
  */
 export function HomeScreen(props: HomeScreenProps) {
   const insets = useSafeAreaInsets();
-  const blurTarget = useRef<View>(null);
+  const blurTarget = useRef<ViewInstance>(null);
   const { devices, activePcId, connection, pairCode, error, bottomInset = tabBarHeight } = props;
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);

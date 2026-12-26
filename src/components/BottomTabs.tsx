@@ -1,4 +1,4 @@
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from './Typography';
 import { CloudAssetsIcon, ProjectTabIcon } from './icons';
 import { MiBoTabIcon, miboTabPortrait } from './MiBoTabIcon';
@@ -31,7 +31,7 @@ type BottomTabsProps = {
   /** 各 tab 的未读数：大于 0 才画角标（MiBo 的回复数减去本机已读位置） */
   badges?: Partial<Record<TabKey, number>>;
   /** 页面内容的模糊目标：底部栏与顶部条同一套玻璃（不传就退回纯底色） */
-  blurTarget?: RefObject<View | null>;
+  blurTarget?: RefObject<ViewInstance | null>;
 };
 
 /**

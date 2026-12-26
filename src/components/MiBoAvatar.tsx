@@ -5,8 +5,8 @@ import { Image, Pressable } from 'react-native';
 const portrait = require('../../assets/mibo/maid-portrait.png');
 
 export function nativeMiBoAvatar() {
-  const { uri, width } = Image.resolveAssetSource(portrait);
-  return { resource: uri, x: 0, y: 0, crop: width };
+  const asset = Image.resolveAssetSource(portrait);
+  return { resource: asset?.uri ?? '', x: 0, y: 0, crop: asset?.width ?? 0 };
 }
 
 export function MiBoAvatar({ size, onPress }: { size: number; onPress?: () => void }) {

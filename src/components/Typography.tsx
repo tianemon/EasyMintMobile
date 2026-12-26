@@ -1,5 +1,5 @@
 import { createContext, forwardRef, useContext, type ReactNode } from 'react';
-import { StyleSheet, Text as NativeText, TextInput as NativeTextInput, type TextInputProps, type TextProps, type TextStyle } from 'react-native';
+import { StyleSheet, Text as NativeText, TextInput as NativeTextInput, type TextInstance, type TextInputInstance, type TextInputProps, type TextProps, type TextStyle } from 'react-native';
 import { useFonts } from 'expo-font';
 
 const regular = 'EasyMintRound-Regular';
@@ -21,8 +21,8 @@ function faceFor(weight: TextStyle['fontWeight']): TextStyle {
   return { fontFamily: weight === 'bold' || Number(weight) >= 600 ? bold : regular, fontWeight: 'normal' };
 }
 
-export type Text = NativeText;
-export const Text = forwardRef<NativeText, TextProps>(function AppText({ style, children, ...props }, ref) {
+export type Text = TextInstance;
+export const Text = forwardRef<TextInstance, TextProps>(function AppText({ style, children, ...props }, ref) {
   const loaded = useContext(FontAvailable);
   const nested = useContext(InsideText);
   const flat = StyleSheet.flatten(style);
@@ -34,8 +34,8 @@ export const Text = forwardRef<NativeText, TextProps>(function AppText({ style, 
   return nested ? node : <InsideText.Provider value>{node}</InsideText.Provider>;
 });
 
-export type TextInput = NativeTextInput;
-export const TextInput = forwardRef<NativeTextInput, TextInputProps>(function AppTextInput({ style, ...props }, ref) {
+export type TextInput = TextInputInstance;
+export const TextInput = forwardRef<TextInputInstance, TextInputProps>(function AppTextInput({ style, ...props }, ref) {
   const loaded = useContext(FontAvailable);
   const flat = StyleSheet.flatten(style);
   const face = loaded && !flat?.fontFamily && !props.secureTextEntry ? faceFor(flat?.fontWeight) : undefined;

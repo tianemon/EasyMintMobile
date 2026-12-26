@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
 import { createElement, useCallback, useLayoutEffect, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, View, type ViewProps, type KeyboardAvoidingViewProps, type LayoutChangeEvent } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, View, type ViewInstance, type ViewProps, type KeyboardAvoidingViewProps, type LayoutChangeEvent } from 'react-native';
 
 import { requireNativeViewManager, requireOptionalNativeModule } from 'expo-modules-core';
 
@@ -50,7 +50,7 @@ export function useChatDock(tabHeight: number) {
 
   // 首次挂载在布局提交时量出整张卡，避免先按 0 留白再把消息推上去。
   // 后续引用、换行、附件、工具面板都由实际布局更新，输入单个字不重复测量。
-  const ref = useCallback((view: View | null) => {
+  const ref = useCallback((view: ViewInstance | null) => {
     if (view) setFloatingHeight(view.getBoundingClientRect().height);
   }, []);
   const onLayout = useCallback(({ nativeEvent: { layout } }: LayoutChangeEvent) => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { catchMotion, landingBox, type Box, type WatchThrows, type fileTargets } from '../mibo/pet-throw';
 import { Text } from '../components/Typography';
@@ -9,18 +9,18 @@ import { canRenderPet, MiBoActor } from '../components/MiBoActor';
 import { fileThrowArt, radius } from '../theme/tokens';
 
 type Gesture = { key:number; score:PreparedPet; start:()=>void; finish:()=>void };
-type TargetMap = ReturnType<typeof fileTargets<View>>;
-type Flight = { key: number; stage: Box; card: Box; node: View; fileId: string; playing: () => void; finish: () => void };
+type TargetMap = ReturnType<typeof fileTargets<ViewInstance>>;
+type Flight = { key: number; stage: Box; card: Box; node: ViewInstance; fileId: string; playing: () => void; finish: () => void };
 type Props = {
   watchThrows: WatchThrows; working?:boolean; targets: TargetMap; topInset: number; bottomInset: number;
 };
 
-function measure(node: View, done: (box: Box) => void) {
+function measure(node: ViewInstance, done: (box: Box) => void) {
   node.measureInWindow((x, y, width, height) => done({ x, y, width, height }));
 }
 
 export function MiBoFileCatch({ watchThrows, working, targets, topInset, bottomInset }: Props) {
-  const root = useRef<View>(null);
+  const root = useRef<ViewInstance>(null);
   const [flight, setFlight] = useState<Flight>();
   const [gesture, setGesture] = useState<Gesture>();
   const serial = useRef(0);

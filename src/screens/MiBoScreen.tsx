@@ -16,7 +16,7 @@ import { AmbientBackground } from '../components/AmbientBackground';
 import { ChatJumpButton } from '../components/ChatJumpButton';
 import { ChevronIcon, Icon, MiBoTodosIcon, TasksIcon } from '../components/icons';
 import { FloatingHeader, Header, HeaderAction, HEADER_HEIGHT, HEADER_ICON_SIZE, HEADER_ACTION_ICON_SIZE } from '../components/Header';
-import { Alert, ActivityIndicator, Animated, Keyboard, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ActivityIndicator, Animated, Keyboard, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from '../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReactionPicker, UserMessageMenu, type MessageMenuPoint } from '../components/MiBoMessageActions';
@@ -107,7 +107,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
   const { viewportProps, floaterBottom, floatingHeight, floatingProps } = useChatDock(bottomInset);
   const { colors } = useTheme();
   /** 输入卡与顶部条的玻璃模糊目标（Android 必须显式给，见 ChatScreen） */
-  const blurTarget = useRef<View>(null);
+  const blurTarget = useRef<ViewInstance>(null);
   const chatActions = useRef<MiBoChatActions>(null);
   const [segment, setSegment] = useState<Segment>('chat');
   const page = useMiBoPanel(segment==='tasks'||segment==='todos'?segment:undefined, 'corner');

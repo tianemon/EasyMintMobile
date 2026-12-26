@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { Text } from '../components/Typography';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -46,7 +46,7 @@ export function ShellOutputSheet(props: ShellOutputSheetProps) {
   const [loading, setLoading] = useState(false);
   const [awayFromBottom, setAwayFromBottom] = useState(false);
   const followTail = useRef(true);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const shellId = shell?.id ?? null;
 
   // 打开/切换命令：加载日志尾部（读不到就是空内容，不报错）

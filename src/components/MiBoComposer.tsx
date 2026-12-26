@@ -2,7 +2,7 @@ import { PackageButton } from "../screens/MiBoPackageHost";
 import { miboComposerAction } from '../mibo/chat-outbox';
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { TextInputProps } from 'react-native';
 import { Text, TextInput } from './Typography';
 import Svg, { Defs, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
@@ -44,7 +44,7 @@ type MiBoComposerProps = {
   selection?: TextInputProps['selection'];
   onSelectionChange?: TextInputProps['onSelectionChange'];
   /** 卡片背后的模糊目标（Android 必须显式给，见 ChatScreen 的 BlurTargetView） */
-  blurTarget?: RefObject<View | null>;
+  blurTarget?: RefObject<ViewInstance | null>;
   onDraftChange: (value: string) => void;
   onSend: () => void;
   onStop: () => void;
@@ -196,6 +196,7 @@ function OwnTurnLine({ visible, color, edgeInset }: { visible: boolean; color: s
     }
     const transition = fade(visible ? 1 : 0, visible ? 280 : 220);
     const breathe = Animated.loop(Animated.sequence([fade(0, 980), Animated.delay(120), fade(1, 1120)]), {
+      iterations: -1,
       resetBeforeIteration: false,
     });
     transition.start(({finished}) => { if (finished && visible) breathe.start(); });

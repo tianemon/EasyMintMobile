@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, FlatList, Pressable, ScrollView, StyleSheet, useAnimatedValue, View } from 'react-native';
+import { Animated, Easing, FlatList, Pressable, ScrollView, StyleSheet, useAnimatedValue, View, type ViewInstance } from 'react-native';
 import { useReduceMotion } from './useReduceMotion';
 import { Text, TextInput } from './Typography';
 import type { ComponentProps, ReactNode, RefObject } from 'react';
@@ -33,7 +33,7 @@ function usePanelEntrance(page: 'menu' | 'quick' | 'expanded' | undefined) {
 }
 
 function FrostedMessagePanel({ blurTarget, children, style, contentStyle }: {
-  blurTarget: RefObject<View | null>; children: ReactNode;
+  blurTarget: RefObject<ViewInstance | null>; children: ReactNode;
   style?: ComponentProps<typeof Glass>['style'];
   contentStyle?: ComponentProps<typeof Glass>['contentStyle'];
 }) {
@@ -46,7 +46,7 @@ function FrostedMessagePanel({ blurTarget, children, style, contentStyle }: {
 export type MessageMenuPoint = { x: number; y: number };
 
 export function UserMessageMenu({ plugin, point, blurTarget, safeTop, safeBottom, onClose, onQuote, onCopy }: {
-  plugin?:ReactNode; point?: MessageMenuPoint; blurTarget: RefObject<View | null>; safeTop: number; safeBottom: number;
+  plugin?:ReactNode; point?: MessageMenuPoint; blurTarget: RefObject<ViewInstance | null>; safeTop: number; safeBottom: number;
   onClose: () => void; onQuote?: () => void; onCopy?: () => void;
 }) {
   const { colors } = useTheme();
@@ -120,7 +120,7 @@ const ROW_HEIGHT = 44;
 
 export function ReactionPicker({ value, onChange, onClose, blurTarget }: {
   value?: string; onChange: (emoji: string | null) => Promise<boolean>; onClose: () => void;
-  blurTarget: RefObject<View | null>;
+  blurTarget: RefObject<ViewInstance | null>;
 }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);

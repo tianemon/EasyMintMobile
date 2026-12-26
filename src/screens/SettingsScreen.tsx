@@ -3,7 +3,7 @@ import { uiCopy } from '../components/ui-copy';
 import { PickerBlurTarget } from '../components/PickerSurface';
 import appConfig from '../../app.json';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, View, type LayoutRectangle } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, View, type ViewInstance, type LayoutRectangle } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { ChevronIcon } from '../components/icons';
 import { nativeApplicationVersion, nativeBuildVersion } from 'expo-application';
@@ -144,7 +144,7 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
   const [keyError, setKeyError] = useState('');
   const { colors, effectiveMode } = useTheme();
   const insets = useSafeAreaInsets();
-  const blurTarget = useRef<View>(null);
+  const blurTarget = useRef<ViewInstance>(null);
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);
   const status = connection === 'connected' ? '已连接' : connection === 'connecting' ? '正在连接' : '未连接';

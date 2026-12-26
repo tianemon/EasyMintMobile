@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { Button } from '../components/Button';
 import { Glass } from '../components/Glass';
@@ -9,7 +9,7 @@ import { fontSize, radius } from '../theme/tokens';
 import { MistNeutralScope, useTheme, useThemedStyles } from '../theme/theme-context';
 
 type SessionMenuModalProps = {
-  blurTarget: RefObject<View | null>;
+  blurTarget: RefObject<ViewInstance | null>;
   visible: boolean;
   session: SessionListItem | null;
   renameTitle: string;

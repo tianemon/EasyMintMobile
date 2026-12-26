@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { ComposerCastShade, hasNativeLens, LensBackdrop } from './LensBackdrop';
 import { SystemGlassBackdrop, useSystemGlass } from './SystemGlass';
@@ -31,7 +31,7 @@ type GlassProps = {
   animatedFill?: Animated.AnimatedInterpolation<string>;
   animatedRim?: Animated.AnimatedInterpolation<string>;
   /** Android 必需：BlurView 只能模糊显式指定的 BlurTargetView，不传会静默退化为不模糊 */
-  blurTarget?: RefObject<View | null>;
+  blurTarget?: RefObject<ViewInstance | null>;
   /** 是否抬升。背景层必须 false：Android elevation 会改变绘制顺序，画到同级内容之上并吃掉触摸 */
   elevated?: boolean;
   /** 透镜环（边缘发亮）。小尺寸控件上会显脏，滑块选中块这类关掉 */

@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import { BlurTargetView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientBackground } from '../components/AmbientBackground';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from '../components/Typography';
 import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
 import { ProjectRow } from '../components/SessionRow';
@@ -31,7 +31,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
 function ProjectsScreenBody({ projects, statusLabel, onBack, onOpenProject, onOpenSettings, bottomInset = tabBarHeight }: ProjectsScreenProps) {
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const blurTarget = useRef<View>(null);
+  const blurTarget = useRef<ViewInstance>(null);
   const commonStyles = useThemedStyles(makeCommonStyles);
   return <View style={commonStyles.fill}>
     <BlurTargetView ref={blurTarget} style={commonStyles.fill}>

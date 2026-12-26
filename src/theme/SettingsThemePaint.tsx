@@ -39,7 +39,7 @@ function textFrames(progress: Animated.Value, initial: number) {
         current = next;
         unstable_batchedUpdates(() => {
           for (const update of listeners) update();
-        });
+        }, undefined);
       });
       return () => {
         listeners.delete(notify);
