@@ -13,7 +13,7 @@ import { MiBoPaperModal } from './MiBoPaper';
 
 const icons = { FolderOpen, BookHeart, Wallet, NotebookPen };
 const idle = () => () => {};
-type Props = { bottomInset: number; mibo: ReturnType<typeof useMiBo>; onChat: () => void };
+type Props = { bottomInset: number; mibo: ReturnType<typeof useMiBo>; onChat: (draft?: string) => void };
 
 export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
   const { top, bottom } = useSafeAreaInsets();
@@ -77,7 +77,7 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
       </Pressable>}
     </ScrollView>
     {current?.surface === 'paper' && <MiBoPaperModal mibo={mibo} section={current.id}
-      close={() => select(undefined)} onChat={() => { select(undefined); onChat(); }} />}
+      close={() => select(undefined)} onChat={draft => { select(undefined); onChat(draft); }} />}
     {manage && <Modal visible statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={() => setManage(false)}>
       <View style={[styles.page, { paddingTop: top, paddingBottom: bottom }]}>
         <Header title="管理扩展" onBack={() => setManage(false)} />

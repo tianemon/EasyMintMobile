@@ -1,5 +1,8 @@
 import { Asset } from 'expo-asset';
+import * as SecureStore from 'expo-secure-store';
+import { paperAppearanceKey, readPaperAppearance, type PaperAppearance } from '../mibo/paper/appearance';
 import { isDevice } from 'expo-device';
+import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native';
@@ -16,6 +19,18 @@ import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { type ThemeColors } from '../theme/tokens';
 
 const editorOrigin = 'https://mibo-paper.invalid/';
+// All three surfaces use the same device preference. Keep writes ordered
+// even when leaving one WebView and immediately opening another.
+let lastPreference: PaperAppearance | undefined;
+let savePreference = Promise.resolve();
+function remember(value: PaperAppearance) {
+  lastPreference = value;
+  savePreference = savePreference.then(() =>
+    SecureStore.setItemAsync(paperAppearanceKey, JSON.stringify(value), {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    }),
+  ).catch(() => {});
+}
 async function readEditor() {
   const local = await Asset.fromModule(require('../../assets/mibo-pages.html')).downloadAsync();
   if (!local.localUri) throw new Error('无法读取本机编辑器');
@@ -26,21 +41,26 @@ export function MiBoPaperModal({ mibo, section, close, onChat, jump }: {
   mibo: ReturnType<typeof useMiBo>;
   section: Section;
   close: () => void;
-  onChat: () => void;
+  onChat: (draft?: string) => void;
   jump?: { id: string; item: string };
 }) {
   const back = useRef<(() => boolean) | null>(null);
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
+  const [editorReady, setEditorReady] = useState(false);
+  const [mode, setMode] = useState<PaperAppearance['mode']>('auto');
+  const { colors, effectiveMode } = useTheme();
+  const styled = editorReady && section !== 'library';
+  const dark = mode === 'auto' ? effectiveMode === 'dark' : mode === 'dark';
   const goBack = () => { if (!back.current?.()) close(); };
   const feature = miBoFeatures.find(item => item.id === section)!;
   return (
     <Modal visible animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={goBack}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.content }}>
-        <View style={{ flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom }}>
-          <Header title={feature.title} onBack={goBack} />
+        {styled && <StatusBar style={dark ? 'light' : 'dark'} />}
+        <View style={{ flex: 1, paddingTop: styled ? 0 : insets.top, paddingBottom: styled ? 0 : insets.bottom }}>
+          {!styled && <Header title={feature.title} onBack={goBack} />}
           <MiBoPaper key={[mibo.active?.instanceId, mibo.active?.deviceId, section].join(':')}
-            section={section} back={back} client={mibo.papers} jump={jump}
+            section={section} onReady={setEditorReady} onMode={setMode} back={back} client={mibo.papers} jump={jump}
             supported={mibo.view ? mibo.view.paperVersion === 1 : undefined} close={close} onChat={onChat} />
         </View>
       </KeyboardAvoidingView>
@@ -49,7 +69,9 @@ export function MiBoPaperModal({ mibo, section, close, onChat, jump }: {
 }
 
 type Props = {
-  onChat: () => void;
+  onReady: (ready: boolean) => void;
+  onMode: (mode: PaperAppearance['mode']) => void;
+  onChat: (draft?: string) => void;
   client?: PaperClient;
   section: Section;
   supported?: boolean;
@@ -64,18 +86,25 @@ function sectionView(view: PaperView, section: Section) {
   const ids = new Set(items.map((i) => i.id));
   return { ...view, items, pending: view.pending.filter((req) => ids.has(req.page)) };
 }
-function MiBoPaper({ client, section, supported, close, back, jump, onChat }: Props) {
+function MiBoPaper({ client, section, supported, close, back, jump, onChat, onReady, onMode }: Props) {
   const { colors, effectiveMode } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const web = useRef<WebView>(null);
   const [html, setHtml] = useState<string>();
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const preference = useRef<PaperAppearance>(readPaperAppearance(undefined));
+  const insets = useSafeAreaInsets();
+  useEffect(() => {
+    onReady(Boolean(loaded && client && supported !== false && !error));
+    return () => onReady(false);
+  }, [loaded, client, supported, error, onReady]);
   const shown = useRef<PaperView | undefined>(undefined);
   const [epoch, setEpoch] = useState(0);
   const appearance = useMemo(
     () => ({
       dark: effectiveMode === 'dark',
+      insets,
       colors: {
         'text-primary': colors.textPrimary,
         'text-secondary': colors.textSecondary,
@@ -93,7 +122,7 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat }: Pr
         'warning-bg': colors.surfaceAlt,
       },
     }),
-    [colors, effectiveMode],
+    [colors, effectiveMode, insets],
   );
   const source = useMemo(() => (html ? { html, baseUrl: editorOrigin } : undefined), [html]);
   const emit = useCallback((value: unknown) => {
@@ -104,9 +133,13 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat }: Pr
   }, []);
   useEffect(() => {
     let live = true;
-    void readEditor()
-      .then((body) => {
-        if (live) setHtml(body);
+    void Promise.all([readEditor(), SecureStore.getItemAsync(paperAppearanceKey).catch(() => null)])
+      .then(([body, stored]) => {
+        if (live) {
+          preference.current = lastPreference ?? readPaperAppearance(stored);
+          onMode(preference.current.mode);
+          setHtml(body);
+        }
       })
       .catch((reason) => {
         if (live) setError(String(reason));
@@ -114,7 +147,7 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat }: Pr
     return () => {
       live = false;
     };
-  }, [epoch]);
+  }, [epoch, onMode]);
   useEffect(() => {
     if (!client || !loaded || error) return;
     // Keep keystrokes local to the active document. The keyboard bridge does
@@ -154,15 +187,24 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat }: Pr
     const message = JSON.parse(event.nativeEvent.data) as {
       type: string;
       id: number;
+      value?: unknown;
+      draft?: string;
       action: Command | { type: 'export'; name: string; data: string };
     };
     if (message.type === 'ready') {
       shown.current = sectionView(client.view(), section);
-      emit({ type: 'init', section, jump, appearance, view: shown.current });
+      emit({ type: 'init', section, jump, appearance, preference: preference.current, view: shown.current });
       setLoaded(true);
       return;
     }
-    if (message.type === 'chat') { onChat(); return; }
+    if (message.type === 'preference') {
+      const next = readPaperAppearance(message.value);
+      preference.current = next;
+      onMode(next.mode);
+      remember(next);
+      return;
+    }
+    if (message.type === 'chat') { onChat(typeof message.draft === 'string' ? message.draft : undefined); return; }
     if (message.type === 'close') {
       close();
       return;

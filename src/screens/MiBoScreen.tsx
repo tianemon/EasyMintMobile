@@ -437,7 +437,11 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
       </BlurTargetView>
       {jump && segment === 'todos' && mibo.view?.extensions?.notes !== false &&
         <MiBoPaperModal mibo={mibo} section="notes" jump={jump} close={() => setJump(undefined)}
-          onChat={() => { setJump(undefined); setSegment('chat'); }} />}
+          onChat={draftText => {
+            if (draftText) setDraft(before => before ? before + '\n' + draftText : draftText);
+            setJump(undefined);
+            setSegment('chat');
+          }} />}
       <MiBoLiveCall typedSink={typedSink} instanceId={instanceId} key={instanceId+":"+mibo.view?.generation} rpc={phoneRpc} visible={page.showUnderlay}
         canCall={mibo.phase==='connected'} openSettings={onOpenMiBoSettings}
         render={(action, panel) => <FloatingHeader contentHeight={headerHeight} chatTint={segment === 'chat'} topInset={insets.top} blurTarget={blurTarget}
