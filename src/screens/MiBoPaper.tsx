@@ -159,6 +159,7 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat, onRe
         const prior = old.get(item.id);
         return (
           !prior ||
+          prior.draft !== item.draft ||
           prior.doc !== item.doc ||
           prior.pending !== item.pending ||
           prior.rev !== item.rev ||
