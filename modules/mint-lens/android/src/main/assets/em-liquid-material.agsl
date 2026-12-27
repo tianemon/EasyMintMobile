@@ -112,6 +112,15 @@ uniform shader backdrop;
     // A single low-opacity field on the displaced silhouette. The wide shoulders
     // avoid a narrow dark crest; both the width and opacity taper at the ends.
     float castShadeOpacity(float distance, float verticalDirection) {
+      // Join the composer cast to the lower rim, including its antialiased
+      // inner half. Leave the separate appearance slider shadow unchanged.
+      if (castShadeOverlay > 0.5 && verticalDirection > 0.0) {
+        float end = smoothstep(0.0, 0.85, verticalDirection);
+        float d = distance / pixelScale;
+        float contact = smoothstep(-0.45, 0.0, d);
+        float falloff = 1.0 - smoothstep(0.0, 7.2 * max(sqrt(end), 0.08), d);
+        return 0.030 * end * contact * falloff;
+      }
       // Keep the bottom cast softer and tighter than the upper inner shade.
       if (distance >= 0.0) {
         float end = clamp((verticalDirection + 0.075) / 1.075, 0.0, 1.0);
@@ -261,6 +270,27 @@ uniform shader backdrop;
 
       // Sub-pixel dark contour on the two lateral edges, fading around the corners.
       color = tintLightGlass(color);
+      // All light controls share the composer's single side profile.
+      // Keep this independent of the top highlights and refraction tuning.
+      bool fineSides = sharedOptics > 0.5 && lightGlass > 0.5;
+      if (fineSides) {
+        float sideFace = smoothstep(0.12, 0.40, abs(outward.x));
+        float sideFade = min(composerRimEndFade(v.y, size.y), sideFace);
+        float width = pixelScale * 0.13;
+        float offset = depth - pixelScale * u_edgeCenter;
+        // One soft gray rim rather than stacking two black darkenings.
+        float t = offset / width;
+        float lo = (offset - 0.25) / width;
+        float hi = (offset + 0.25) / width;
+        float core = 0.60 * exp(-t * t) + 0.20 * (exp(-lo * lo) + exp(-hi * hi));
+        float feather = t * 0.50;
+        float profile = mix(core, exp(-feather * feather), 0.14);
+        float level = luminance(backgroundColorAt(p));
+        float lightBackdrop = smoothstep(0.16, 0.92, level);
+        half3 gray = mix(half3(0.20, 0.23, 0.24), half3(0.34, 0.36, 0.37), half(lightBackdrop));
+        half opacity = half(profile * sideFade * (0.08 + 0.45 * lightBackdrop));
+        color = color * (1.0 - opacity) + half4(gray * opacity, opacity);
+      }
       if (softEdges) {
         // End each reflection independently. At a diagonal neither face
         // contributes, even on a circular button with no straight segment.
@@ -268,34 +298,14 @@ uniform shader backdrop;
         float sides = smoothstep(0.74, 1.0, abs(outward.x)) * composerRimEndFade(v.y, size.y);
         float band = smoothstep(0.0, pixelScale * 0.65, depth) *
                      (1.0 - smoothstep(0.0, min(pixelScale * 5.5, localWidth), depth));
-        half shade = half(band * sides * mix(0.20, 0.13, lightGlass));
+        half shade = half(fineSides ? 0.0 : band * sides * 0.20);
         half glow = half(band * topBottom * (0.115 - 0.015 * outward.y + 0.18 * lightGlass));
         color = color * (1.0 - shade) + half4(0.0, 0.0, 0.0, shade);
         color = color * (1.0 - glow) + half4(glow);
       } else {
         float lateralDistance = (depth - pixelScale * u_edgeCenter) / max(pixelScale * u_edgeWidth, 0.75);
-        float lateralShadow = blackEdgeStrength(lateralDistance, outward.x);
-        if (tunedLightRim) {
-          float sideFace = smoothstep(0.12, 0.40, abs(outward.x));
-          float sideFade = min(composerRimEndFade(v.y, size.y), sideFace);
-          float width = pixelScale * 0.13;
-          float offset = depth - pixelScale * u_edgeCenter;
-          // One soft gray rim rather than stacking two black darkenings.
-          float t = offset / width;
-          float lo = (offset - 0.25) / width;
-          float hi = (offset + 0.25) / width;
-          float core = 0.60 * exp(-t * t) + 0.20 * (exp(-lo * lo) + exp(-hi * hi));
-          float feather = t * 0.50;
-          float profile = mix(core, exp(-feather * feather), 0.14);
-          float level = luminance(backgroundColorAt(p));
-          float lightBackdrop = smoothstep(0.16, 0.92, level);
-          half3 gray = mix(half3(0.20, 0.23, 0.24), half3(0.34, 0.36, 0.37), half(lightBackdrop));
-          half opacity = half(profile * sideFade * (0.08 + 0.45 * lightBackdrop));
-          color = color * (1.0 - opacity) + half4(gray * opacity, opacity);
-          lateralShadow = 0.0;
-        } else {
-          color.rgb *= half(1.0 - lateralShadow);
-        }
+        float lateralShadow = fineSides ? 0.0 : blackEdgeStrength(lateralDistance, outward.x);
+        color.rgb *= half(1.0 - lateralShadow);
         // The same fine contour profile lights the horizontal edges. Both contour
         // weights fade smoothly through each corner, without a full white frame.
         float horizontalWeight = pow(abs(outward.y), 4.0);
