@@ -171,8 +171,20 @@ half4 main(float2 coord){
   float co=sqrt(max(0.0,1.0-si*si));
   float h=max(0.0,(co-sqrt(1.0-@curvature*@curvature))/@curvature);
   float inv=flags.x>.5&&@invert==2.0?-1.0:1.0;
-  float2 ray=n*float2(@bendX,@bendY)*(@bend*@bendStrength*band*@bendWidth*@gain*inv*taper(along,@bendEnds));
-  float2 neutral=p-ray*pow(max(0.0,h*bend(si,co,@ior)),@bendPower);
+  // q0 is zero at the flat join, including the medial axis when flat = 0.
+  // A fractional bendPower can otherwise move adjacent pixels across the
+  // entire lens. Limit the final displacement, after the exponent and gain.
+  // Integral of smoothstep: position, slope and curvature match at both ends.
+  float reach=min(1.0,.21+.34*@bendEase);
+  float u=sat(q0/reach);
+  float budget=.92*(reach*u*u*u*(1.0-.5*u)+max(0.0,q0-reach));
+  float2 drive=n*float2(@bendX,@bendY)*(@bend*@bendStrength*@gain*inv*taper(along,@bendEnds));
+  float shift=pow(max(0.0,h*bend(si,co,@ior)),@bendPower);
+  float2 requested=drive*shift;
+  // Smooth minimum, without a second join where the limit takes over.
+  float scale=budget/sqrt(max(1.0e-12,length(float2(budget*budget,dot(requested,requested)))));
+  float2 ray=drive*(scale*band*@bendWidth);
+  float2 neutral=p-ray*shift;
   half4 col=sampleAt(neutral);
   float fringe=@dispersion*(.030+.016*smoothstep(.55,1.0,r))*1.5*smoothstep(0.0,.14,@colorWidth-depth);
   if(flags.y>.5)fringe*=.8*smoothstep(.50,.80,t);
