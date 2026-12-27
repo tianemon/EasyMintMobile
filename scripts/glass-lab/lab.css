@@ -382,3 +382,9 @@ button[aria-checked='mixed'] i {
 button[aria-checked='mixed'] i:before {
   transform: translateX(7px);
 }
+
+.edge-options {
+  display: flex;
+  gap: 6px 20px;
+  flex-wrap: wrap;
+}

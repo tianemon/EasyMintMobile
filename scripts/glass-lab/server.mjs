@@ -10,7 +10,7 @@ import { settings } from './settings.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url));
 const schema = JSON.parse(read('../../modules/mint-lens/android/src/lab/assets/mint-lab.json'));
-const { baseline, validate, wire } = settings(schema);
+const { baseline, validate, wire, read: importProfile } = settings(schema);
 const sdk =
   process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(homedir(), 'Library', 'Android', 'sdk');
 const tool = join(sdk, 'platform-tools', process.platform === 'win32' ? 'adb.exe' : 'adb');
@@ -25,7 +25,9 @@ if (!serial) throw Error('请连接一台手机，或在命令后指定 adb 设�
 const address = '127.0.0.1',
   port = Number(process.env.GLASS_PORT || 17886);
 const origin = 'http://' + address + ':' + port;
-let profiles = structuredClone(baseline),
+let profiles = process.env.GLASS_INITIAL
+    ? importProfile(JSON.parse(readFileSync(process.env.GLASS_INITIAL, 'utf8')))
+    : structuredClone(baseline),
   id = randomUUID(),
   forward = '',
   socket = null,

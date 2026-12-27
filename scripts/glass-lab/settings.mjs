@@ -29,7 +29,12 @@ export function settings(schema) {
     });
   }
   function read(obj) {
-    if (obj?.type === 'mint-lab-1') return validate(obj.profiles);
+    if (obj?.type === 'mint-lab-1') {
+      // A first-generation export has no directional edge controls.
+      const keys = ['lines', ...schema.groups.find(g => g.id === 'lines').fields.map(([k]) => k)];
+      const extra = Object.fromEntries(keys.map(k => [k, defaults[k]]));
+      return validate(obj.profiles.map(p => ({ ...extra, ...p })));
+    }
     if (obj?.type !== 'em-flat-1') throw Error('请选择玻璃调试台导出的 JSON 文件');
     const { cfg, inversion, profiles } = obj;
     return validate(
@@ -45,7 +50,9 @@ export function settings(schema) {
           curvature: cfg.curvature,
           distribution: cfg.uniform ? (cfg.axes ? 2 : 1) : 0,
         };
-        for (const k of Object.keys(schema.switches)) v[k] = Number(i && k === 'rim' ? obj.darkRim : cfg[k]);
+        for (const k of Object.keys(schema.switches)) {
+          if (k !== 'lines') v[k] = Number(i && k === 'rim' ? obj.darkRim : cfg[k]);
+        }
         if (i) {
           v.night = Number(inversion.night);
           v.nightPower = inversion.power;

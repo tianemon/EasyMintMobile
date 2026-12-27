@@ -194,6 +194,7 @@ function paint() {
   const g = $('group').value;
   for (const [id, k] of [
     ['adaptive', 'adaptive'],
+    ['lines', 'lines'],
     ['layer', g],
   ]) {
     const b = $(id);
@@ -205,6 +206,8 @@ function paint() {
   $('reset').textContent = undo ? '撤销恢复' : '恢复基准';
   $('hint').textContent = compare
     ? '手机正在显示基准。再次点击可返回。'
+    : current().lines
+      ? '上下白边和左右黑边独立于柔光。展开「精细调节」可调整浓度、宽度和圆角渐隐。'
     : current().adaptive
       ? '内圈柔光随背景明暗变化，细线和折射保持原样。'
       : '拖动后直接在手机查看。双击滑杆可还原这一项。';
@@ -214,6 +217,8 @@ function paint() {
 for (const k of Object.keys(notes))
   slider(['flat', 'gain', 'dispersion'].includes(k) ? 'shape' : 'edges', k, true);
 for (const g of schema.groups) $('group').add(new Option(g.title, g.id));
+$('group').value = 'lines';
+$('lines').onclick = () => set('lines', mixed('lines') ? 1 : +!current().lines);
 $('group').onchange = () => {
   const g = schema.groups.find((a) => a.id === $('group').value);
   $('layer').hidden = g.id === 'surface';

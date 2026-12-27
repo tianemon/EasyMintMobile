@@ -10,7 +10,7 @@ test('every lab control binds to the shader or native blur', () => {
   const s = readFileSync(new URL('mint-lab.agsl', assets), 'utf8');
   const refs = new Set([...s.matchAll(/@([A-Za-z0-9]+)/g)].map((m) => m[1]));
   assert.deepEqual(new Set([...refs, 'blur', 'frost']), new Set(limits.keys()));
-  assert.equal(schema.groups.slice(1).flatMap((g) => g.fields).length, 73);
+  assert.equal(schema.groups.slice(1).flatMap((g) => g.fields).length, 78);
   assert.deepEqual(validate(baseline), baseline);
   assert.equal(baseline[0].flat, 69);
   assert.equal(baseline[0].angle, -128.2);
@@ -50,4 +50,16 @@ test('mirror is dark-only, non-destructive, and never sends unsafe values', () =
     p[1].curvature = v;
     assert.throws(() => wire(p));
   }
+});
+
+test('older live exports keep the original appearance until the edge switch is enabled', () => {
+  const profiles = structuredClone(baseline);
+  const keys = ['lines', ...schema.groups.find(g => g.id === 'lines').fields.map(([k]) => k)];
+  for (const p of profiles) for (const k of keys) delete p[k];
+  const restored = read({ type: 'mint-lab-1', profiles });
+  assert.deepEqual(restored, baseline);
+  assert.equal(restored[0].lines, 0);
+  Object.assign(restored[0], {lines:1,whiteLine:72,blackWidth:0.5});
+  assert.deepEqual(wire(restored), restored);
+  assert.equal(restored[1].lines,0);
 });

@@ -139,6 +139,17 @@
         ["spillPool", "近处聚光", 0, 3, 0.01, 1, "×"],
         ["spillFar", "远处散射", 0, 3, 0.01, 1, "×"]
       ]
+    },
+    {
+      "id": "lines",
+      "title": "上下白边 · 左右黑边",
+      "fields": [
+        ["whiteLine", "上下白边浓度", 0, 100, 1, 66, "%"],
+        ["blackLine", "左右黑边浓度", 0, 100, 1, 22, "%"],
+        ["whiteWidth", "上下白边宽度", 0.1, 1.5, 0.05, 0.45, "dp"],
+        ["blackWidth", "左右黑边宽度", 0.1, 1.5, 0.05, 0.35, "dp"],
+        ["lineFade", "圆角渐隐", 0, 100, 1, 60, "%"]
+      ]
     }
   ],
   "modes": [
@@ -175,7 +186,8 @@
     "rim": true,
     "box": false,
     "spark": false,
-    "spill": false
+    "spill": false,
+    "lines": false
   },
   "darkRim": false
 }

@@ -190,7 +190,24 @@ half4 main(float2 coord){
     float3 lift=max(float3(0.0),delta);
     float3 room=max(float3(.0001),1.0-base);
     float3 rgb=base+delta-@softClip*lift*lift/(room+lift);
-    half alpha=max(col.a,half(sat(max(rgb.r,max(rgb.g,rgb.b)))));
+    // A fixed face finish replaces the old lip, rather than stacking white
+    // on top of a dark Fresnel rim. The unfaded normal chooses the two axes.
+    float edgeAlpha=0.0;
+    if(@lines>.5){
+      float horizontal=n.y*n.y;
+      float widthPx=mix(@blackWidth,@whiteWidth,horizontal)*density;
+      float coverage=1.0-smoothstep(max(0.0,widthPx-.65),widthPx+.65,-dist);
+      float taperEdge=@lineFade*.01;
+      float pair=smoothstep(.0,.5,abs(horizontal-.5));
+      float fade=mix(1.0,pair,taperEdge);
+      float white=horizontal*@whiteLine*.01;
+      float black=(1.0-horizontal)*@blackLine*.01;
+      edgeAlpha=fade*(white+black);
+      float3 line=base*(1.0-edgeAlpha)+float3(fade*white);
+      rgb=mix(rgb,line,coverage);
+      edgeAlpha*=coverage;
+    }
+    half alpha=max(half(edgeAlpha),max(col.a,half(sat(max(rgb.r,max(rgb.g,rgb.b))))));
     col=half4(half3(clamp(rgb,0.0,1.0)),alpha);
   }
   if(lens)return mix(sampleAt(p),col,half(amount));
