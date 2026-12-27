@@ -92,7 +92,10 @@ function mountBottomTabs({ defer = false } = {}) {
           removeListener() { this.listener=undefined; }
           interpolate(config) { return { value:this, ...config }; }
         },
-        spring:(value, config) => ({ start(done) { anims.push(config); value.setValue(config.toValue); if (defer) finishes.push(done); else done?.({finished:true}); } }),
+        multiply:(jelly, lift) => ({ jelly, lift }),
+        spring:(value, config) => ({ start(done) {
+          if (value !== position) { value.setValue(config.toValue); done?.({finished:true}); return; }
+          anims.push(config); value.setValue(config.toValue); if (defer) finishes.push(done); else done?.({finished:true}); } }),
       },
       Easing:{cubic:'cubic', out: x => x},
       PanResponder:{create: panHandlers => ({panHandlers})},
@@ -138,11 +141,11 @@ function mountBottomTabs({ defer = false } = {}) {
       const tree = exports.BottomTabs({ active, position, onDragWidth, badges:{mibo:103},
         onChange: tab => { requested=tab; changes.push(tab); } });
       const [target, pill, overlay] = tree.children[1].children;
-      const [capsule, slots] = target.children.children;
+      const [capsule, rest, slots] = target.children.children;
       assert.equal(target.collapsable, false);
-      assert.equal(pill.children.target, target.ref);
+      if (pill.children) assert.equal(pill.children.target, target.ref);
       const badges = overlay.children;
-      return { capsule, slots, tabs: Array.from(slots, slot => slot.children), pill, badges,
+      return { capsule, rest, slots, tabs: Array.from(slots, slot => slot.children), pill, badges,
         motion:pill.style[1].transform[0].translateX.value,
         centers:Array.from(slots, slot => slot.style[1].left + slot.style[1].width / 2) };
     },
@@ -152,7 +155,7 @@ function mountBottomTabs({ defer = false } = {}) {
 test('bottom nav keeps three accessible targets and one stationary icon per tab with a moving backdrop', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   const mounted = mountBottomTabs();
-  const { tabs, slots, pill, badges, motion, centers, capsule } = mounted.render();
+  const { tabs, slots, rest, pill, badges, motion, centers, capsule } = mounted.render();
   assert.equal(capsule.type,'capsule');
   assert.equal(capsule.style[0].height,layout.tabCapsuleHeight);
   assert.equal(capsule.style[0].overflow,'hidden');
@@ -161,19 +164,28 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.ok(capsule.style[1].left > 0 && capsule.style[1].right > 0);
   assert.deepEqual(tabs.map(tab => tab.accessibilityLabel), ['MiBo','项目','功能']);
   assert.deepEqual(tabs.map(tab => tab.children.type), ['mibo-icon','project-icon','cloud-assets-icon']);
-  assert.equal(pill.style[1].transform[1].scaleX,'sx');
-  assert.equal(pill.style[1].transform[2].scaleY,'sy');
+  assert.equal(pill.style[1].transform[1].scaleX.jelly,'sx');
+  assert.equal(pill.style[1].transform[2].scaleY.jelly,'sy');
   assert.equal(pill.pointerEvents,'none');
   assert.equal(badges[0].children.children, '99+');
   assert.equal(tabs[0].accessibilityState.selected, true);
   assert.equal(pill.style[0].borderRadius, radius.full);
-  assert.equal(pill.style[0].width, 66);
-  assert.equal(pill.style[0].height, 48);
-  assert.equal(pill.children.type, 'lens');
-  assert.equal(pill.children.selection,true);
-  assert.equal(pill.children.bottomTab,true);
-  assert.equal(pill.children.opticsTheme,'light');
-  assert.equal(pill.children.radius,24);
+  assert.equal(rest.style[0].width, 44);
+  assert.equal(rest.style[0].height, 44);
+  assert.equal(rest.style[1].transform[0].translateX.value, motion);
+  assert.equal(pill.children, false);
+  assert.equal(pill.style[0].width, 82);
+  assert.equal(pill.style[0].height, 64);
+  assert.equal(pill.style[0].top, -6);
+  tabs[0].onPressIn();
+  const held = mounted.render().pill.children;
+  assert.equal(held.type, 'lens');
+  assert.equal(held.selection,true);
+  assert.equal(held.bottomTab,true);
+  assert.equal(held.opticsTheme,'light');
+  assert.equal(held.radius,32);
+  tabs[0].onPressOut();
+  assert.equal(mounted.render().pill.children, false);
   assert.equal(pill.style[1].backgroundColor,undefined);
   assert.ok(slots.every(slot => !slot.style[0].boxShadow));
   assert.equal(tabs[0].children.size, 35);
@@ -182,7 +194,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(motion.x, 0);
   tabs[2].onPress();
   assert.deepEqual(mounted.changes, ['cloud-assets']);
-  mounted.render('cloud-assets', 'dark');
+  mounted.render('cloud-assets', 'dark').tabs[2].onPressIn();
   const dark = mounted.render('cloud-assets', 'dark');
   assert.equal(dark.motion, motion);
   assert.equal(dark.pill.children.type, 'lens');
@@ -210,6 +222,8 @@ test('drag follows the finger both ways, commits once on release and restores on
   assert.equal(pan.onMoveShouldSetPanResponderCapture(null, gesture(8, 20)), false);
   assert.equal(pan.onMoveShouldSetPanResponderCapture(null, gesture(8)), true);
   pan.onPanResponderGrant();
+  pan.children.onPressOut();
+  assert.equal(mounted.render('project').pill.children.type, 'lens');
   assert.ok(motion.x > 1);
   assert.equal(mounted.widths.at(-1), 390);
   pan.onPanResponderMove(null, gesture(17));
@@ -218,6 +232,7 @@ test('drag follows the finger both ways, commits once on release and restores on
   assert.ok(Math.abs(motion.x - (1 - 25 / (centers[1] - centers[0]))) < 1e-10);
   assert.deepEqual(mounted.changes, []);
   pan.onPanResponderTerminate();
+  assert.equal(mounted.render('project').pill.children, false);
   assert.equal(motion.x, 1);
   assert.equal(mounted.widths.at(-1), 0);
   pan.onPanResponderGrant();

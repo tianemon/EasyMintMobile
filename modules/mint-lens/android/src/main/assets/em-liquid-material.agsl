@@ -105,7 +105,7 @@ uniform shader backdrop;
 
     half4 tintLightGlass(half4 color) {
       // A nearly clear smoke-teal tint on the whole face, including its flat center.
-      half tintOpacity = half(lightGlass * 0.0275);
+      half tintOpacity = half(lightGlass * 0.0275 * (1.0 - bottomTab));
       return color * (1.0 - tintOpacity) + half4(half3(0.31, 0.40, 0.42) * tintOpacity, tintOpacity);
     }
 
@@ -176,8 +176,9 @@ uniform shader backdrop;
       // Narrow only the RGB fringe. Keep the full neutral refraction footprint.
       if (bottomTab > 0.5) dispersionWidth *= 0.5;
       bool tunedChatGlass = composerContour > 0.5 || selection > 0.5;
-      bool tunedLightRim = lightGlass > 0.5 && tunedChatGlass;
-      float castShade = selection > 0.5 && lightGlass > 0.5 ? castShadeOpacity(distance, outward.y) : 0.0;
+      bool softEdges = sharedOptics > 0.5 && (lightGlass < 0.5 || bottomTab > 0.5);
+      bool tunedLightRim = lightGlass > 0.5 && tunedChatGlass && !softEdges;
+      float castShade = selection > 0.5 && tunedLightRim ? castShadeOpacity(distance, outward.y) : 0.0;
       if (sharedOptics > 0.5 && distance > 0.75) {
         return applySelectionShade(sampleBackground(p), castShade);
       }
@@ -256,88 +257,102 @@ uniform shader backdrop;
 
       // Sub-pixel dark contour on the two lateral edges, fading around the corners.
       color = tintLightGlass(color);
-      float lateralDistance = (depth - pixelScale * u_edgeCenter) / max(pixelScale * u_edgeWidth, 0.75);
-      float lateralShadow = blackEdgeStrength(lateralDistance, outward.x);
-      if (tunedLightRim) {
-        float sideFace = smoothstep(0.12, 0.40, abs(outward.x));
-        float sideFade = min(composerRimEndFade(v.y, size.y), sideFace);
-        float width = pixelScale * 0.13;
-        float offset = depth - pixelScale * u_edgeCenter;
-        // One soft gray rim rather than stacking two black darkenings.
-        float t = offset / width;
-        float lo = (offset - 0.25) / width;
-        float hi = (offset + 0.25) / width;
-        float core = 0.60 * exp(-t * t) + 0.20 * (exp(-lo * lo) + exp(-hi * hi));
-        float feather = t * 0.50;
-        float profile = mix(core, exp(-feather * feather), 0.14);
-        float level = luminance(backgroundColorAt(p));
-        float lightBackdrop = smoothstep(0.16, 0.92, level);
-        half3 gray = mix(half3(0.20, 0.23, 0.24), half3(0.34, 0.36, 0.37), half(lightBackdrop));
-        half opacity = half(profile * sideFade * (0.08 + 0.45 * lightBackdrop));
-        color = color * (1.0 - opacity) + half4(gray * opacity, opacity);
-        lateralShadow = 0.0;
+      if (softEdges) {
+        // End each reflection independently. At a diagonal neither face
+        // contributes, even on a circular button with no straight segment.
+        float topBottom = smoothstep(0.74, 1.0, abs(outward.y)) * composerRimEndFade(v.x, size.x);
+        float sides = smoothstep(0.74, 1.0, abs(outward.x)) * composerRimEndFade(v.y, size.y);
+        float band = smoothstep(0.0, pixelScale * 0.65, depth) *
+                     (1.0 - smoothstep(0.0, min(pixelScale * 5.5, localWidth), depth));
+        half shade = half(band * sides * mix(0.20, 0.13, lightGlass));
+        half glow = half(band * topBottom * (0.115 - 0.015 * outward.y + 0.18 * lightGlass));
+        color = color * (1.0 - shade) + half4(0.0, 0.0, 0.0, shade);
+        color = color * (1.0 - glow) + half4(glow);
       } else {
-        color.rgb *= half(1.0 - lateralShadow);
-      }
-      // The same fine contour profile lights the horizontal edges. Both contour
-      // weights fade smoothly through each corner, without a full white frame.
-      float horizontalWeight = pow(abs(outward.y), 4.0);
-      float horizontalHighlight = exp(-lateralDistance * lateralDistance) *
-                                  horizontalWeight * u_brightEdge;
-      if (sharedOptics > 0.5) {
-        // The track itself is translucent. Give the edge its own optical
-        // coverage so white/black contours remain visible over blank areas.
-        // Soften the lower white rim on the light slider and chat composers.
-        // The separate glow and cast shadow retain their original profiles.
-        float lowerRim = tunedLightRim ? smoothstep(0.0, 0.82, outward.y) : 0.0;
-        // The white highlights have no coverage on the outside of the
-        // real silhouette. Antialias only toward the inside.
-        float innerWhiteMask = tunedLightRim ? smoothstep(0.0, 0.65, -distance) : 1.0;
-        half whiteRim = half(min(horizontalHighlight * 0.72 * (1.0 - lowerRim * 0.34), 1.0) * innerWhiteMask);
-        half blackRim = half(min(lateralShadow * 0.45, 1.0));
-        color = color * (1.0 - blackRim) + half4(0.0, 0.0, 0.0, blackRim);
-        half rimLight = half(chatSurface > 0.5 && lightGlass < 0.5 ? 0.90 : 1.0);
-        color = color * (1.0 - whiteRim) + half4(half3(whiteRim * rimLight), whiteRim);
-        // Start at the outer edge and fade inward without a second crest.
-        // Put more of the lower highlight into a soft inward band instead of the rim.
-        float glowRange = pixelScale * mix(4.5, 6.5, lowerRim);
-        float glowStrength = mix(0.045, 0.065, lowerRim);
-        float innerGlowFade = 1.0 - smoothstep(0.0, glowRange, depth);
-        half innerGlow = half(innerGlowFade * horizontalWeight * glowStrength * innerWhiteMask);
-        color = color * (1.0 - innerGlow) + half4(innerGlow);
-        // A broad, directional return inside the bevel, with a clear centre.
-        // No extra backdrop samples, no exterior glow or second contour.
-        if (chatSurface > 0.5 || bottomTab > 0.5) {
-          float ramp = clamp(depth / min(6.0 * pixelScale, localWidth), 0.0, 1.0);
-          float shoulder = 16.0 * ramp * ramp * (1.0 - ramp) * (1.0 - ramp);
-          float incidence = clamp(0.5 - 0.28 * outward.x - 0.41 * outward.y, 0.0, 1.0);
-          float lower = 1.0 - incidence;
-          half shade = half(shoulder * (0.012 + 0.038 * lower) * (0.45 + 0.55 * lightGlass));
-          half reflection = half(shoulder * (0.010 + 0.036 * incidence) * (1.0 - 0.55 * lightGlass));
-          color.rgb *= half(1.0 - shade);
-          color = color * (1.0 - reflection) + half4(reflection);
+        float lateralDistance = (depth - pixelScale * u_edgeCenter) / max(pixelScale * u_edgeWidth, 0.75);
+        float lateralShadow = blackEdgeStrength(lateralDistance, outward.x);
+        if (tunedLightRim) {
+          float sideFace = smoothstep(0.12, 0.40, abs(outward.x));
+          float sideFade = min(composerRimEndFade(v.y, size.y), sideFace);
+          float width = pixelScale * 0.13;
+          float offset = depth - pixelScale * u_edgeCenter;
+          // One soft gray rim rather than stacking two black darkenings.
+          float t = offset / width;
+          float lo = (offset - 0.25) / width;
+          float hi = (offset + 0.25) / width;
+          float core = 0.60 * exp(-t * t) + 0.20 * (exp(-lo * lo) + exp(-hi * hi));
+          float feather = t * 0.50;
+          float profile = mix(core, exp(-feather * feather), 0.14);
+          float level = luminance(backgroundColorAt(p));
+          float lightBackdrop = smoothstep(0.16, 0.92, level);
+          half3 gray = mix(half3(0.20, 0.23, 0.24), half3(0.34, 0.36, 0.37), half(lightBackdrop));
+          half opacity = half(profile * sideFade * (0.08 + 0.45 * lightBackdrop));
+          color = color * (1.0 - opacity) + half4(gray * opacity, opacity);
+          lateralShadow = 0.0;
+        } else {
+          color.rgb *= half(1.0 - lateralShadow);
         }
-        if (tunedLightRim && outward.y < -0.01 && distance < 0.0) {
-          // A local top highlight: taper both band depth and intensity to zero
-          // along the straight segment before it reaches either rounded end.
-          float halfBand = max((size.x * 0.5 - radius) * 0.83, 0.0);
-          float taper = clamp(1.0 - abs(v.x) / max(halfBand, 1.0), 0.0, 1.0);
-          // Start behind the white rim, rise to a broad peak ahead of the
-          // inner shadow's crest, then blend under that shade. No second line.
-          float start = 0.42 * pixelScale;
-          float peak = start + max(0.50 * pixelScale * taper, 0.10);
-          float tail = peak + max(4.0 * pixelScale * taper, 0.10);
-          float reflection = smoothstep(start, peak, depth) * (1.0 - smoothstep(peak, tail, depth));
-          half band = half(0.23 * taper * reflection * horizontalWeight * innerWhiteMask *
-                            smoothstep(0.0, pixelScale * 2.0, halfBand));
-          color = color * (1.0 - band) + half4(band);
+        // The same fine contour profile lights the horizontal edges. Both contour
+        // weights fade smoothly through each corner, without a full white frame.
+        float horizontalWeight = pow(abs(outward.y), 4.0);
+        float horizontalHighlight = exp(-lateralDistance * lateralDistance) *
+                                    horizontalWeight * u_brightEdge;
+        if (sharedOptics > 0.5) {
+          // The track itself is translucent. Give the edge its own optical
+          // coverage so white/black contours remain visible over blank areas.
+          // Soften the lower white rim on the light slider and chat composers.
+          // The separate glow and cast shadow retain their original profiles.
+          float lowerRim = tunedLightRim ? smoothstep(0.0, 0.82, outward.y) : 0.0;
+          // The white highlights have no coverage on the outside of the
+          // real silhouette. Antialias only toward the inside.
+          float innerWhiteMask = tunedLightRim ? smoothstep(0.0, 0.65, -distance) : 1.0;
+          half whiteRim = half(min(horizontalHighlight * 0.72 * (1.0 - lowerRim * 0.34), 1.0) * innerWhiteMask);
+          half blackRim = half(min(lateralShadow * 0.45, 1.0));
+          color = color * (1.0 - blackRim) + half4(0.0, 0.0, 0.0, blackRim);
+          color = color * (1.0 - whiteRim) + half4(half3(whiteRim), whiteRim);
+          // Start at the outer edge and fade inward without a second crest.
+          // Put more of the lower highlight into a soft inward band instead of the rim.
+          float glowRange = pixelScale * mix(4.5, 6.5, lowerRim);
+          float glowStrength = mix(0.045, 0.065, lowerRim);
+          float innerGlowFade = 1.0 - smoothstep(0.0, glowRange, depth);
+          half innerGlow = half(innerGlowFade * horizontalWeight * glowStrength * innerWhiteMask);
+          color = color * (1.0 - innerGlow) + half4(innerGlow);
+          // A broad, directional return inside the bevel, with a clear centre.
+          // No extra backdrop samples, no exterior glow or second contour.
+          if (chatSurface > 0.5) {
+            float ramp = clamp(depth / min(6.0 * pixelScale, localWidth), 0.0, 1.0);
+            float shoulder = 16.0 * ramp * ramp * (1.0 - ramp) * (1.0 - ramp);
+            float incidence = clamp(0.5 - 0.28 * outward.x - 0.41 * outward.y, 0.0, 1.0);
+            float lower = 1.0 - incidence;
+            half shade = half(shoulder * (0.012 + 0.038 * lower) * (0.45 + 0.55 * lightGlass));
+            half reflection = half(shoulder * (0.010 + 0.036 * incidence) * (1.0 - 0.55 * lightGlass));
+            color.rgb *= half(1.0 - shade);
+            color = color * (1.0 - reflection) + half4(reflection);
+          }
+          if (tunedLightRim && outward.y < -0.01 && distance < 0.0) {
+            // A local top highlight: taper both band depth and intensity to zero
+            // along the straight segment before it reaches either rounded end.
+            float halfBand = max((size.x * 0.5 - radius) * 0.83, 0.0);
+            float taper = clamp(1.0 - abs(v.x) / max(halfBand, 1.0), 0.0, 1.0);
+            // Start behind the white rim, rise to a broad peak ahead of the
+            // inner shadow's crest, then blend under that shade. No second line.
+            float start = 0.42 * pixelScale;
+            float peak = start + max(0.50 * pixelScale * taper, 0.10);
+            float tail = peak + max(4.0 * pixelScale * taper, 0.10);
+            float reflection = smoothstep(start, peak, depth) * (1.0 - smoothstep(peak, tail, depth));
+            half band = half(0.23 * taper * reflection * horizontalWeight * innerWhiteMask *
+                              smoothstep(0.0, pixelScale * 2.0, halfBand));
+            color = color * (1.0 - band) + half4(band);
+          }
+        } else {
+          color.rgb = mix(color.rgb, half3(color.a), half(horizontalHighlight));
         }
-      } else {
-        color.rgb = mix(color.rgb, half3(color.a), half(horizontalHighlight));
       }
       // Match the web shader's SDF mask rather than relying on the RN clip.
       // Pixels outside the optical contour retain the unshaded background.
       float coverage = 1.0 - smoothstep(-0.75, 0.75, distance);
+      // Selection is projected onto the track, so fade it by animated height.
+      if (bottomTab > 0.5) coverage *= smoothstep(44.0, 62.0, size.y / pixelScale);
       half4 result = mix(sampleBackground(p), color, half(coverage));
       return applySelectionShade(result, castShade);
     }

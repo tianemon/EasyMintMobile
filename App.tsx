@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { Animated, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import type { ViewInstance } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { BlurTargetView } from 'expo-blur';
 import { AmbientBackground } from './src/components/AmbientBackground';
 import { BottomTabs } from './src/components/BottomTabs';
 import type { TabKey } from './src/components/BottomTabs';
@@ -135,6 +136,7 @@ function AppContent() {
   const openScanner = useCallback(() => { scanReturnPage.current = page; setPage('scanner'); }, [page]);
   const [composerControl, setComposerControl] = useState<ComposerControl>(null);
   const [renameTitle, setRenameTitle] = useState('');
+  const shellBlur = useRef<ViewInstance>(null);
   const sessionBackdrop = useRef<ViewInstance>(null);
   const [menuSession, setMenuSession] = useState<SessionListItem | null>(null);
   /** 正在查看输出的后台命令（只存打开时的 id/命令：命令结束后从运行态清单里消失，弹层仍要保留内容） */
@@ -726,15 +728,18 @@ function AppContent() {
       <Animated.View style={[commonStyles.fill, settingsUnderlay]} pointerEvents={showsSettings ? 'none' : 'auto'}
         accessibilityElementsHidden={showsSettings}
         importantForAccessibility={showsSettings ? 'no-hide-descendants' : 'auto'}>
-        <Animated.View style={[commonStyles.fill, pageStyle, { overflow: 'hidden' }]} pointerEvents={busy && !loading ? 'none' : 'auto'}
-          accessibilityElementsHidden={busy && !loading}
-          importantForAccessibility={busy && !loading ? 'no-hide-descendants' : 'auto'}>
-          <RetainedTabScenes active={loading || pairCode ? null : tab} position={tabPosition} dragWidth={dragWidth}
-            scenes={{ mibo: miboTab, project: projectTab, 'cloud-assets': cloudTab }} />
-          {loading ? <LoadingView spinner title={busyHint || '正在加载 EasyMint'} subtitle={busyHint ? '请在电脑弹出的窗口里点「允许」' : undefined} />
-            : pairCode ? projectTab : null}
-        </Animated.View>
-        {!pairCode && <BottomTabs onDragWidth={setDragWidth} position={tabPosition} onHeightChange={setBottomNavHeight} active={tab} onChange={setTab} badges={{ mibo: mibo.unread }} />}
+        <BlurTargetView ref={shellBlur} style={commonStyles.fill}>
+          <AmbientBackground />
+          <Animated.View style={[commonStyles.fill, pageStyle, { overflow: 'hidden' }]} pointerEvents={busy && !loading ? 'none' : 'auto'}
+            accessibilityElementsHidden={busy && !loading}
+            importantForAccessibility={busy && !loading ? 'no-hide-descendants' : 'auto'}>
+            <RetainedTabScenes active={loading || pairCode ? null : tab} position={tabPosition} dragWidth={dragWidth}
+              scenes={{ mibo: miboTab, project: projectTab, 'cloud-assets': cloudTab }} />
+            {loading ? <LoadingView spinner title={busyHint || '正在加载 EasyMint'} subtitle={busyHint ? '请在电脑弹出的窗口里点「允许」' : undefined} />
+              : pairCode ? projectTab : null}
+          </Animated.View>
+        </BlurTargetView>
+        {!pairCode && <BottomTabs blurTarget={shellBlur} onDragWidth={setDragWidth} position={tabPosition} onHeightChange={setBottomNavHeight} active={tab} onChange={setTab} badges={{ mibo: mibo.unread }} />}
       </Animated.View>
     </SafeAreaView>
     {showsSettings && settingsSection !== null && (

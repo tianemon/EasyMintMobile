@@ -1,21 +1,23 @@
-import { useId } from 'react';
-import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useId, type RefObject } from 'react';
+import { Animated, StyleSheet, View, type StyleProp, type ViewInstance, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { ContentEdgeMask, hasNativeContentEdge } from './ContentEdgeMask';
 import { useChromeColor } from '../theme/SettingsThemePaint';
-import { chatFade } from '../theme/layout';
+import { Glass } from './Glass';
+import { chatFade, tabCapsuleHeight } from '../theme/layout';
 import { useTheme } from '../theme/theme-context';
 
 const FADE = 22;
 
-// 保留原底栏的叠色，只在三颗按钮所在的胶囊内绘制。底色隔开滚动内容。
-export function NavigationCapsule({ style }: { style: StyleProp<ViewStyle> }) {
-  const { colors } = useTheme();
-  const base = useChromeColor('content') ?? colors.content;
-  const tint = useChromeColor('glassFillStrong') ?? colors.glassFillStrong;
-  return <Animated.View pointerEvents="none" style={[style, { backgroundColor: base }]}>
-    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} />
-  </Animated.View>;
+export function NavigationCapsule({ style, blurTarget }: {
+  style: StyleProp<ViewStyle>;
+  blurTarget?: RefObject<ViewInstance | null>;
+}) {
+  const tint = useChromeColor('glassFillStrong');
+  return <View pointerEvents="none" style={style}>
+    <Glass variant="frosted" blur blurTarget={blurTarget} radius={tabCapsuleHeight / 2}
+      animatedFill={tint ?? undefined} elevated={false} sheen={false} style={StyleSheet.absoluteFill} />
+  </View>;
 }
 
 /** 只遮住滚动内容。与页面同色，静止时没有一整条顶栏或底栏的色差。 */

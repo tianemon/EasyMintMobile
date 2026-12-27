@@ -6,7 +6,7 @@ import { Text } from './Typography';
 import { CloudAssetsIcon, ProjectTabIcon } from './icons';
 import { MiBoTabIcon, miboTabPortrait } from './MiBoTabIcon';
 import type { MintBotStyle } from '../mibo/types';
-import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { tabSlideOffset, useTabPan } from './TabPan';
 import { NavigationBarBackdrop, NavigationCapsule } from './NavigationBarBackdrop';
 import type { ThemeColors } from '../theme/tokens';
@@ -16,12 +16,15 @@ import { useTheme, useThemedStyles } from '../theme/theme-context';
 
 export type TabKey = (typeof TABS)[number]['key'];
 
-const PILL_WIDTH = 66;
-const PILL_HEIGHT = 48;
+const REST_SIZE = 44;
+const PILL_WIDTH = 82;
+const PILL_HEIGHT = 64;
+const OPTICAL_PADDING = JELLY_OVERHANG + 2; // 留出按压弹簧的过冲空间
 const TAB_INDICES = [0, 1, 2];
 
 type BottomTabsProps = {
   active: TabKey;
+  blurTarget?: RefObject<ViewInstance | null>;
   position: Animated.Value;
   onDragWidth: (width: number) => void;
   miboStyle?: MintBotStyle;
@@ -44,7 +47,7 @@ function tabIcon(tab: TabKey, color: string, selected: boolean, miboStyle?: Mint
       : <CloudAssetsIcon size={size} color={color} />;
 }
 
-export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange, badges, onHeightChange }: BottomTabsProps) {
+export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyle, onChange, badges, onHeightChange }: BottomTabsProps) {
   const styles = useThemedStyles(makeStyles);
   const [width, setWidth] = useState(0);
   const { effectiveMode } = useTheme();
@@ -61,6 +64,28 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
   const displayedPosition = useRef(currentIndex);
   const measuredWidth = useRef(0);
   const reducedMotion = useRef(false);
+  const held = useRef(false);
+  const [lensVisible, setLensVisible] = useState(false);
+  const lift = useMemo(() => new Animated.Value(0), []);
+  const setHeld = useMemo(() => (down: boolean) => {
+    if (held.current === down) return;
+    held.current = down;
+    if (reducedMotion.current) {
+      lift.setValue(down ? 1 : 0);
+      setLensVisible(down);
+      return;
+    }
+    if (down) setLensVisible(true);
+    Animated.spring(lift, {
+      toValue: down ? 1 : 0, stiffness: 370, damping: 29, mass: 0.83, useNativeDriver: true, isInteraction: false,
+    }).start(({ finished }) => {
+      // 折射作用在图标层，收回后卸载透镜才能彻底解除原生效果。
+      if (finished && !down && !held.current) setLensVisible(false);
+    });
+  }, [lift]);
+  const restOpacity = lift.interpolate({ inputRange: [0, 0.7], outputRange: [1, 0], extrapolate: 'clamp' });
+  const scaleX = Animated.multiply(thumb.scaleX, lift.interpolate({ inputRange: [0, 1], outputRange: [REST_SIZE / PILL_WIDTH, 1] }));
+  const scaleY = Animated.multiply(thumb.scaleY, lift.interpolate({ inputRange: [0, 1], outputRange: [REST_SIZE / PILL_HEIGHT, 1] }));
   const latest = useRef({ centers, currentIndex });
   latest.current = { centers, currentIndex };
 
@@ -79,9 +104,9 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
     centers: width > 0 ? centers : [], selected: currentIndex,
     currentPosition: () => displayedPosition.current,
     onVelocity: thumb.move,
-    onStart: () => { thumb.begin(); ++generation.current; onDragWidth(measuredWidth.current); },
-    onSelect: index => { thumb.end(); onChange(TABS[index].key); },
-    onSettle: index => { thumb.end(); settle(index); },
+    onStart: () => { setHeld(true); thumb.begin(); ++generation.current; onDragWidth(measuredWidth.current); },
+    onSelect: index => { setHeld(false); thumb.end(); onChange(TABS[index].key); },
+    onSettle: index => { setHeld(false); thumb.end(); settle(index); },
   });
 
   useEffect(() => {
@@ -112,11 +137,13 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
       drag.current = null;
       subscription.remove();
       position.removeListener(listener);
+      lift.stopAnimation();
       position.stopAnimation();
     };
-  }, [drag, position, onDragWidth]);
+  }, [drag, position, onDragWidth, lift]);
 
   useLayoutEffect(() => {
+    setHeld(false);
     if (!width) return;
     if (drag.current) thumb.end();
     if (measuredWidth.current !== width) {
@@ -132,7 +159,7 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
     // 外部导航可能在拖动中改变当前页。废弃旧手势，避免松手时覆盖新页面。
     drag.current = null;
     settle(currentIndex);
-  }, [width, currentIndex, position, settle, drag, onDragWidth]);
+  }, [width, currentIndex, position, settle, drag, onDragWidth, setHeld]);
 
   return (
     <View style={styles.bar} onLayout={({ nativeEvent: { layout } }) => {
@@ -143,14 +170,18 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
       {width > 0 && <>
         <View ref={track} collapsable={false} pointerEvents="box-none" style={styles.opticalTarget}>
           <View style={styles.track} pointerEvents="box-none">
-            <NavigationCapsule style={[styles.capsule, tabCapsuleInsets(width, centers)]} />
+            <NavigationCapsule blurTarget={blurTarget} style={[styles.capsule, tabCapsuleInsets(width, centers)]} />
+            <Animated.View pointerEvents="none" testID="bottom-tab-rest"
+              style={[styles.rest, { opacity: restOpacity, transform: [{ translateX }] }]} />
             {TABS.map((tab, index) => {
               const selected = tab.key === active;
               const icon = tabIcon(tab.key, index === inkIndex ? palette.selectedInk : palette.idleInk, selected, miboStyle);
               return <View key={tab.key} style={[styles.tab, { left: centers[index] - touchWidth / 2, width: touchWidth }]}
                 {...(selected ? panHandlers : {})}>
                 <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
-                  style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+                  onPressIn={selected ? () => setHeld(true) : undefined}
+                  onPressOut={selected ? () => { if (!drag.current) setHeld(false); } : undefined}
+                  style={({ pressed }) => [styles.button, pressed && !selected && styles.pressed]}
                   onPress={() => {
                     if (selected || drag.current) return;
                     // 吸附还未结束时也允许直接点选。旧弹簧不能再控制新页面的位置。
@@ -165,10 +196,10 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
           </View>
         </View>
         <Animated.View pointerEvents="none" collapsable={false} accessibilityElementsHidden testID="bottom-tab-selection"
-          style={[styles.pill, { transform: [{ translateX }, { scaleX: thumb.scaleX }, { scaleY: thumb.scaleY }] }]}>
-          <LensBackdrop selection bottomTab opticsTheme={effectiveMode} target={track} radius={PILL_HEIGHT / 2}>
+          style={[styles.pill, { transform: [{ translateX }, { scaleX }, { scaleY }] }]}>
+          {lensVisible && <LensBackdrop selection bottomTab opticsTheme={effectiveMode} target={track} radius={PILL_HEIGHT / 2}>
             <View style={styles.thumbFallback} />
-          </LensBackdrop>
+          </LensBackdrop>}
         </Animated.View>
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.overlay}>
           {TABS.map((tab, index) => {
@@ -190,13 +221,15 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: tabBarHeight,
     backgroundColor: 'transparent',
   },
-  opticalTarget: { ...StyleSheet.absoluteFill, top: -JELLY_OVERHANG, bottom: -JELLY_OVERHANG },
-  track: { ...StyleSheet.absoluteFill, top: JELLY_OVERHANG, bottom: JELLY_OVERHANG },
+  opticalTarget: { ...StyleSheet.absoluteFill, top: -OPTICAL_PADDING, bottom: -OPTICAL_PADDING },
+  track: { ...StyleSheet.absoluteFill, top: OPTICAL_PADDING, bottom: OPTICAL_PADDING },
   capsule: { position: 'absolute', top: 0, height: tabCapsuleHeight, borderRadius: radius.full, overflow: 'hidden' },
   tab: { position: 'absolute', top: 0, bottom: tabBottomGap, justifyContent: 'center', alignItems: 'center' },
   button: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
   overlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: tabBottomGap },
+  rest: { position: 'absolute', top: (tabCapsuleHeight - REST_SIZE) / 2, left: -REST_SIZE / 2,
+    width: REST_SIZE, height: REST_SIZE, borderRadius: radius.full, backgroundColor: colors.composerActive },
   pill: { position: 'absolute', top: (tabCapsuleHeight - PILL_HEIGHT) / 2, left: -PILL_WIDTH / 2, width: PILL_WIDTH, height: PILL_HEIGHT, borderRadius: radius.full },
   thumbFallback: { ...StyleSheet.absoluteFill, borderRadius: radius.full, backgroundColor: colors.composerActive },
   badge: { position: 'absolute', top: '50%', transform: [{ translateY: -17 }], minWidth: 18, paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.accent, alignItems: 'center' },
