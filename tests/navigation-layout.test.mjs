@@ -283,3 +283,21 @@ test('adjacent screens stay mounted through spring settling and interrupted comp
   mounted.finishes.shift()({finished:true});
   assert.equal(mounted.widths.at(-1), 0);
 });
+
+test('tap during settling exits the drag layout immediately and ignores the old spring', () => {
+  const mounted = mountBottomTabs({ defer: true });
+  const { slots } = mounted.render();
+  const pan = slots[0];
+  pan.onPanResponderGrant();
+  pan.onPanResponderMove(null, { dx: 83 });
+  pan.onPanResponderRelease(null, { dx: 83 });
+  const project = mounted.render();
+  assert.equal(mounted.widths.at(-1), 390);
+  project.tabs[2].onPress();
+  assert.equal(mounted.widths.at(-1), 0);
+  const features = mounted.render();
+  assert.equal(features.tabs[2].accessibilityState.selected, true);
+  features.slots[2].onPanResponderGrant();
+  mounted.finishes.shift()({ finished: true });
+  assert.equal(mounted.widths.at(-1), 390);
+});

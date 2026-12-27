@@ -21,12 +21,15 @@ function mount() {
       useLayoutEffect: fn => { effect = fn; },
     },
     'react/jsx-runtime': { jsx },
-    'react-native': { StyleSheet: { absoluteFill: 'fill', create: s => s }, Animated: { View: 'View' } },
+    'react-native': { StyleSheet: { absoluteFill: 'fill', create: s => s }, View: 'View', Animated: { View: 'AnimatedView' } },
   };
   vm.runInNewContext(code, { exports, require: key => modules[key] });
   const scenes = { mibo: 'mibo', project: 'visible project page', 'cloud-assets': 'assets' };
   const render = (active, nextScenes = scenes, motion = {}) => {
-    const list = Array.from(exports.RetainedTabScenes({ active, scenes: nextScenes, ...motion })).filter(Boolean);
+    const position = { interpolate: config => config };
+    const strip = exports.RetainedTabScenes({ active, scenes: nextScenes, position, dragWidth: 0, ...motion });
+    const list = Array.from(strip.props.children).filter(Boolean);
+    list.strip = strip;
     effect();
     return list;
   };
@@ -41,12 +44,13 @@ test('creates no unvisited tab and keeps stable keys for visited native trees', 
   assert.deepEqual(two.map(node => node.key), ['mibo', 'project']);
   assert.equal(two[0].type, one[0].type);
   const scene = two[0].type(two[0].props);
-  assert.equal(scene.type, 'Activity');
-  assert.equal(scene.props.mode, 'hidden');
-  assert.equal(scene.props.children.props.pointerEvents, 'none');
-  assert.equal(scene.props.children.props.importantForAccessibility, 'no-hide-descendants');
-  assert.deepEqual(render('mibo').map(node => [node.key, node.type(node.props).props.mode]), [['mibo', 'visible'], ['project', 'hidden']]);
-  assert.deepEqual(render(null).map(node => [node.key, node.type(node.props).props.mode]), [['mibo', 'hidden'], ['project', 'hidden']]);
+  assert.equal(scene.type, 'View');
+  assert.equal(scene.props.children.type, 'Activity');
+  assert.equal(scene.props.children.props.mode, 'hidden');
+  assert.equal(scene.props.pointerEvents, 'none');
+  assert.equal(scene.props.importantForAccessibility, 'no-hide-descendants');
+  assert.deepEqual(render('mibo').map(node => [node.key, node.type(node.props).props.children.props.mode]), [['mibo', 'visible'], ['project', 'hidden']]);
+  assert.deepEqual(render(null).map(node => [node.key, node.type(node.props).props.children.props.mode]), [['mibo', 'hidden'], ['project', 'hidden']]);
   assert.deepEqual(render('cloud-assets').map(node => node.key), ['mibo', 'project', 'cloud-assets']);
 });
 
@@ -80,21 +84,45 @@ test('the exact touch fraction positions two adjacent real pages edge-to-edge be
         return outputRange[0] + t*(outputRange[1]-outputRange[0]);
       }};
     }};
-    const pages = render('project', scenes, {position, dragWidth:width}).map(n=>n.type(n.props));
+    const renderAt = (active, dragWidth) => {
+      const list = render(active, scenes, {position, dragWidth});
+      const strip = list.strip.props.style;
+      const total = width - strip[1].right;
+      const shift = strip[2].transform[0].translateX;
+      return list.map(n => {
+        const page = n.type(n.props).props;
+        const { left, right } = page.style[2];
+        assert.equal(total - left - right, width);
+        return { name: n.key, mode: page.children.props.mode, events: page.pointerEvents,
+          get x() { return left + shift.current; } };
+      });
+    };
+    renderAt('mibo', 0);
+    const pages = renderAt('project', width);
     assert.equal(pages.length,3);
     for (const page of pages) {
-      assert.equal(page.props.mode,'visible');
-      assert.equal(page.props.children.props.pointerEvents,'none');
+      assert.equal(page.mode,'visible');
+      assert.equal(page.events,'none');
     }
-    const shifts = pages.map(page=>page.props.children.props.style[2].transform[0].translateX);
     for (const value of [0.25,0.5,0.75,1,1.75,1.5,1.25,0.1]) {
       position.value = value;
       const left = Math.floor(value);
-      assert.ok(Math.abs(shifts[left].current + width*(value-left)) < 1e-6);
-      assert.ok(Math.abs(shifts[left+1].current - shifts[left].current - width) < 1e-6);
+      assert.ok(Math.abs(pages[left].x + width*(value-left)) < 1e-6);
+      assert.ok(Math.abs(pages[left+1].x - pages[left].x - width) < 1e-6);
     }
-    const idle = render('project');
-    assert.equal(idle.length,1);
-    assert.equal(idle[0].type(idle[0].props).props.children.props.pointerEvents,'box-none');
+    position.value = 2;
+    renderAt('cloud-assets', width);
+    for (const name of ['cloud-assets','mibo','project','cloud-assets','project','mibo']) {
+      const idle = renderAt(name, 0);
+      const visible = idle.filter(p => p.mode === 'visible');
+      assert.equal(visible.length, 1);
+      assert.equal(visible[0].name, name);
+      assert.equal(visible[0].events, 'box-none');
+      // Clicking makes the new screen visible before the thumb finishes travelling.
+      for (const value of [2,1.4,0.25,0]) {
+        position.value = value;
+        assert.equal(visible[0].x, 0);
+      }
+    }
   }
 });

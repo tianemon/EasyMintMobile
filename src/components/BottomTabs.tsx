@@ -153,7 +153,13 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
             {...(selected ? panHandlers : {})}>
             <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
               style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-              onPress={() => { if (!selected && !drag.current) onChange(tab.key); }}>
+              onPress={() => {
+                if (selected || drag.current) return;
+                // 吸附还未结束时也允许直接点选。旧弹簧不能再控制新页面的位置。
+                ++generation.current;
+                onDragWidth(0);
+                onChange(tab.key);
+              }}>
               <Animated.View pointerEvents="none" style={iconStyles[index]}>{icon}</Animated.View>
             </Pressable>
           </View>;
