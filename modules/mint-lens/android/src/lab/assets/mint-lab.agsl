@@ -18,6 +18,12 @@ float envelope(float2 coord,float fade,float fall,float ends) {
 float region(float r,float w,float shift) {return max(0.0,1.0-(1.0-r-shift*.01)/w);}
 half4 sampleAt(float2 p){return backdrop.eval(p+origin);}
 
+// Rotate the normal of a raised surface, without moving either end of its span.
+float tilt(float u){
+  if((@curveRise/.52)==1.0)return u;
+  return u*(@curveRise/.52)*inversesqrt(1.0+((@curveRise/.52)*(@curveRise/.52)-1.0)*u*u);
+}
+
 // A single inverse map for the whole lens. Its central slope is the inverse
 // magnification. The rounded shoulder uses distance from the capsule spine
 // and never has to choose between the top and bottom half of the image.
@@ -25,12 +31,13 @@ float2 lensPoint(float2 v,float2 radial,float rho,float2 drive,float2 scale,
                  float plateau,float ior,float endFade){
   float strength=@curvature*(1.0-1.0/ior);
   float2 k=drive*strength;
-  float reach=max(.001,(1.0-plateau*plateau)*@bendWidth);
+  float reach=clamp((1.0-plateau*plateau)*@bendWidth*(@bevelRatio/.115),.001,1.0);
   float u=sat(1.0-(1.0-rho)/reach);
   // Integrate the slope instead of raising a near-zero displacement to
   // a fractional power. At the inner join both derivatives vanish.
   // A domed lens releases magnification towards the perimeter. As it
   // flattens, move the bend into the shoulder instead of stacking both.
+  u=tilt(u);
   float dome=pow(1.0-plateau,3.0);
   float softness=mix(.28+.54*@bendEase,.92,dome);
   float z=sat(u/softness);
@@ -38,8 +45,74 @@ float2 lensPoint(float2 v,float2 radial,float rho,float2 drive,float2 scale,
   float release=1.0-pow(u,2.0+6.0*@curvature/(.65+.35*@bendPower));
   float2 amplitude=.94*k/(.48+.52*@bendPower+k);
   float2 shift=amplitude*(reach*arc*release*endFade*(1.0-.78*dome));
+  // Vary path length independently of the rim or central scale. Extended
+  // gain continues beyond the old saturated shoulder without a hard stop.
+  float path=@glassDepth*(1.0+max(0.0,@gain*@bendStrength-6.6)*.16);
+  if(abs(path-1.0)>.00001){
+    float2 fraction=clamp(abs(shift)/max(.0001,rho),0.0,.9999);
+    shift=sign(shift)*rho*(1.0-pow(1.0-fraction,float2(path)));
+  }
   float2 rolloff=(1.0-scale)*dome*pow(rho,4.0);
   return size*.5+scale*v+radial*radius*(rolloff-scale*shift);
+}
+
+// Inverse ray mapping: spread the sampled footprint outwards. A finite
+// patch of colour then occupies a smaller arc inside the lens. Neither
+// luminance nor hue is added here, including over a uniform backdrop.
+float2 converge(float2 point,float2 nativePoint,float2 radial,float rho,float ior){
+  float enabled=@convergence*.01*@bend;
+  if(enabled<=0.0||ior<=1.0)return point;
+  float aspect=min(size.x,size.y)/max(size.x,size.y);
+  if(@gatherRound>.5)enabled*=smoothstep(.65,.98,aspect);
+  if(enabled<=0.0)return point;
+  float2 drive=float2(@bendX,@bendY)*@bendStrength*@gain;
+  float2 k=drive*(@curvature*(1.0-1.0/ior));
+  float2 slope=2.0*k/(1.0+k);
+  float distancePx=min(radius*@sampleReach,flags.z>.5?12.0*density:origin.x-1.5);
+  float2 outside=nativePoint+radial*((1.0-rho)*radius+max(0.0,distancePx));
+  float2 weight=1.0-exp(-12.0*enabled*enabled*@glassDepth*slope*pow(rho,@compressionPower));
+  return mix(point,outside,weight);
+}
+
+float faceGain4(float2 n,float top,float bottom,float left,float right){
+  return mix(n.x<0.0?left:right,n.y<0.0?top:bottom,smoothstep(0.0,1.0,n.y*n.y));
+}
+
+// Original height-field model. Units are relative to the component height.
+// The reference panel measured its slopes at 4% of the local support.
+float2 bevelFrame(float2 p){
+  float2 q=abs(p-size*.5)-size*.5+radius;
+  float2 c=max(q,float2(0.0));
+  float d=length(c);
+  float side=d>.001?c.x*c.x/max(.000001,d*d):step(q.y,q.x);
+  return float2(d+min(max(q.x,q.y),0.0)-radius,side);
+}
+float bevelHeight(float2 p,float span,float widthScale){
+  float2 f=bevelFrame(p);
+  float t=sat(-f.x/(span*(1.0+.30*f.y)*widthScale));
+  return span*@curveRise*sqrt(max(0.0,t*(2.0-t)));
+}
+float3 bevelNormal(float2 p,float span,float lateral,float widthScale){
+  float d=max(.001,.04*span*lateral*widthScale);
+  float2 x=float2(d,0.0),y=x.yx;
+  float2 gradient=float2(bevelHeight(p+x,span,widthScale)-bevelHeight(p-x,span,widthScale),
+                         bevelHeight(p+y,span,widthScale)-bevelHeight(p-y,span,widthScale));
+  return normalize(float3(-gradient,2.0*d));
+}
+float2 limitSample(float2 point){
+  float pad=flags.z>.5?10.0*density:max(0.0,origin.x-1.0);
+  return clamp(point,float2(-pad),size+pad);
+}
+float2 traceBevel(float2 p,float3 normal,float height,float ior,float depth,float side,float span){
+  float3 inside=refract(float3(0.0,0.0,-1.0),normal,1.0/ior);
+  float3 outside=refract(inside,float3(0.0,0.0,1.0),ior);
+  float bevel=size.y*@bevelRatio;
+  float roll=1.0-smoothstep(0.0,.6,depth/(span*(1.0+.30*side)*1.30));
+  float2 rim=-normal.xy/max(.0001,length(normal.xy))*bevel*@edgeBend*2.5
+    *(1.0+.22*side)*roll*roll*((ior-1.0)/.46);
+  float2 path=inside.xy*height/max(-inside.z,.025)
+    +outside.xy*bevel*@rayTravel*2.5*(1.0+.30*side)/max(-outside.z,.025);
+  return limitSample(p+@glassDepth*(path+rim));
 }
 
 float2 exterior(float r,float2 uv,float along,float px,float night){
@@ -58,7 +131,7 @@ float2 exterior(float r,float2 uv,float along,float px,float night){
 }
 
 // Return a transfer function A * sampledRGB + B and a cool tint coefficient.
-float3 optics(float2 rc,float2 uv,float px,float night,float softGain,float horizontal){
+float3 optics(float2 rc,float2 uv,float px,float night,float softGain,float horizontal,float2 n){
   float r=rc.x;
   float2 v=r*uv;
   float shadeK=@shade*@shadeStrength*envelope(rc,@shadeFade,@shadeFall,@shadeEnds);
@@ -73,6 +146,11 @@ float3 optics(float2 rc,float2 uv,float px,float night,float softGain,float hori
   float lip=@shadeLip*eg(dr-.933,.064*@shadeLipWidth,px)*sat(.46-.45*d.y+.12*d.x);
   float fr=region(r,@focusWidth,@focusShift);
   float2 f=uv*fr;
+  if(@faceMix>0.0){
+    float inGain=faceGain4(n,@inGlowTop,@inGlowBottom,@inGlowLeft,@inGlowRight);
+    focusK*=mix(1.0,inGain,@faceMix*.01);
+    f=mix(f,float2(0.0,fr),@faceMix*.01);
+  }
   float xx=f.x*f.x;
   float lower=@focusBody*g(f.x,.78)*g(f.y-.60,.42);
   float broad=@focusBroad*eg(f.y-.655+.35*xx,.205,px)*g(f.x,.68)*smoothstep(.02,.4,f.y);
@@ -117,7 +195,7 @@ float3 optics(float2 rc,float2 uv,float px,float night,float softGain,float hori
     float darkBand=@shadeMain*eg(dr-.51,.24,px);
     float trough=shadeK*(.28*darkBand*(.38+.62*key)+.115*lip+.065*mid);
     float edge=rimK*(.16*fresnel+.072*rim+.12*side+.048*lowRim+.041*eg(rr-.76,.175*@rimWidth,px));
-    float farLight=g(v.x-.06,.64)*smoothstep(.04,.9,uv.y);
+    float farLight=mix(g(v.x-.06,.64)*smoothstep(.04,.9,uv.y),1.0,@faceMix*.01);
     float bounce=focusK*(.045*lower+.065*broad+.075*beam+.068*fine+.065*@focusFine*farLight*eg(fr-.86,.092,px));
     float film=1.0-(1.0-sat(spec*@nightPower))*(1.0-sat(edge*@nightPower))*(1.0-sat(bounce*@nightPower));
     return float3(sat(1.0-trough)*(1.0-film),film*238.0/255.0,film*8.0*@rimTint);
@@ -152,7 +230,7 @@ half4 main(float2 coord){
   float2 c=max(q,float2(0.0));
   float len=length(c);
   float dist=len+min(max(q.x,q.y),0.0)-radius;
-  float band=max(.5,radius*(1.0-@flat*.01));
+  float band=max(.5,min(radius,radius*(1.0-@flat*.01)*(@bevelRatio/.115)));
   bool shadow=flags.w>.5;
   bool lens=flags.z>.5;
   float amount=lens?smoothstep(44.0,62.0,size.y/density):1.0;
@@ -177,6 +255,11 @@ half4 main(float2 coord){
   if(dist>=0.0){
     float r=1.0+dist/band;
     float2 ex=mix(exterior(r,axis,along,px,night),exterior(r,-axis,along,px,night),weight)*amount;
+    if(@faceMix>0.0){
+      float strength=faceGain4(n,@outShadeTop,@outShadeBottom,@outShadeLeft,@outShadeRight);
+      float contact=exterior(r,float2(0.0,1.0),along,px,night).x;
+      ex.x=sat(mix(ex.x,contact*strength*amount,@faceMix*.01));
+    }
     if(flip)ex.y=ex.x-ex.y;
     float alpha=max(ex.x,abs(ex.y));
     if(shadow)return half4(half3(clamp(ex.y,0.0,1.0)),half(sat(alpha)));
@@ -192,18 +275,62 @@ half4 main(float2 coord){
   float rho=sat(len/radius);
   float2 radial=sign(v)*c/max(.0001,len);
   float endFade=inv*taper(along,@bendEnds);
-  float2 neutral=lensPoint(v,radial,rho,drive,scale,plateau,@ior,endFade);
-  half4 col=sampleAt(neutral);
-  // Dispersion changes only the curved shoulder. All channels share the
-  // central magnification so text stays registered through the centre.
+  // Apply zoom in a separate affine stage. Neither geometry nor light masks move.
+  float2 uvAbs=abs(v)*2.0/size;
+  float2 zoom=v*(1.0/@centerZoom-1.0)*scale*(1.0-smoothstep(float2(.12),float2(1.0),uvAbs));
+  // Mix ray coordinates, never painted patches. Each channel samples real scene content.
+  float2 plain=lensPoint(v,radial,rho,drive,scale,plateau,@ior,endFade);
+  float2 neutral=plain+zoom;
   float depth=sat(-dist/band);
   float t=1.0-depth;
-  float r=t*(1.0-plateau*depth*depth);
-  float fringe=@dispersion*(.030+.016*smoothstep(.55,1.0,r))*1.5*smoothstep(0.0,.14,@colorWidth-depth);
+  float r=tilt(t*(1.0-plateau*depth*depth));
+  float classic=@classicMix*.01;
+  float lateral=n.x*n.x;
+  float span=size.y*@bevelRatio*@rayWidth;
+  float sideScale=1.0+.3*lateral;
+  float support=span*sideScale*1.30;
+  float2 intensity=drive*(inv*taper(along,@bendEnds)/2.2);
+  if(classic>0.0){
+    float2 hit=p;
+    if(-dist<support){
+      float3 normal=bevelNormal(p,span,sideScale,1.30);
+      float height=bevelHeight(p,span,1.30);
+      float2 green=traceBevel(p,normal,height,@ior,-dist,lateral,span);
+      float edge=1.0-smoothstep(.65,1.0,-dist/support);
+      hit+=intensity*(green-p)*edge;
+    }
+    neutral=mix(neutral,hit+zoom,classic);
+  }
+  float2 greenUV=converge(neutral,p,radial,rho,@ior);
+  half4 col=sampleAt(limitSample(greenUV));
+  float range=mix(band,span*sideScale,classic)*@colorWidth;
+  float u=sat(-dist/max(range,.001));
+  float fall=smoothstep(0.0,.14,@colorWidth+dist/band);
+  float lightness=mix(fall,1.0-smoothstep(.45,1.0,u),classic);
+  float mask=@chromaFall==1.0?lightness:pow(lightness,@chromaFall);
+  float extra=mix(smoothstep(.55,1.0,r),1.0-smoothstep(0.0,.45,u),classic);
+  float fringe=@dispersion*(.030+.016*@edgeChroma*extra)*mask;
   if(flags.y>.5)fringe*=.8*smoothstep(.50,.80,t);
-  if(fringe>0.0&&@ior>1.0){
-    half4 red=sampleAt(lensPoint(v,radial,rho,drive,scale,plateau,max(1.0,@ior-fringe),endFade));
-    half4 blue=sampleAt(lensPoint(v,radial,rho,drive,scale,plateau,@ior+fringe,endFade));
+  if(fringe>0.0&&@ior>1.0&&@bend>.5){
+    float2 redUV=neutral,blueUV=neutral;
+    float ir=max(1.0,@ior-fringe*1.5),ib=@ior+fringe*1.5;
+    if(classic<1.0){
+      float2 r0=lensPoint(v,radial,rho,drive,scale,plateau,ir,endFade);
+      float2 b0=lensPoint(v,radial,rho,drive,scale,plateau,ib,endFade);
+      redUV=classic==0.0?r0+zoom:neutral+(1.0-classic)*(r0-plain);
+      blueUV=classic==0.0?b0+zoom:neutral+(1.0-classic)*(b0-plain);
+    }
+    if(classic>0.0){
+      float3 normal=bevelNormal(p,span,sideScale,1.50);
+      float height=bevelHeight(p,span,1.50);
+      float2 center=traceBevel(p,normal,height,@ior,-dist,lateral,span);
+      redUV+=classic*1.50*intensity*(traceBevel(p,normal,height,max(1.0,@ior-fringe),-dist,lateral,span)-center);
+      blueUV+=classic*1.50*intensity*(traceBevel(p,normal,height,@ior+fringe,-dist,lateral,span)-center);
+    }
+    // Additional channel separation in dp, tapered before the centreline.
+    float2 split=n*density*@chromaGap*min(2.0,fringe/.046)*smoothstep(0.0,.16,rho);
+    half4 red=sampleAt(limitSample(converge(redUV,p,radial,rho,ir)+split));
+    half4 blue=sampleAt(limitSample(converge(blueUV,p,radial,rho,ib)-split));
     col=half4(red.r,col.g,blue.b,max(col.a,max(red.a,blue.a)));
   }
   if(dist<=-band){
@@ -221,7 +348,7 @@ half4 main(float2 coord){
     float topFace=paired?step(0.0,balance):smoothstep(0.0,1.0,horizontal);
     float faceGain=paired?smoothstep(0.0,0.85,abs(balance)):1.0;
     float softGain=localGlow(p,n,r,band);
-    float3 ab=optics(rc,paired&&balance<0.0?-axis:axis,px,night,softGain,topFace);
+    float3 ab=optics(rc,paired&&balance<0.0?-axis:axis,px,night,softGain,topFace,n);
     float3 add=float3(ab.y)+float3(0.0,.76,1.65)/255.0*ab.z;
     if(flip)add=float3(1.0-ab.x)-add;
     float3 base=float3(col.rgb);

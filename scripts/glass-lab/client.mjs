@@ -1,4 +1,4 @@
-import { settings, blocks, displayValue, setValue } from './settings.mjs';
+import { applyExample, settings, blocks, displayValue, setValue } from './settings.mjs';
 const $ = (id) => document.getElementById(id);
 const initial = await (await fetch('/state')).json();
 const { schema, probe } = initial;
@@ -6,9 +6,10 @@ const { baseline, validate, read } = settings(schema);
 const labels = ['浅色', '深色', '两者'];
 const fields = new Map(schema.groups.flatMap((g) => g.fields.map((row) => [row[0], row])));
 fields.set('nightPower', ['nightPower', '深色反光', 0, 2, 0.05, 1, '×']);
-fields.set('refraction', ['refraction', '总倍率', 0, 6.6, 0.01, 2.2, '×']);
+fields.set('refraction', ['refraction', '总倍率', 0, 19.8, 0.01, 2.2, '×']);
 fields.set('lineLevel', ['lineLevel', '边线浓度', 0, 100, 1, 66, '%']);
 const modes = {
+  gatherRound: ['作用范围', ['全部玻璃', '仅圆形']],
   distribution: ['光影方向', ['方向光', '四周一致', '上下与左右相反']],
   night: ['深色光影', ['原版', '暗场柔光']],
   invert: ['深色反转', ['关闭', '明暗', '明暗与折射', '数值镜像']],
@@ -154,12 +155,50 @@ function edit(fn) {
   paint();
   sync();
 }
+// Keep one pre-experiment snapshot across several examples and slider edits.
+let previousExample;
+function useExample(name) {
+  if (!previousExample) previousExample = { profiles: structuredClone(profiles), probe: { ...probe } };
+  edit(() => {
+    for (const p of targets()) applyExample(p, name);
+    if (name === 'fan' || name === 'gather') Object.assign(probe, { visible: 1, circle: 1 });
+    drawProbe();
+  });
+  $('returnExample').hidden = false;
+  notice(
+    {
+      fan: '第一版光路已启用，拖过横线观察弯折',
+      gather: '拖动圆片跨过色块边界',
+      split: '已增强分色并减小背景模糊',
+      faces: '上下内柔光，左右外阴影',
+    }[name],
+  );
+}
+for (const name of ['fan', 'gather', 'split', 'faces']) $('try-' + name).onclick = () => useExample(name);
+$('returnExample').onclick = () => {
+  if (!previousExample) return;
+  edit(() => {
+    profiles = previousExample.profiles;
+    Object.assign(probe, previousExample.probe);
+    drawProbe();
+  });
+  previousExample = null;
+  $('returnExample').hidden = true;
+};
 function assign(k, v, block) {
   edit(() => {
     const group = block.groups[k];
     for (const t of editable(k)) {
       setValue(t, k, v);
       if (group) t[group] = 1;
+      if (block.id === 'classic' && k !== 'classicMix' && t.classicMix === 0) t.classicMix = 100;
+      if (block.id === 'gather' && k !== 'convergence' && t.convergence === 0) t.convergence = 55;
+      if (block.id === 'faces' && k !== 'faceMix' && t.faceMix === 0) t.faceMix = 100;
+      if (block.id === 'faces' && t.faceMix > 0) {
+        t.contact = 1;
+        t.focus = 1;
+      }
+      if (['classic', 'gather', 'color'].includes(block.id) && v > 0) t.bend = 1;
       if (k === 'shine' && !t.box && !t.spark) restoreHighlight(t);
       if (k === 'nightPower') t.night = 1;
     }
@@ -288,6 +327,9 @@ function makeCard(block) {
     extra.prepend(btn);
   }
   if (id === 'dark') extra.textContent = '仅深色';
+  if (id === 'classic') extra.textContent = '连续 / 倒角';
+  if (id === 'geometry') extra.textContent = '相对基准';
+  if (id === 'gather') extra.id = 'gatherHint';
   if (id === 'highlights') {
     const btn = document.createElement('button');
     btn.id = 'highlightSwitch';
@@ -312,7 +354,12 @@ function makeCard(block) {
   const summary = card.querySelector('summary');
   summary.setAttribute('aria-label', name + '精细调节');
   const hint = {
-    bend: '总倍率合并了折射位移和整体强度。',
+    bend: '总倍率合并了折射位移和整体强度，范围 0–19.8。第一版占比为 100% 时，用倒角光路调弯折。',
+    geometry: '厚度和中心放大以原效果为 1 倍。倒角宽度、曲面高度沿用第一版的比例单位。',
+    classic: '0% 使用连续凸透镜，100% 使用第一版倒角光路。改下方参数会开启倒角光路。',
+    gather: '通过向外取样把有限色块压向内部。取样范围内完全同色时，折射不会凭空产生其他颜色。',
+    faces: '100% 采用分向设置。四边的内柔光和外阴影分别以原图层强度为基础。细线不随之变化。',
+    color: '分色强度控制总量，色散范围控制覆盖面。通道偏移可使彩边更明显。背景模糊太强时可调低磨砂。',
     lines: '总调节按白边与黑边当前的比例缩放。',
     focus: '随背景调光只作用于内侧柔光。',
     highlights: '反光强度同时控制主反光和点光。',
@@ -376,6 +423,7 @@ function paint() {
         : Object.hasOwn(schema.switches, id) && targets().every((t) => !t[id]);
     card.classList.toggle('off', off);
   }
+  $('gatherHint').textContent = current().gatherRound ? '仅圆形' : '全部玻璃';
   $('compare').querySelector('span').textContent = compare ? '返回调节值' : '对照基准';
   $('compare').setAttribute('aria-pressed', String(compare));
   $('reset').querySelector('span').textContent = undo ? '撤销恢复' : '恢复基准';

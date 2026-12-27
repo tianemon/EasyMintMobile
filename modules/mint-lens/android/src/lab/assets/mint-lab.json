@@ -9,10 +9,10 @@
         ["gain", "折射位移", 0, 2.2, 0.01, 2.2, "×"],
         ["shine", "反光强度", 0, 1.5, 0.01, 0.47, "×"],
         ["angle", "取样角度", -180, 180, 0.1, -128.2, "°"],
-        ["ior", "折射率", 1, 1.8, 0.001, 1.655, ""],
+        ["ior", "折射率", 1, 2.35, 0.001, 1.655, ""],
         ["curvature", "曲率", 0.08, 0.999, 0.001, 0.988, ""],
-        ["dispersion", "色散强度", 0, 3, 0.01, 1, "×"],
-        ["colorWidth", "色散范围", 0.05, 1, 0.01, 1, "×"],
+        ["dispersion", "色散强度", 0, 8, 0.01, 1, "×"],
+        ["colorWidth", "色散范围", 0.05, 3, 0.01, 1, "×"],
         ["softClip", "高光压缩", 0, 1, 0.01, 0, ""],
         ["blur", "背景模糊", 0, 16, 0.1, 0, "dp"],
         ["frost", "底座磨砂", 0, 20, 0.1, 8, "dp"],
@@ -87,7 +87,7 @@
       "id": "bend",
       "title": "背景折射",
       "fields": [
-        ["bendStrength", "整体强度", 0, 3, 0.01, 1, "×"],
+        ["bendStrength", "整体强度", 0, 9, 0.01, 1, "×"],
         ["bendWidth", "折射覆盖宽度", 0.1, 1, 0.01, 1, "×"],
         ["bendEase", "平面交接柔度", 0, 1.25, 0.01, 1, "×"],
         ["bendPower", "位移曲线", 0.35, 3, 0.01, 1, "×"],
@@ -150,6 +150,60 @@
         ["blackWidth", "左右黑边宽度", 0.1, 1.5, 0.05, 0.35, "dp"],
         ["lineFade", "圆角渐隐", 0, 100, 1, 60, "%"]
       ]
+    },
+    {
+      "id": "geometry",
+      "title": "玻璃几何",
+      "fields": [
+        ["glassDepth", "玻璃厚度", 0, 4, 0.01, 1, "×"],
+        ["bevelRatio", "倒角宽度", 0.02, 0.35, 0.001, 0.115, ""],
+        ["curveRise", "曲面高度", 0.08, 1.5, 0.01, 0.52, ""],
+        ["centerZoom", "中心放大倍率", 0.65, 4, 0.01, 1, "×"]
+      ]
+    },
+    {
+      "id": "gather",
+      "title": "折射汇聚",
+      "fields": [
+        ["convergence", "汇聚强度", 0, 100, 1, 0, "%"],
+        ["sampleReach", "外部取样距离", 0.1, 1.5, 0.01, 0.9, "×"],
+        ["compressionPower", "汇聚位置", 1.2, 5, 0.05, 2.1, ""],
+        ["gatherRound", "仅圆形", 0, 1, 1, 1, ""]
+      ]
+    },
+    {
+      "id": "faces",
+      "title": "分向光影",
+      "fields": [
+        ["faceMix", "内外分向", 0, 100, 1, 0, "%"],
+        ["inGlowTop", "上边内柔光", 0, 3, 0.01, 1, "×"],
+        ["inGlowBottom", "下边内柔光", 0, 3, 0.01, 1, "×"],
+        ["inGlowLeft", "左边内柔光", 0, 3, 0.01, 0, "×"],
+        ["inGlowRight", "右边内柔光", 0, 3, 0.01, 0, "×"],
+        ["outShadeTop", "上边外阴影", 0, 3, 0.01, 0, "×"],
+        ["outShadeBottom", "下边外阴影", 0, 3, 0.01, 0, "×"],
+        ["outShadeLeft", "左边外阴影", 0, 3, 0.01, 1, "×"],
+        ["outShadeRight", "右边外阴影", 0, 3, 0.01, 1, "×"]
+      ]
+    },
+    {
+      "id": "classic",
+      "title": "倒角光路",
+      "fields": [
+        ["classicMix", "第一版占比", 0, 100, 1, 0, "%"],
+        ["rayWidth", "折射范围", 0.5, 3, 0.01, 1.36, "×"],
+        ["rayTravel", "光线偏移", 0, 2, 0.01, 0.86, ""],
+        ["edgeBend", "边缘弯折", 0, 0.85, 0.01, 0.23, ""]
+      ]
+    },
+    {
+      "id": "chroma",
+      "title": "色散细项",
+      "fields": [
+        ["edgeChroma", "外沿色散倍率", 0, 5, 0.01, 1, "×"],
+        ["chromaFall", "色散衰减", 0.1, 4, 0.05, 1, "×"],
+        ["chromaGap", "通道偏移", 0, 3, 0.01, 0, "dp"]
+      ]
     }
   ],
   "modes": [
@@ -189,5 +243,78 @@
     "spill": false,
     "lines": false
   },
-  "darkRim": false
+  "darkRim": false,
+  "reference": [
+    {
+      "flat": 65,
+      "shine": 0.74,
+      "angle": -159.8,
+      "ior": 1.8,
+      "curvature": 0.999,
+      "dispersion": 3,
+      "blur": 11.4,
+      "frost": 8.6,
+      "adaptive": 1,
+      "shadeStrength": 1.51,
+      "shadeWidth": 1.153,
+      "contactStrength": 0.56,
+      "contactWidth": 0.846,
+      "contactSoft": 0.934,
+      "focusStrength": 1.29,
+      "focusWidth": 1.0812,
+      "focusFade": 45,
+      "whiteLine": 51,
+      "blackLine": 51,
+      "whiteWidth": 0.35,
+      "lineFade": 0,
+      "lines": 1,
+      "nightPower": 2
+    },
+    {
+      "flat": 70,
+      "shine": 0,
+      "angle": -125.7,
+      "ior": 1.8,
+      "curvature": 0.999,
+      "dispersion": 3,
+      "adaptive": 1,
+      "shadeStrength": 0.88,
+      "shadeWidth": 0.32,
+      "shadeShift": -19,
+      "shadeFade": 38,
+      "shadeFall": 1.15,
+      "shadeMain": 1.13,
+      "shadeMid": 1.46,
+      "shadeLip": 0.96,
+      "shadeLipWidth": 1.99,
+      "contactStrength": 1.17,
+      "contactWidth": 0.97,
+      "focusStrength": 1.6,
+      "focusWidth": 1.02,
+      "focusShift": -19,
+      "focusFade": 36,
+      "focusFall": 1.25,
+      "focusEnds": 81,
+      "focusBody": 0.57,
+      "focusBroad": 0.56,
+      "focusBeam": 1.09,
+      "focusFine": 0.84,
+      "bendStrength": 3.0,
+      "bendEase": 0,
+      "bendPower": 0.35,
+      "bendX": 2,
+      "bendY": 2,
+      "spillWidth": 1.15,
+      "spillSoft": 0.2,
+      "whiteLine": 26,
+      "blackLine": 44,
+      "whiteWidth": 0.25,
+      "blackWidth": 0.5,
+      "lineFade": 100,
+      "rim": 0,
+      "box": 1,
+      "lines": 1,
+      "nightPower": 1.35
+    }
+  ]
 }

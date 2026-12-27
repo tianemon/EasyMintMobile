@@ -70,9 +70,10 @@ internal object LensLab {
       val r = modes.getJSONArray(i)
       fields.add(Field(r.getString(0),r.getDouble(1).toFloat(),r.getDouble(2).toFloat(),r.getDouble(3).toFloat()))
     }
+    val reference = schema.getJSONArray("reference")
     profiles = Array(2) { theme -> FloatArray(fields.size) { i ->
       val f = fields[i]
-      if (theme == 1 && f.name == "rim" && !schema.getBoolean("darkRim")) 0f else f.initial
+      reference.getJSONObject(theme).optDouble(f.name, f.initial.toDouble()).toFloat()
     } }
     // Resolve fixed offsets from the packaged schema, never from the connection.
     val slots = fields.mapIndexed { i, f -> f.name to i }.toMap()
@@ -160,6 +161,12 @@ internal object LensLab {
         }
       }
     }
+  }
+
+  fun sampleOutset(light: Boolean, radius: Float): Float {
+    val profile = profiles[if (light) 0 else 1]
+    if (profile[fields.indexOfFirst { it.name == "convergence" }] <= 0f) return 0f
+    return minOf(112f, radius * profile[fields.indexOfFirst { it.name == "sampleReach" }] + 2f)
   }
 
   fun blur(light: Boolean, base: Boolean): Float {

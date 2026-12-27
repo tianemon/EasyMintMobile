@@ -211,7 +211,12 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
     if (selection || Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated || width == 0 || height == 0) return
     val tune = LensLab.enabled && composerOptics && cornerDp > 0f
     val changed = tune && labRevision != LensLab.revision
-    val reuse = freezeSampling && sourceNode?.hasDisplayList() == true &&
+    // A converging ray can leave the silhouette. Reserve actual surrounding
+    // content for the probe, not a border colour or repeated edge pixels.
+    val dp = resources.displayMetrics.density
+    val reserve = if (tune && !bottomTab) LensLab.sampleOutset(opticsTheme == "light", cornerDp) else 0f
+    val padding = (maxOf(26f, reserve) * dp).toInt()
+    val reuse = freezeSampling && !changed && sourceNode?.hasDisplayList() == true &&
       configuredWidth == width && configuredHeight == height && configuredRadius == cornerDp
     val node = sourceNode ?: RenderNode("MintLensBackdrop").also { sourceNode = it }
     if (!reuse) {
@@ -220,7 +225,6 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
       target.getLocationOnScreen(targetLocation)
       getLocationOnScreen(ownLocation)
       // Keep pixels beyond the glass silhouette available to the curved rim.
-      val padding = (26 * resources.displayMetrics.density).toInt()
       node.setPosition(-padding, -padding, width + padding, height + padding)
       val recording = node.beginRecording(width + padding * 2, height + padding * 2)
       try {
@@ -239,10 +243,9 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
       }
     }
     if (tune && (changed || configuredWidth != width || configuredHeight != height || configuredRadius != cornerDp)) {
-      val dp = resources.displayMetrics.density
       val light = opticsTheme == "light"
       val shader = LensLab.shader(this, width.toFloat(), height.toFloat(), cornerDp * dp, light,
-        bottomTab, false, false, (26 * dp).toInt().toFloat(), (26 * dp).toInt().toFloat())
+        bottomTab, false, false, padding.toFloat(), padding.toFloat())
       if (shader != null) {
         val effect = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
         val blur = LensLab.blur(light, bottomTab) * dp

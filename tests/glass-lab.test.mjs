@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { settings, blocks, displayValue, setValue } from '../scripts/glass-lab/settings.mjs';
+import { settings, blocks, displayValue, setValue, applyExample } from '../scripts/glass-lab/settings.mjs';
 
 const assets = new URL('../modules/mint-lens/android/src/lab/assets/', import.meta.url);
 const schema = JSON.parse(readFileSync(new URL('mint-lab.json', assets), 'utf8'));
@@ -10,10 +10,10 @@ test('every lab control binds to the shader or native blur', () => {
   const s = readFileSync(new URL('mint-lab.agsl', assets), 'utf8');
   const refs = new Set([...s.matchAll(/@([A-Za-z0-9]+)/g)].map((m) => m[1]));
   assert.deepEqual(new Set([...refs, 'blur', 'frost']), new Set(limits.keys()));
-  assert.equal(schema.groups.slice(1).flatMap((g) => g.fields).length, 78);
+  assert.equal(schema.groups.flatMap((g) => g.fields).length, 114);
   assert.deepEqual(validate(baseline), baseline);
-  assert.equal(baseline[0].flat, 69);
-  assert.equal(baseline[0].angle, -128.2);
+  assert.equal(baseline[0].flat, 65);
+  assert.equal(baseline[0].angle, -159.8);
   assert.equal(baseline[1].rim, 0);
 });
 test('old em-flat-1 profiles preserve the two themes and use degrees in the lab', () => {
@@ -34,7 +34,14 @@ test('old em-flat-1 profiles preserve the two themes and use degrees in the lab'
     inversion: { night: true, power: 1, enabled: false },
     profiles: [{}, {}],
   };
-  assert.deepEqual(read(old), baseline);
+  const legacy = read(old);
+  assert.equal(legacy[0].flat, 69);
+  assert.equal(legacy[0].angle, -128.2);
+  assert.equal(legacy[1].shadeWidth, 1);
+  assert.equal(legacy[0].lines, 0);
+  assert.equal(legacy[1].rim, 0);
+  assert.equal(legacy[1].convergence, 0);
+  assert.equal(legacy[0].glassDepth, 1);
   old.profiles[1].shadeWidth = 1.8;
   assert.equal(read(old)[0].shadeWidth, 1);
   assert.equal(read(old)[1].shadeWidth, 1.8);
@@ -42,6 +49,7 @@ test('old em-flat-1 profiles preserve the two themes and use degrees in the lab'
 });
 test('mirror is dark-only, non-destructive, and never sends unsafe values', () => {
   const p = structuredClone(baseline);
+  p[1].flat = 69;
   p[1].invert = 3;
   assert.equal(wire(p)[1].flat, 29);
   assert.deepEqual(wire(p)[0], baseline[0]);
@@ -54,10 +62,12 @@ test('mirror is dark-only, non-destructive, and never sends unsafe values', () =
 
 test('older live exports keep the original appearance until the edge switch is enabled', () => {
   const profiles = structuredClone(baseline);
+  for (const p of profiles) Object.assign(p,{lines:0,whiteLine:66,blackLine:22,whiteWidth:.45,blackWidth:.35,lineFade:60});
+  const original=structuredClone(profiles);
   const keys = ['lines', ...schema.groups.find(g => g.id === 'lines').fields.map(([k]) => k)];
   for (const p of profiles) for (const k of keys) delete p[k];
   const restored = read({ type: 'mint-lab-1', profiles });
-  assert.deepEqual(restored, baseline);
+  assert.deepEqual(restored, original);
   assert.equal(restored[0].lines, 0);
   Object.assign(restored[0], {lines:1,whiteLine:72,blackWidth:0.5});
   assert.deepEqual(wire(restored), restored);
@@ -76,7 +86,7 @@ test('all lab fields have one home in the card layout', () => {
 test('refraction combines both legacy gains without changing the other optics', () => {
   const p = { ...baseline[1], gain: 2.2, bendStrength: 2.71 };
   assert.equal(displayValue(p, 'refraction'), 5.962);
-  for (const v of [0, 1.56, 6.6, 0.12]) {
+  for (const v of [0, 1.56, 6.6, 12.4, 19.8, 0.12]) {
     setValue(p, 'refraction', v);
     assert.equal(displayValue(p, 'refraction'), v);
     validate([baseline[0], p]);
@@ -92,4 +102,27 @@ test('edge master preserves proportions through zero and tracks subsequent fine 
   setValue(p, 'blackLine', 30);
   setValue(p, 'lineLevel', 60);
   assert.deepEqual([p.whiteLine, p.blackLine], [60, 40]);
+});
+
+test('profiles predating hybrid optics get neutral new fields and retain all edited values',()=>{
+  const old=structuredClone(baseline);
+  const fields=schema.groups.filter(g=>['geometry','gather','classic','faces','chroma'].includes(g.id)).flatMap(g=>g.fields);
+  for(const p of old) for(const [key] of fields) delete p[key];
+  assert.deepEqual(read({type:'mint-lab-1',profiles:old}),baseline);
+  const p=read({type:'mint-lab-1',profiles:old})[0];
+  assert.deepEqual([p.classicMix,p.convergence,p.faceMix,p.glassDepth,p.centerZoom,p.chromaGap],[0,0,0,1,1,0]);
+});
+test('fan reference and independent effects are valid for both themes',()=>{
+  for(const name of ['fan','gather','split','faces']){
+    const profiles=structuredClone(baseline);
+    for(const p of profiles){
+      applyExample(p,name);
+      if(name==='fan')assert.deepEqual([p.ior,p.curveRise,p.bevelRatio,p.rayWidth,p.rayTravel,p.edgeBend],[1.95,.76,.16,2.15,.76,.4]);
+      if(name==='gather')assert.ok(p.convergence>0 && p.classicMix===0);
+      if(name==='split')assert.ok(p.chromaGap>0 && p.dispersion>3);
+      if(name==='faces')assert.deepEqual([p.faceMix,p.inGlowTop,p.inGlowLeft,p.outShadeLeft,p.outShadeTop],[100,1,0,1,0]);
+    }
+    assert.deepEqual(read({type:'mint-lab-1',profiles}),profiles);
+    wire(profiles);
+  }
 });

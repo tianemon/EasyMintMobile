@@ -10,7 +10,9 @@ export function settings(schema) {
     ...Object.entries(schema.switches).map(([k, v]) => [k, Number(v)]),
     ...schema.modes.map(([k, , , v]) => [k, v]),
   ]);
-  const baseline = [defaults, { ...defaults, rim: Number(schema.darkRim) }];
+  const legacy = [defaults, { ...defaults, rim: Number(schema.darkRim) }];
+  // Snapshot the chosen light and dark appearances. Do not change old import semantics.
+  const baseline = validate(schema.reference.map((overrides) => ({ ...defaults, ...overrides })));
   function validate(profiles) {
     if (!Array.isArray(profiles) || profiles.length !== 2) throw Error('需要浅色和深色两套参数');
     return profiles.map((input) => {
@@ -19,7 +21,7 @@ export function settings(schema) {
         const v = input?.[k];
         if (!Number.isFinite(v) || v < min || v > max) throw Error('参数超出范围 · ' + k);
         if (
-          (Object.hasOwn(schema.switches, k) || ['night', 'distribution', 'invert'].includes(k)) &&
+          (Object.hasOwn(schema.switches, k) || ['night', 'distribution', 'invert', 'gatherRound'].includes(k)) &&
           !Number.isInteger(v)
         )
           throw Error('开关无效 · ' + k);
@@ -31,14 +33,19 @@ export function settings(schema) {
   function read(obj) {
     if (obj?.type === 'mint-lab-1') {
       // A first-generation export has no directional edge controls.
-      const keys = ['lines', ...schema.groups.find((g) => g.id === 'lines').fields.map(([k]) => k)];
+      const keys = [
+        'lines',
+        ...schema.groups
+          .filter((g) => ['lines', 'geometry', 'gather', 'classic', 'faces', 'chroma'].includes(g.id))
+          .flatMap((g) => g.fields.map(([k]) => k)),
+      ];
       const extra = Object.fromEntries(keys.map((k) => [k, defaults[k]]));
       return validate(obj.profiles.map((p) => ({ ...extra, ...p })));
     }
     if (obj?.type !== 'em-flat-1') throw Error('请选择玻璃调试台导出的 JSON 文件');
     const { cfg, inversion, profiles } = obj;
     return validate(
-      baseline.map((d, i) => {
+      legacy.map((d, i) => {
         const v = {
           ...d,
           ...profiles[i],
@@ -68,7 +75,7 @@ export function settings(schema) {
     const d = result[1];
     if (d.invert === 3)
       for (const k of ['flat', 'gain', 'shine', 'angle', 'ior', 'curvature']) {
-        const [min, max] = limits.get(k);
+        const [min, max] = k === 'ior' ? [1, 1.8] : limits.get(k);
         d[k] = Math.min(max, Math.max(min, min + max - d[k]));
       }
     return result;
@@ -84,7 +91,14 @@ export function blocks(schema) {
       .find((g) => g.id === id)
       .fields.map((f) => f[0])
       .filter((k) => k !== id + 'Strength');
+  const group = (id, icon) => {
+    const { title, fields } = schema.groups.find((g) => g.id === id);
+    return { id, name: title, icon, key: fields[0][0], items: fields.slice(1).map((f) => f[0]) };
+  };
   return [
+    group('classic', 'Aperture'),
+    group('geometry', 'Cylinder'),
+    group('gather', 'Focus'),
     {
       id: 'surface',
       name: '玻璃形态',
@@ -101,7 +115,15 @@ export function blocks(schema) {
       label: '总倍率',
       items: ['ior', ...rest('bend')],
     },
-    { id: 'color', name: '色散', icon: 'Blend', key: 'dispersion', label: '分色强度', items: ['colorWidth'] },
+    {
+      id: 'color',
+      name: '色散',
+      icon: 'Blend',
+      key: 'dispersion',
+      label: '分色强度',
+      items: ['colorWidth', ...rest('chroma')],
+    },
+    group('faces', 'Move'),
     { id: 'shade', name: '内部明暗', icon: 'Contrast', key: 'shadeStrength', items: rest('shade') },
     {
       id: 'focus',
@@ -136,7 +158,7 @@ const lineRatios = new WeakMap();
 export function setValue(p, k, v) {
   if (k === 'refraction') {
     // Keep the original factorization where possible for legacy exports.
-    if (!p.bendStrength || v > 2.2 * p.bendStrength) p.bendStrength = Math.max(1, Math.min(3, v / 2.2));
+    if (!p.bendStrength || v > 2.2 * p.bendStrength) p.bendStrength = Math.max(1, Math.min(9, v / 2.2));
     p.gain = Math.min(2.2, v / p.bendStrength);
   } else if (k === 'lineLevel') {
     const old = displayValue(p, k);
@@ -161,4 +183,83 @@ export function validateProbe(value) {
       return [key, n];
     }),
   );
+}
+
+// The web reference had a 2.5 dp blur and separate dispersion support.
+// Fit its rays to the current component instead of changing its actual bounds.
+export function applyExample(p, name) {
+  const neutral = {
+    bend: 1,
+    bendWidth: 1,
+    bendX: 1,
+    bendY: 1,
+    bendEnds: 0,
+    bendStrength: 1,
+    gain: 2.2,
+    centerZoom: 1,
+    glassDepth: 1,
+    convergence: 0,
+    gatherRound: 1,
+    classicMix: 0,
+    invert: 0,
+  };
+  if (name === 'fan')
+    Object.assign(p, neutral, {
+      ior: 1.95,
+      curveRise: 0.76,
+      bevelRatio: 0.16,
+      rayWidth: 2.15,
+      rayTravel: 0.76,
+      edgeBend: 0.4,
+      classicMix: 100,
+      blur: 1.2,
+      dispersion: 1,
+      colorWidth: 1.5,
+      edgeChroma: 1,
+      chromaFall: 1,
+      chromaGap: 0,
+    });
+  if (name === 'gather')
+    Object.assign(p, neutral, {
+      blur: 0.8,
+      convergence: 82,
+      sampleReach: 0.95,
+      compressionPower: 2.1,
+      ior: 1.655,
+      curvature: 0.988,
+      bevelRatio: 0.115,
+      curveRise: 0.52,
+      dispersion: 1,
+      colorWidth: 1,
+      edgeChroma: 1,
+      chromaFall: 1,
+      chromaGap: 0,
+    });
+  if (name === 'split')
+    Object.assign(p, {
+      bend: 1,
+      dispersion: 3.6,
+      colorWidth: 1.8,
+      edgeChroma: 1.55,
+      chromaFall: 0.8,
+      chromaGap: 0.75,
+      blur: 1.2,
+    });
+  if (name === 'faces')
+    Object.assign(p, {
+      distribution: 2,
+      faceMix: 100,
+      contact: 1,
+      focus: 1,
+      contactStrength: p.contactStrength || 1,
+      focusStrength: p.focusStrength || 1,
+      inGlowTop: 1,
+      inGlowBottom: 1,
+      inGlowLeft: 0,
+      inGlowRight: 0,
+      outShadeTop: 0,
+      outShadeBottom: 0,
+      outShadeLeft: 1,
+      outShadeRight: 1,
+    });
 }

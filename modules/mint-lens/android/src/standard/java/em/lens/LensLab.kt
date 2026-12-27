@@ -12,6 +12,7 @@ internal object LensLab {
   const val revision = -1
   fun watch(view: View) = Unit
   fun forget(view: View) = Unit
+  fun sampleOutset(light: Boolean, radius: Float) = 0f
   fun blur(light: Boolean, base: Boolean) = 0f
   fun shader(view: View, w: Float, h: Float, radius: Float, light: Boolean, base: Boolean,
     selection: Boolean, shade: Boolean, x: Float, y: Float): RuntimeShader? = null

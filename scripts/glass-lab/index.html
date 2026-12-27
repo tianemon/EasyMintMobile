@@ -68,6 +68,14 @@
         </button>
         <small>在手机聊天页或大图上拖动玻璃。轻点长条可试写，不会发送。</small>
       </section>
+      <section class="examples" aria-label="光路示例">
+        <strong>快速试效果</strong>
+        <button id="try-fan">第一版扇形</button>
+        <button id="try-gather">色块汇聚</button>
+        <button id="try-split">增强色散</button>
+        <button id="try-faces">上下内光 · 左右外影</button>
+        <button id="returnExample" hidden>返回试用前</button>
+      </section>
       <div id="cards"></div>
       <template id="template"
         ><section class="card">
@@ -86,6 +94,34 @@
       <div id="msg" role="status" hidden></div>
     </main>
     <svg style="display: none" aria-hidden="true">
+      <symbol id="iAperture" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="m14.31 8 5.74 9.94"></path>
+        <path d="M9.69 8h11.48"></path>
+        <path d="m7.38 12 5.74-9.94"></path>
+        <path d="M9.69 16 3.95 6.06"></path>
+        <path d="M14.31 16H2.83"></path>
+        <path d="m16.62 12-5.74 9.94"></path>
+      </symbol>
+      <symbol id="iCylinder" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+        <path d="M3 5v14a9 3 0 0 0 18 0V5"></path>
+      </symbol>
+      <symbol id="iFocus" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+        <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+        <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+        <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+      </symbol>
+      <symbol id="iMove" viewBox="0 0 24 24">
+        <path d="M12 2v20"></path>
+        <path d="m15 19-3 3-3-3"></path>
+        <path d="m19 9 3 3-3 3"></path>
+        <path d="M2 12h20"></path>
+        <path d="m5 9-3 3 3 3"></path>
+        <path d="m9 5 3-3 3 3"></path>
+      </symbol>
       <symbol id="iShapes" viewBox="0 0 24 24">
         <path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"></path>
         <rect x="3" y="14" width="7" height="7" rx="1"></rect>
