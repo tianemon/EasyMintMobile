@@ -51,7 +51,7 @@ export const CodeBlock = memo(function CodeBlock({ language, code, last }: { lan
         <Text style={styles.copy}>{copied ? '已复制' : '复制'}</Text>
       </Pressable>
     </View>
-    {long ? <ScrollView persistentScrollbar nestedScrollEnabled={false} overScrollMode="never" bounces={false}
+    {long ? <ScrollView showsVerticalScrollIndicator={false} nestedScrollEnabled={false} overScrollMode="never" bounces={false}
       style={[styles.scroll, { maxHeight: Math.ceil(styles.code.lineHeight * fontScale * visibleLines) + 2 * space.s2 }]}
       keyboardShouldPersistTaps="handled">{content}</ScrollView> : content}
   </View>;

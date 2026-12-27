@@ -23,36 +23,38 @@ function renderModule(name, state, extra = {}) {
   return exports;
 }
 
-test('wrapped MiBo content scrolls only after ten lines, keeping width and full text through resize', () => {
+test('wrapped MiBo content scrolls only after twenty lines, keeping width and full text through resize', () => {
   const state = { width:390,fontScale:1 };
   const {MessageWindow} = renderModule('MessageWindow',state);
   const children = '内容'.repeat(400);
   const render = () => MessageWindow({ children });
   const layout = height => render().props.onLayout({nativeEvent:{layout:{width:261,height}}});
-  layout(230);
+  layout(460);
   assert.equal(render().type,'view');
-  layout(253);
+  layout(483);
   assert.equal(render().type,'scroll');
-  assert.equal(render().props.style.maxHeight,230);
+  assert.equal(render().props.showsVerticalScrollIndicator,false);
+  assert.equal(render().props.style.maxHeight,460);
   assert.equal(render().props.style.width,261);
   assert.equal(render().props.children.props.children.props.children,children);
   state.width = 760;
   assert.equal(render().type,'view');
   state.fontScale = 1.5;
-  layout(380);
-  assert.equal(render().props.style.maxHeight,345);
+  layout(760);
+  assert.equal(render().props.style.maxHeight,690);
 });
 
-test('only embedded MiBo code over ten lines adds vertical scrolling while preserving horizontal scrolling', () => {
+test('only embedded MiBo code over twenty lines adds vertical scrolling while preserving horizontal scrolling', () => {
   const state = { mibo:true, fontScale:1 };
-  const { CodeBlock } = renderModule('CodeBlock',state,{'./MessageWindow':{visibleLines:10}});
+  const { CodeBlock } = renderModule('CodeBlock',state,{'./MessageWindow':{visibleLines:20}});
   const code = n => CodeBlock({language:'Markdown',code:Array(n).fill('line').join('\n')}).props.children.at(-1);
-  assert.equal(code(10).props.horizontal,true);
-  const long = code(11);
-  assert.equal(long.type,'scroll');
-  assert.equal(long.props.style[1].maxHeight,186);
-  assert.equal(long.props.children.props.horizontal,true);
-  assert.equal(long.props.children.props.children.props.children.split('\n').length,11);
-  state.mibo=false;
   assert.equal(code(20).props.horizontal,true);
+  const long = code(21);
+  assert.equal(long.type,'scroll');
+  assert.equal(long.props.showsVerticalScrollIndicator,false);
+  assert.equal(long.props.style[1].maxHeight,356);
+  assert.equal(long.props.children.props.horizontal,true);
+  assert.equal(long.props.children.props.children.props.children.split('\n').length,21);
+  state.mibo=false;
+  assert.equal(code(21).props.horizontal,true);
 });

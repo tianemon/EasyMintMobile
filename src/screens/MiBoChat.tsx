@@ -200,6 +200,10 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
   // 桌面端口径：有文件名就用文件名；没有图片时才把 `attachments` 当文件名用
   const fileNames = message.attachedFileNames ?? (!message.imageCount && message.attachments ? [message.attachments] : []);
   const deliveries = message.files ?? [];
+  // Images are siblings of the text viewport. Keep ordinary attachments tap-to-open.
+  const photos = deliveries.filter(file => /\.(?:png|jpe?g|webp|gif|heic|heif|avif|bmp)$/i.test(file.path));
+  const files = deliveries.filter(file => !photos.includes(file));
+  const hasBody = !!(message.text?.trim() || files.length || message.quote || (message.role === 'user' && message.issue));
   const published = !message.platform && !message.ref.startsWith('pending:');
   const origin=message.platform && <Text style={styles.topic}>{message.platform==='qq'?'QQ':'微信'}</Text>;
   const canQuote = published && !!onReply && (supportsMessageReply || !!message.noticeId);
@@ -226,8 +230,20 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
     }
     return card;
   };
+  const renderFile = (file: typeof deliveries[number]) => <Fragment key={file.id}>
+    {delivery(file)}
+    <PackageButton compact slot="mibo.file.actions" context={{file:{id:file.id,name:deliveryLabel(file.path).name}}}/>
+  </Fragment>;
+  const renderPhotos = (outgoing: boolean, reaction?: string) => photos.map((file, index) => {
+    const badge = !hasBody && index === 0 && reaction;
+    return <View key={file.id} style={[styles.photo, outgoing && styles.outgoingPhoto, !!badge && styles.hasReaction]}>
+      {renderFile(file)}
+      {!!badge && <View pointerEvents="none" style={[styles.reactionBadge, outgoing ? styles.userBubbleBadge : styles.assistantBubbleBadge]}>
+        <Text allowFontScaling={false} style={styles.reactionGlyph}>{badge}</Text>
+      </View>}
+    </View>;
+  });
   if (message.role === 'user') {
-    const showBubble = !!(message.text || deliveries.length || message.issue || message.quote);
     const canOpenMenu = !message.platform && !!onUserMenu && (canQuote || !!message.text.trim());
     const openMenu = canOpenMenu ? (event: GestureResponderEvent) =>
       onUserMenu?.(message, { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }) : undefined;
@@ -241,7 +257,8 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
           </Pressable>
         )}
         <MiBoSentAttachments onPreview={onPreview} messageRef={message.ref} imageCount={message.imageCount ?? 0} fileNames={fileNames} rpc={rpc} onLongPress={openMenu} />
-        {showBubble && (
+        {renderPhotos(true, message.reaction)}
+        {hasBody && (
           <Pressable onLongPress={openMenu} accessible={canOpenMenu && !deliveries.length}
             accessibilityHint={canOpenMenu ? "长按显示消息操作" : undefined}
             accessibilityActions={canOpenMenu ? [{ name: 'messageMenu', label: '显示消息操作' }] : undefined}
@@ -255,8 +272,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
             <MessageWindow gap={4}>
               {quote}
               {!!message.text && <MarkdownView variant="mibo" text={message.text} user />}
-              {deliveries.map((file) => <Fragment key={file.id}>{delivery(file)}
-                  <PackageButton compact slot="mibo.file.actions" context={{file:{id:file.id,name:deliveryLabel(file.path).name}}}/></Fragment>)}
+              {files.map(renderFile)}
               {!!message.issue && <Text style={styles.issue}>{message.issue}</Text>}
             </MessageWindow>
           </Pressable>
@@ -272,7 +288,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
         <MiBoChatAvatar appearance={appearance} size={28} onPress={onPressAvatar} />
         <Text style={styles.name}>{name}</Text>{origin}
       </View>
-      <View style={[styles.bubble, styles.replyBubble, !!message.userReaction && [styles.hasReaction, styles.transparentBubble]]}>
+      {hasBody && <View style={[styles.bubble, styles.replyBubble, !!message.userReaction && [styles.hasReaction, styles.transparentBubble]]}>
         {!!message.userReaction && <BubbleNotch outgoing={false} fill={colors.miboReplyBubbleBg} />}
         {!!message.userReaction && <View pointerEvents="none" style={[styles.reactionBadge, styles.assistantBubbleBadge]}>
           <Text allowFontScaling={false} accessibilityLabel={'你的表情：' + message.userReaction} style={styles.reactionGlyph}>{message.userReaction}</Text>
@@ -282,10 +298,10 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
           {!!message.text && <MarkdownView variant="mibo" text={message.text} />}
           {!!target && !!onOpenChannel && <Button compact secondary label={target.clear ? '核对记录清除范围' : '打开连接设置'}
             onPress={() => onOpenChannel(target)} />}
-          {deliveries.map((file) => <Fragment key={file.id}>{delivery(file)}
-                  <PackageButton compact slot="mibo.file.actions" context={{file:{id:file.id,name:deliveryLabel(file.path).name}}}/></Fragment>)}
+          {files.map(renderFile)}
         </MessageWindow>
-      </View>
+      </View>}
+      {renderPhotos(false, message.userReaction)}
       {(!!message.text || canQuote || !!onReact) && (
         <View style={styles.replyActions}>
           {!!message.text && <CopyAction text={message.text} />}
@@ -358,6 +374,7 @@ export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatin
     <View style={styles.list}>
       <BottomPull inverted>
       <FlatList
+        showsVerticalScrollIndicator={false}
         overScrollMode={listOverScrollMode}
         ref={listRef}
         onScroll={(event) => {
@@ -419,6 +436,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   topic: { color: colors.textMuted, fontSize: fontSize.caption, flexShrink: 1 },
   attachments: { alignSelf: 'flex-end', alignItems: 'flex-end', gap: 4 },
   attachment: { color: colors.textSecondary, fontSize: fontSize.caption },
+  photo: { alignSelf: 'flex-start', maxWidth: '100%', gap: 4 },
+  outgoingPhoto: { alignSelf: 'flex-end' },
   sentImage: { width: 120, height: 120, borderRadius: radius.lg, backgroundColor: colors.surfaceAlt },
   previewBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', alignItems: 'center', justifyContent: 'center' },
   previewImage: { width: '100%', height: '80%' },

@@ -184,6 +184,42 @@ test('foreground stage binds only matching mounted cards, drops offscreen and de
   assert.equal(Object.keys(events).length, 0);
 });
 
+test('MiBo photo rows stay outside text scroll windows and photo-only replies have no bubble', () => {
+  const { MiBoChat } = load('screens/MiBoChat.tsx', {
+    react: { memo: fn => fn, useRef: current => ({ current }), useState: initial => [initial, () => {}],
+      useMemo: fn => fn(), useEffect() {}, useImperativeHandle() {} },
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { Pressable: 'pressable', FlatList: 'list' },
+    '../components/markdown/MessageWindow': {MessageWindow:'window'},
+    '../mibo/host-connections': {connectionTarget:()=>null},
+    '../mibo/voice-cards': { voiceTimeline: messages => messages.map(message => ({ message })) },
+    '../theme/theme-context': { useThemedStyles: () => ({}), useTheme: () => ({ colors: {} }) },
+    '../mibo/chat-args': { hasReadReceipt: () => false }, '../session/chat-scroll': { chatHistoryAnchor() {} },
+    '../mibo/pet-throw': pet, '../mibo/delivery-card': delivery,
+  });
+  const messages = ['', 'caption'].map((text,i) => ({
+    role:'assistant', ref:'image:'+i, text, files:[{id:fileId,path:'mibo-image-'+fileId+'.png'}],
+  }));
+  const actions = [];
+  const tree = MiBoChat({messages, outgoing:[], watchThrows(){}, loadGenerated: async () => 'uri',
+    onOpenDelivery:id=>actions.push('open:'+id),onSaveDelivery:id=>actions.push('save:'+id)});
+  const {data,renderItem,showsVerticalScrollIndicator}=tree.props.children[0].props.children.props;
+  assert.equal(showsVerticalScrollIndicator,false);
+  const nodes = n => Array.isArray(n) ? n.flatMap(nodes) : n?.props ? [n,...nodes(n.props.children)] : [];
+  for (const item of data) {
+    const row = renderItem({item});
+    const all = nodes(row.type(row.props));
+    const windows = all.filter(n=>n.type==='window');
+    assert.equal(windows.length,item.message.text ? 1 : 0);
+    const photos = all.filter(n=>n.type?.name==='GeneratedPhoto');
+    assert.equal(photos.length,1);
+    assert.ok(!nodes(windows).includes(photos[0]));
+    const {id,open,save}=photos[0].props;
+    open(id); save(id);
+  }
+  assert.deepEqual(actions,['open:'+fileId,'save:'+fileId,'open:'+fileId,'save:'+fileId]);
+});
+
 test('actual chat binds only published files, not local uploads or filenames, and keeps user save actions intact', () => {
   const { MiBoChat } = load('screens/MiBoChat.tsx', {
     react: { memo: fn => fn, useRef: current => ({ current }), useState: initial => [initial, () => {}],

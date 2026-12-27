@@ -3,7 +3,7 @@ import { ScrollView, View, useWindowDimensions, type LayoutChangeEvent } from 'r
 import { miboChatParagraph } from '../../theme/tokens';
 
 export const MiBoBody = createContext(false);
-export const visibleLines = 10;
+export const visibleLines = 20;
 
 /** Measure wrapped content before mounting a ScrollView. A shrink-wrapped
  * bubble needs a real width first, otherwise Android can lay out one glyph per row. */
@@ -21,5 +21,5 @@ export function MessageWindow({ children, gap = 0 }: { children: ReactNode; gap?
   if (!active) return body;
   return <ScrollView style={{ width: frame.width, maxWidth: '100%', maxHeight: limit, flexGrow: 0, flexShrink: 0 }}
     keyboardShouldPersistTaps="handled" nestedScrollEnabled={false} overScrollMode="never" bounces={false}
-    persistentScrollbar>{body}</ScrollView>;
+    showsVerticalScrollIndicator={false}>{body}</ScrollView>;
 }
