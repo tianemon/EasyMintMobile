@@ -1,3 +1,4 @@
+import { isPhotoAttachment } from './delivery-card';
 import * as FileSystem from 'expo-file-system/legacy';
 import { toByteArray } from 'base64-js';
 import * as Sharing from 'expo-sharing';
@@ -10,7 +11,6 @@ export const previewWithViewer = (uri:string,name:string) => Platform.OS === 'an
 /** 主机 `open-delivery` 在 headless 下的返回（文件 ≤ 20MB 才给）。 */
 export type Delivery = { name: string; base64?: string; uri?: string };
 
-const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
 const TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'tsv', 'json', 'jsonl', 'log', 'yaml', 'yml', 'xml', 'css', 'js', 'ts', 'tsx', 'py', 'sql', 'toml', 'ini'];
 
 /** 能在手机上直接看的就预览，其余走系统分享。 */
@@ -18,7 +18,7 @@ export function deliveryKind(name: string): 'image' | 'html' | 'text' | 'other' 
   const dot = name.lastIndexOf('.');
   const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
   if (extension === 'html' || extension === 'htm') return 'html';
-  if (IMAGE_EXTENSIONS.includes(extension)) return 'image';
+  if (isPhotoAttachment(name)) return 'image';
   return TEXT_EXTENSIONS.includes(extension) ? 'text' : 'other';
 }
 

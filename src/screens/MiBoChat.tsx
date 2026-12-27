@@ -1,7 +1,7 @@
 import { ProbeImage } from '../components/GlassProbe';
 import { BottomPull, listOverScrollMode } from '../components/BottomPull';
 import { chatHistoryAnchor, isAwayFromChatBottom, type ChatScrollActions } from '../session/chat-scroll';
-import { deliveryLabel, deliverySize } from '../mibo/delivery-card';
+import { deliveryLabel, deliverySize, isPhotoAttachment } from '../mibo/delivery-card';
 import { hasReadReceipt } from '../mibo/chat-args';
 import { ImageDots } from '../components/GeneratedImages';
 import Svg, { ClipPath, Defs, Path } from 'react-native-svg';
@@ -11,7 +11,7 @@ import { memo, useId, useEffect, useLayoutEffect, useImperativeHandle, useMemo, 
 import * as Clipboard from 'expo-clipboard';
 import { Animated, Easing } from 'react-native';
 import type { ReactNode, Ref } from 'react';
-import { FlatList, Image, Modal, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { FlatList, Image, Modal, useWindowDimensions, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from '../components/Typography';
 import type { GestureResponderEvent, ListRenderItemInfo } from 'react-native';
 import { Fragment } from "react";
@@ -34,12 +34,44 @@ import { MiBoChatVoiceCard } from './MiBoChatVoiceCard';
 
 type Rpc = <T>(method: string, args?: unknown[]) => Promise<T> | undefined;
 
+/** Match the desktop three-tile preview. Mount hidden delivery images only on expansion. */
+function PhotoGrid({ count, outgoing, render }: {
+  count: number; outgoing: boolean; render: (index: number, size: number) => ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { width } = useWindowDimensions();
+  const styles = useThemedStyles(makeStyles);
+  const size = Math.min(112, Math.floor((width - chatInset * 2 - 24) / 3));
+  const folded = count > 3 && !expanded;
+  return <View style={{ alignItems: outgoing ? 'flex-end' : 'flex-start' }}>
+    <View style={{ width: Math.min(3, count) * (size + 6) - 6, flexDirection: 'row', flexWrap: 'wrap',
+      gap: 6, marginBottom: folded ? 6 : 0 }}>
+      {Array.from({ length: folded ? 3 : count }, (_, index) => {
+        const stack = folded && index === 2;
+        return <View key={index} style={{ width: size }}>
+          {stack && [6, 3].map(offset => <View key={offset} pointerEvents="none"
+            style={[styles.photoLayer, { top: offset, left: offset, width: size, height: size }]} />)}
+          {render(index, size)}
+          {stack && <Pressable accessibilityRole="button" accessibilityLabel={'展开全部 ' + count + ' 张图片'}
+            onPress={() => setExpanded(true)} hitSlop={5} style={[styles.morePhotos, { top: size - 35 }]}>
+            <Text style={styles.moreText}>+{count - 3}</Text>
+          </Pressable>}
+        </View>;
+      })}
+    </View>
+    {expanded && count > 3 && <Pressable accessibilityRole="button" hitSlop={6} onPress={() => setExpanded(false)}>
+      <Text style={styles.collapsePhotos}>收起图片</Text>
+    </Pressable>}
+  </View>;
+}
+
 /**
  * 已发送的附件（桌面端 `SentAttachments` 同款）：图片按 `sent-attachment-images` 现拉，文件只列名字。
  *
  * 图片像素不随 `view` 下发（那样每次重拉都要带 base64），所以按消息引用单独取一次并留在组件里。
  */
-const MiBoSentAttachments = memo(function MiBoSentAttachments({ messageRef, imageCount, fileNames, rpc, onLongPress, onPreview }: {
+const MiBoSentAttachments = memo(function MiBoSentAttachments({ messageRef, imageCount, fileNames, rpc, onLongPress, onPreview, onSaveImage }: {
+  onSaveImage?: (uri: string) => void;
   onPreview: (visible: boolean) => void;
   messageRef: string; imageCount: number; fileNames: string[]; rpc: Rpc;
   onLongPress?: (event: GestureResponderEvent) => void;
@@ -55,6 +87,7 @@ const MiBoSentAttachments = memo(function MiBoSentAttachments({ messageRef, imag
   }, [preview, onPreview]);
 
   useEffect(() => {
+    setImages([]);
     if (!imageCount) return;
     let alive = true;
     const pending = rpc<string[]>('sent-attachment-images', [messageRef]);
@@ -66,13 +99,17 @@ const MiBoSentAttachments = memo(function MiBoSentAttachments({ messageRef, imag
   }, [imageCount, messageRef, rpc]);
 
   if (!images.length && !fileNames.length) return null;
+  const tile = (index: number, size?: number) => {
+    const uri = images[index];
+    return <Pressable accessibilityRole="imagebutton" accessibilityLabel={'图片 ' + (index+1)}
+      accessibilityHint="轻点预览，长按保存" onPress={() => setPreview(uri)}
+      onLongPress={onSaveImage ? () => onSaveImage(uri) : onLongPress}>
+      <Image source={{ uri }} style={[styles.sentImage, size ? {width:size,height:size} : null]} resizeMode="cover" />
+    </Pressable>;
+  };
   return (
     <View style={styles.attachments}>
-      {images.map((uri) => (
-        <Pressable key={uri.slice(-24)} onPress={() => setPreview(uri)} onLongPress={onLongPress}>
-          <Image source={{ uri }} style={styles.sentImage} resizeMode="cover" />
-        </Pressable>
-      ))}
+      {images.length > 1 ? <PhotoGrid count={images.length} outgoing render={tile} /> : images.length === 1 && tile(0)}
       {!!fileNames.length && <Pressable disabled={!onLongPress} onLongPress={onLongPress}>
         <Text style={styles.attachment}>{fileNames.join('、')}</Text>
       </Pressable>}
@@ -159,7 +196,8 @@ function BubbleNotch({ outgoing, fill }: { outgoing: boolean; fill: string }) {
   </View>;
 }
 
-function GeneratedPhoto({ id, load, fallback, open, save }: {
+function GeneratedPhoto({ id, load, fallback, open, save, size }: {
+  size?: number;
   id: string; load: (id: string) => Promise<string>; fallback: ReactNode;
   open?: (id: string) => void; save?: (id: string) => void;
 }) {
@@ -167,19 +205,23 @@ function GeneratedPhoto({ id, load, fallback, open, save }: {
   const [ratio, setRatio] = useState(1);
   useEffect(() => {
     let active = true;
+    setUri(undefined);
+    setRatio(1);
     void load(id).then(value => { if (active) setUri(value); }).catch(() => { if (active) setUri(''); });
     return () => { active = false; };
   }, [load, id]);
   if (uri === '') return <>{fallback}</>;
-  return <Pressable accessibilityRole="button" accessibilityLabel="生成的图片" accessibilityHint="轻点预览，长按保存"
+  return <Pressable accessibilityRole="button" accessibilityLabel="图片" accessibilityHint="轻点预览，长按保存"
+    accessibilityActions={[{name:'save',label:'保存图片'}]}
+    onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'save') save?.(id); }}
     onPress={() => open?.(id)} onLongPress={() => save?.(id)}>
-    {uri ? <Image source={{uri}} resizeMode="contain" style={{width: Math.min(260, 340 * ratio), maxWidth:'100%', aspectRatio:ratio, borderRadius:radius.lg}}
+    {uri ? <Image source={{uri}} resizeMode={size ? "cover" : "contain"} style={{width: size ?? Math.min(260, 340 * ratio), maxWidth:'100%', aspectRatio:size ? 1 : ratio, borderRadius:radius.lg}}
       onLoad={({nativeEvent:{source}}) => { if (source.height && source.width) setRatio(source.width / source.height); }}
-      onError={() => setUri('')} /> : <View style={{ width:108, height:192 }} />}
+      onError={() => setUri('')} /> : <View style={{ width:size ?? 108, height:size ?? 192 }} />}
   </Pressable>;
 }
 
-const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, message, name, appearance, rpc, read, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar }: {
+const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, message, name, appearance, rpc, read, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onSaveImage, onOpenChannel, onPressAvatar }: {
   targets: ReturnType<typeof fileTargets<ViewInstance>>; onPreview: (visible: boolean) => void;
   message: MintBotChatMessage; name: string; appearance?: MintBotStyle; rpc: Rpc;
   /** 这条是本机发的、且主机已写进时间线（桌面端 `mintbot.messageRead` 同款） */
@@ -192,6 +234,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
   loadGenerated?: (id: string) => Promise<string>;
   onOpenDelivery?: (id: string) => void;
   onSaveDelivery?: (id: string) => void;
+  onSaveImage?: (uri: string) => void;
   onOpenChannel?: (target: ConnectionTarget) => void;
   onPressAvatar?: () => void;
 }) {
@@ -200,9 +243,9 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
   // 桌面端口径：有文件名就用文件名；没有图片时才把 `attachments` 当文件名用
   const fileNames = message.attachedFileNames ?? (!message.imageCount && message.attachments ? [message.attachments] : []);
   const deliveries = message.files ?? [];
-  // Images are siblings of the text viewport. Keep ordinary attachments tap-to-open.
-  const photos = deliveries.filter(file => /\.(?:png|jpe?g|webp|gif|heic|heif|avif|bmp)$/i.test(file.path));
-  const files = deliveries.filter(file => !photos.includes(file));
+  // Image attachments live outside the bounded text viewport.
+  const photos = deliveries.filter(file => isPhotoAttachment(file.path));
+  const files = deliveries.filter(file => !isPhotoAttachment(file.path));
   const hasBody = !!(message.text?.trim() || files.length || message.quote || (message.role === 'user' && message.issue));
   const published = !message.platform && !message.ref.startsWith('pending:');
   const origin=message.platform && <Text style={styles.topic}>{message.platform==='qq'?'QQ':'微信'}</Text>;
@@ -212,7 +255,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
       {message.quote.role === 'assistant' ? name : '你'}{' · '}{message.quote.text || '附件'}
     </Text>
   </View>;
-  const delivery = (file: { id: string; path: string; size?: number }) => {
+  const delivery = (file: { id: string; path: string; size?: number }, size?: number) => {
     const {name, type} = deliveryLabel(file.path);
     const card = <Pressable key={file.id} collapsable={false}
       ref={node => node && published ? targets.register(file.id, node) : undefined}
@@ -224,25 +267,27 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.delivery}>{name}</Text>
       <Text numberOfLines={1} style={styles.deliveryMeta}>{type}{' · ' + deliverySize(file.size)}</Text>
     </Pressable>;
-    if (/^mibo-image-[a-f0-9-]{36}\.(png|jpg|webp|gif)$/i.test(name) && loadGenerated) {
-      return <GeneratedPhoto key={file.id} id={file.id} load={loadGenerated} fallback={card}
+    if (isPhotoAttachment(name) && loadGenerated) {
+      return <GeneratedPhoto key={file.id} id={file.id} size={size} load={loadGenerated} fallback={card}
         open={onOpenDelivery} save={onSaveDelivery} />;
     }
     return card;
   };
-  const renderFile = (file: typeof deliveries[number]) => <Fragment key={file.id}>
-    {delivery(file)}
+  const renderFile = (file: typeof deliveries[number], size?: number) => <Fragment key={file.id}>
+    {delivery(file, size)}
     <PackageButton compact slot="mibo.file.actions" context={{file:{id:file.id,name:deliveryLabel(file.path).name}}}/>
   </Fragment>;
-  const renderPhotos = (outgoing: boolean, reaction?: string) => photos.map((file, index) => {
-    const badge = !hasBody && index === 0 && reaction;
-    return <View key={file.id} style={[styles.photo, outgoing && styles.outgoingPhoto, !!badge && styles.hasReaction]}>
-      {renderFile(file)}
+  const renderPhotos = (outgoing: boolean, reaction?: string) => {
+    if (!photos.length) return null;
+    const badge = !hasBody && reaction;
+    return <View style={[styles.photo, outgoing && styles.outgoingPhoto, !!badge && styles.hasReaction]}>
+      {photos.length === 1 ? renderFile(photos[0]) : <PhotoGrid outgoing={outgoing} count={photos.length}
+        render={(index, size) => renderFile(photos[index], size)} />}
       {!!badge && <View pointerEvents="none" style={[styles.reactionBadge, outgoing ? styles.userBubbleBadge : styles.assistantBubbleBadge]}>
         <Text allowFontScaling={false} style={styles.reactionGlyph}>{badge}</Text>
       </View>}
     </View>;
-  });
+  };
   if (message.role === 'user') {
     const canOpenMenu = !message.platform && !!onUserMenu && (canQuote || !!message.text.trim());
     const openMenu = canOpenMenu ? (event: GestureResponderEvent) =>
@@ -256,7 +301,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
             <Text numberOfLines={1} style={styles.topic}>{message.replyTopic.title}</Text>
           </Pressable>
         )}
-        <MiBoSentAttachments onPreview={onPreview} messageRef={message.ref} imageCount={message.imageCount ?? 0} fileNames={fileNames} rpc={rpc} onLongPress={openMenu} />
+        <MiBoSentAttachments onSaveImage={onSaveImage} onPreview={onPreview} messageRef={message.ref} imageCount={message.imageCount ?? 0} fileNames={fileNames} rpc={rpc} onLongPress={openMenu} />
         {renderPhotos(true, message.reaction)}
         {hasBody && (
           <Pressable onLongPress={openMenu} accessible={canOpenMenu && !deliveries.length}
@@ -272,7 +317,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
             <MessageWindow gap={4}>
               {quote}
               {!!message.text && <MarkdownView variant="mibo" text={message.text} user />}
-              {files.map(renderFile)}
+              {files.map(file => renderFile(file))}
               {!!message.issue && <Text style={styles.issue}>{message.issue}</Text>}
             </MessageWindow>
           </Pressable>
@@ -298,7 +343,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
           {!!message.text && <MarkdownView variant="mibo" text={message.text} />}
           {!!target && !!onOpenChannel && <Button compact secondary label={target.clear ? '核对记录清除范围' : '打开连接设置'}
             onPress={() => onOpenChannel(target)} />}
-          {files.map(renderFile)}
+          {files.map(file => renderFile(file))}
         </MessageWindow>
       </View>}
       {renderPhotos(false, message.userReaction)}
@@ -344,6 +389,7 @@ type MiBoChatProps = {
   loadGenerated?: (id: string) => Promise<string>;
   onOpenDelivery?: (id: string) => void;
   onSaveDelivery?: (id: string) => void;
+  onSaveImage?: (uri: string) => void;
   /** 点头像（桌面端进形象设置） */
   onOpenChannel?: (target: ConnectionTarget) => void;
   onPressAvatar?: () => void;
@@ -351,7 +397,7 @@ type MiBoChatProps = {
 };
 
 /** MiBo 聊天视图：贴底的倒置列表。 */
-export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatingImage, messages, outgoing, onRetry, voiceCards, name, appearance, bottomInset, topInset, readReceiptIds, hasOlder, onLoadOlder, rpc, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar, onAwayFromBottomChange, actionsRef }: MiBoChatProps) {
+export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatingImage, messages, outgoing, onRetry, voiceCards, name, appearance, bottomInset, topInset, readReceiptIds, hasOlder, onLoadOlder, rpc, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onSaveImage, onOpenChannel, onPressAvatar, onAwayFromBottomChange, actionsRef }: MiBoChatProps) {
   const styles = useThemedStyles(makeStyles);
   const [imageOpen, setImageOpen] = useState(false);
   const targets = useMemo(fileTargets<ViewInstance>, []);
@@ -398,7 +444,7 @@ export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatin
           const item = entry.message;
           const row = <MiBoMessageRow targets={targets} onPreview={setImageOpen} message={item} name={name} appearance={appearance} rpc={rpc}
             read={hasReadReceipt(item, readReceiptIds)} onReply={onReply} onUserMenu={onUserMenu} onReact={onReact} supportsMessageReply={supportsMessageReply} onOpenTopic={onOpenTopic}
-            loadGenerated={loadGenerated} onOpenDelivery={onOpenDelivery} onSaveDelivery={onSaveDelivery} onOpenChannel={onOpenChannel} onPressAvatar={onPressAvatar} />;
+            loadGenerated={loadGenerated} onOpenDelivery={onOpenDelivery} onSaveDelivery={onSaveDelivery} onSaveImage={onSaveImage} onOpenChannel={onOpenChannel} onPressAvatar={onPressAvatar} />;
           if (!item.ref.startsWith('pending:')) return row;
           const local = outgoing.find(r => r.id === item.requestId);
           if (local?.status === 'pending') return <SendingRow>{row}</SendingRow>;
@@ -436,6 +482,11 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   topic: { color: colors.textMuted, fontSize: fontSize.caption, flexShrink: 1 },
   attachments: { alignSelf: 'flex-end', alignItems: 'flex-end', gap: 4 },
   attachment: { color: colors.textSecondary, fontSize: fontSize.caption },
+  photoLayer: { position:'absolute', backgroundColor:colors.surfaceAlt, borderRadius:radius.lg },
+  morePhotos: { position:'absolute', right:5, backgroundColor:'rgba(16,16,20,0.74)', borderRadius:15,
+    minWidth:34, height:30, paddingHorizontal:8, alignItems:'center', justifyContent:'center' },
+  moreText: { color:'#fff', fontSize:13, fontWeight:'600' },
+  collapsePhotos: { color:colors.textSecondary, fontSize:13, paddingVertical:8 },
   photo: { alignSelf: 'flex-start', maxWidth: '100%', gap: 4 },
   outgoingPhoto: { alignSelf: 'flex-end' },
   sentImage: { width: 120, height: 120, borderRadius: radius.lg, backgroundColor: colors.surfaceAlt },

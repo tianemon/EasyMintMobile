@@ -333,6 +333,20 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
     setQuoted({ preview, noticeId: ref ? undefined : message.noticeId, text, scope: quoteScope });
   }, [quoteScope, supportsMessageReply]);
   const replyTo = mibo.canSend ? startQuote : undefined;
+  const saveSentImage = useCallback(async (data: string) => {
+    const header = /^data:image\/(png|jpe?g|webp|gif|heic|heif|avif|bmp);base64,/i.exec(data);
+    if (!header) { setDeliveryNotice('无法保存这张图片'); return; }
+    const epoch = surfaceEpoch.current;
+    const name = 'MiBo-' + Date.now() + '.' + header[1].toLowerCase();
+    try {
+      const uri = await saveDelivery({name, base64:data.slice(header[0].length)});
+      if (surfaceEpoch.current !== epoch) return;
+      if (await exportDelivery(uri,name) && surfaceEpoch.current === epoch && Platform.OS === 'android')
+        setDeliveryNotice(Number(Platform.Version) >= 29 ? '已保存到下载目录' : '图片已保存');
+    } catch {
+      if (surfaceEpoch.current === epoch) setDeliveryNotice('图片保存失败');
+    }
+  }, [setDeliveryNotice]);
   const saveFromChat = useCallback((id: string) => { void openDelivery(id, true); }, [openDelivery]);
   const openTopic = useCallback((topicId: string) => openPage('tasks', topicId), [openPage]);
 
@@ -404,7 +418,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
                   rpc={mibo.rpc} onReply={replyTo} onUserMenu={openUserMenu}
                   supportsMessageReply={supportsMessageReply}
                   onReact={mibo.canSend && mibo.view?.supportsUserReactions ? openReaction : undefined}
-                  onOpenDelivery={openDelivery} onSaveDelivery={saveFromChat}
+                  onOpenDelivery={openDelivery} onSaveDelivery={saveFromChat} onSaveImage={saveSentImage}
                   onOpenTopic={openTopic} />
               ) : (
                 <View style={[commonStyles.center, styles.empty]}>

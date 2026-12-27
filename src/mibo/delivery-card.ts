@@ -26,3 +26,8 @@ export function deliverySize(bytes?: number): string {
   while (value >= 1024 && index < units.length - 1) { value /= 1024; index++; }
   return `${Number(value.toFixed(1))} ${units[index]}`;
 }
+
+
+export function isPhotoAttachment(path: string): boolean {
+  return /\.(?:png|jpe?g|webp|gif|heic|heif|avif|bmp)$/i.test(path);
+}

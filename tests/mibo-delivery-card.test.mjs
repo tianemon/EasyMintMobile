@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deliveryLabel,deliverySize,singleFlight} from '../src/mibo/delivery-card.ts';
+import {deliveryLabel,deliverySize,singleFlight,isPhotoAttachment} from '../src/mibo/delivery-card.ts';
 import {readFileSync} from 'node:fs';
 test('file card uses a basename and real extension without assuming text for unknown files',()=>{
   assert.deepEqual(deliveryLabel('folder/交付.第二版.PDF'),{name:'交付.第二版.PDF',type:'PDF 文件'});
@@ -34,7 +34,7 @@ test('actual attachment component renders one truncated filename, type below, an
   const js=ts.transpileModule(card,{compilerOptions:{jsx:ts.JsxEmit.React, target:ts.ScriptTarget.ES2022}}).outputText;
   const events=[];
   const el=vm.runInNewContext(js+'\ndelivery({id:"a", path:"folder/很长的名字.pdf",size:1024})',{
-    deliveryLabel, deliverySize, Pressable:'Pressable',Text:'Text',styles:{},onOpenDelivery:id=>events.push('preview:'+id),onSaveDelivery:id=>events.push('save:'+id),
+    isPhotoAttachment, deliveryLabel, deliverySize, Pressable:'Pressable',Text:'Text',styles:{},onOpenDelivery:id=>events.push('preview:'+id),onSaveDelivery:id=>events.push('save:'+id),
     React:{createElement:(type,props,...children)=>({type,props,children})}
   });
   assert.equal(el.type,'Pressable');
@@ -83,7 +83,7 @@ function withDeliveryCache() {
     },
   };
   const mocked={
-    'expo-file-system/legacy':fs,'base64-js':require('base64-js'),'expo-sharing':{},
+    './delivery-card':{isPhotoAttachment},'expo-file-system/legacy':fs,'base64-js':require('base64-js'),'expo-sharing':{},
     'react-native':{Platform:{OS:'android'}},'../../modules/mibo-link':{__esModule:true,default:{saveDownloadedFile:(uri,name)=>exports.push({name,data:files.get(uri)})}},
   };
   const api={};
@@ -116,12 +116,12 @@ test('large previews read a bounded prefix without splitting UTF-8; exporting us
   assert.equal(exact.truncated,false);assert.equal(exact.text,files.get(uri).toString());
 });
 
-test('generated photos open inline only on a connected MiBo, keeping the ordinary card for other attachments',()=>{
+test('ordinary and generated images use the same inline preview, with a fallback for other files',()=>{
   const screen=readFileSync(new URL('../src/screens/MiBoChat.tsx',import.meta.url),'utf8');
   const card=screen.slice(screen.indexOf('  const delivery = '),screen.indexOf('  if (message.role',screen.indexOf('  const delivery = ')));
   const js=ts.transpileModule(card,{compilerOptions:{jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText;
   const render=(name,loadGenerated)=>vm.runInNewContext(js+'\ndelivery({id:"abc",path:name})',{
-    name,deliveryLabel,deliverySize,loadGenerated,GeneratedPhoto:'GeneratedPhoto',
+    name,isPhotoAttachment,deliveryLabel,deliverySize,loadGenerated,GeneratedPhoto:'GeneratedPhoto',
     React:{createElement:(type,props)=>({type,props})},Pressable:'Pressable',Text:'Text',styles:{},
     onOpenDelivery:()=>{},onSaveDelivery:()=>{}
   });
@@ -129,7 +129,12 @@ test('generated photos open inline only on a connected MiBo, keeping the ordinar
   const load=()=>{};
   assert.equal(render(name,load).type,'GeneratedPhoto');
   assert.equal(render(name,undefined).type,'Pressable');
-  assert.equal(render('receipt.png',load).type,'Pressable');
+  for (const path of ['receipt.png','folder/普通照片.JPEG','shot.webp','image.HEIC','image.gif']) {
+    assert.equal(render(path,load).type,'GeneratedPhoto');
+    assert.equal(render(path,undefined).type,'Pressable');
+    assert.equal(withDeliveryCache().api.deliveryKind(path),'image');
+  }
+  assert.equal(render('receipt.png.pdf',load).type,'Pressable');
 });
 
 test('HTML and HTM open as full pages, and saving still uses the unchanged file',async()=>{
@@ -142,4 +147,32 @@ test('HTML and HTM open as full pages, and saving still uses the unchanged file'
   assert.equal(reads[0].length,undefined);
   await api.exportDelivery('cache://html','报表.html');
   assert.equal(exports[0].data.toString(),html);
+});
+
+test('mobile photo stack shows three, expands on the count and collapses without losing image order',()=>{
+  const screen=readFileSync(new URL('../src/screens/MiBoChat.tsx',import.meta.url),'utf8');
+  const source=screen.slice(screen.indexOf('function PhotoGrid('),screen.indexOf('const MiBoSentAttachments'));
+  const js=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText;
+  let expanded=false;
+  const grid=vm.runInNewContext(js+'\nPhotoGrid',{
+    useState:()=>[expanded,v=>{expanded=v;}],useWindowDimensions:()=>({width:360}),chatInset:12,
+    makeStyles:()=>{},useThemedStyles:()=>({}),View:'view',Pressable:'button',Text:'text',
+    React:{createElement:(type,props,...children)=>({type,props,children})},
+  });
+  const seen=[];
+  const draw=(count)=>{
+    seen.length=0;
+    return grid({count,outgoing:false,render:i=>{seen.push(i);return i;}});
+  };
+  const buttons=n=>Array.isArray(n)?n.flatMap(buttons):n?.type==='button'?[n]:n?.children?buttons(n.children):[];
+  assert.equal(buttons(draw(3)).length,0);
+  const [more]=buttons(draw(6));
+  assert.deepEqual(seen,[0,1,2]);
+  assert.equal(more.props.accessibilityLabel,'展开全部 6 张图片');
+  more.props.onPress();
+  const [less]=buttons(draw(6));
+  assert.deepEqual(seen,[0,1,2,3,4,5]);
+  less.props.onPress();
+  draw(6);
+  assert.deepEqual(seen,[0,1,2]);
 });
