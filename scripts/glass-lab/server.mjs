@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { settings, defaultProbe, validateProbe } from './settings.mjs';
+import { settings, defaultProbe, validateProbe, scopedProfiles } from './settings.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url));
 const schema = JSON.parse(read('../../modules/mint-lens/android/src/lab/assets/mint-lab.json'));
@@ -33,6 +33,7 @@ let profiles = process.env.GLASS_INITIAL
   socket = null,
   stopping = false;
 let probe = process.env.GLASS_PROBE ? validateProbe(JSON.parse(process.env.GLASS_PROBE)) : { ...defaultProbe };
+let comparison = null;
 let state = { connected: false },
   busy = false,
   buffer = '',
@@ -43,8 +44,10 @@ function send() {
   if (!socket?.writable || busy || socket.connecting) return;
   clearTimeout(timer);
   const update = lastFrame !== id || state.id !== id;
+  // Comparison is a temporary output override. Reloads and exports retain the edits.
+  const output = comparison === null ? profiles : scopedProfiles(profiles, baseline, comparison);
   const payload = Buffer.from(
-    JSON.stringify({ id, profiles: update ? wire(profiles) : undefined, probe: update ? probe : undefined }),
+    JSON.stringify({ id, profiles: update ? wire(output) : undefined, probe: update ? probe : undefined }),
   );
   const head = Buffer.alloc(4);
   head.writeUInt32BE(payload.length);
@@ -136,7 +139,7 @@ const server = createServer(async (req, res) => {
     return json({}, 403);
   try {
     if (req.method === 'GET') {
-      if (req.url === '/state') return json({ schema, profiles, probe, ...status() });
+      if (req.url === '/state') return json({ schema, profiles, probe, comparison, ...status() });
       if (req.url === '/status') return json(status());
       const item = files.get(req.url);
       if (!item) return json({}, 404);
@@ -159,9 +162,13 @@ const server = createServer(async (req, res) => {
     }
     const data = JSON.parse(raw);
     if (data.previous !== id) return json({ error: '另一页更新了参数，请刷新' }, 409);
-    const next = validate(data.profiles);
+    const scope = data.scope ?? 2;
+    const next = scopedProfiles(profiles, validate(data.profiles), scope);
+    const preview = data.compare ?? null;
+    if (preview !== null && ![0,1,2].includes(preview)) return json({},400);
     const geometry = data.probe === undefined ? probe : validateProbe(data.probe);
-    if (JSON.stringify(next) !== JSON.stringify(profiles) || JSON.stringify(geometry) !== JSON.stringify(probe)) {
+    if (comparison !== preview || JSON.stringify(next) !== JSON.stringify(profiles) || JSON.stringify(geometry) !== JSON.stringify(probe)) {
+      comparison = preview;
       probe = geometry;
       profiles = next;
       id = randomUUID();

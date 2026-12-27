@@ -1,4 +1,4 @@
-import { applyExample, settings, blocks, displayValue, setValue } from './settings.mjs';
+import { selectedThemes, lineLevelField, applyExample, settings, blocks, displayValue, setValue } from './settings.mjs';
 const $ = (id) => document.getElementById(id);
 const initial = await (await fetch('/state')).json();
 const { schema, probe } = initial;
@@ -7,7 +7,7 @@ const labels = ['浅色', '深色', '两者'];
 const fields = new Map(schema.groups.flatMap((g) => g.fields.map((row) => [row[0], row])));
 fields.set('nightPower', ['nightPower', '深色反光', 0, 2, 0.05, 1, '×']);
 fields.set('refraction', ['refraction', '总倍率', 0, 19.8, 0.01, 2.2, '×']);
-fields.set('lineLevel', ['lineLevel', '边线浓度', 0, 100, 1, 66, '%']);
+fields.set('lineLevel', lineLevelField);
 const modes = {
   gatherRound: ['作用范围', ['全部玻璃', '仅圆形']],
   distribution: ['光影方向', ['方向光', '四周一致', '上下与左右相反']],
@@ -21,13 +21,13 @@ const isDarkOnly = (k) => ['nightPower', 'night', 'invert'].includes(k);
 const effective = (k) => (isDarkOnly(k) ? profiles[1] : current());
 const editable = (k) => (isDarkOnly(k) ? [profiles[1]] : targets());
 const icon = (k) => '<svg aria-hidden="true"><use href="#i' + k + '"></use></svg>';
-let scope = initial.theme === 'dark' ? 1 : 0,
+let scope = initial.comparison ?? (initial.theme === 'dark' ? 1 : 0),
   profiles = initial.profiles,
   version = initial.target;
+let pendingScope = null;
 let sending = false,
   pending = false,
-  compare = false,
-  undo = null,
+  compare = initial.comparison != null,
   toastTimer,
   frame = 0,
   conflict = false;
@@ -36,6 +36,9 @@ const targets = () => (scope === 2 ? profiles : [current()]);
 const mixed = (k) =>
   scope === 2 && !isDarkOnly(k) && displayValue(profiles[0], k) !== displayValue(profiles[1], k);
 const controls = [];
+const undo = [null, null];
+const previousExample = [null, null];
+const indices = () => selectedThemes(scope);
 const highlights = new WeakMap();
 const adaptiveLevels = new WeakMap();
 const probeRange = $('probe-range'),
@@ -114,12 +117,14 @@ async function poll() {
 async function send() {
   if (!pending || sending || conflict) return;
   pending = false;
+  const changedScope = pendingScope ?? scope;
+  pendingScope = null;
   sending = true;
   try {
     const res = await fetch('/apply', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ previous: version, profiles: compare ? baseline : profiles, probe }),
+      body: JSON.stringify({ previous: version, profiles, probe, scope: changedScope, compare: compare ? scope : null }),
     });
     const s = await res.json();
     if (!res.ok) {
@@ -131,6 +136,7 @@ async function send() {
     status(s);
   } catch {
     pending = true;
+    queueScope(changedScope);
     setTimeout(send, 1000);
     sending = false;
     return;
@@ -140,7 +146,11 @@ async function send() {
   if (pending) send();
   else setTimeout(poll, 100);
 }
+function queueScope(value) {
+  pendingScope = pendingScope === null || value === pendingScope ? value : 2;
+}
 function sync() {
+  queueScope(scope);
   pending = true;
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(send);
@@ -150,21 +160,19 @@ function edit(fn) {
     compare = false;
     notice('已返回调节值');
   }
-  undo = null;
+  for (const i of indices()) undo[i] = null;
   fn();
   paint();
   sync();
 }
 // Keep one pre-experiment snapshot across several examples and slider edits.
-let previousExample;
 function useExample(name) {
-  if (!previousExample) previousExample = { profiles: structuredClone(profiles), probe: { ...probe } };
+  for (const i of indices()) previousExample[i] ??= { profile: { ...profiles[i] }, probe: { ...probe } };
   edit(() => {
     for (const p of targets()) applyExample(p, name);
     if (name === 'fan' || name === 'gather') Object.assign(probe, { visible: 1, circle: 1 });
     drawProbe();
   });
-  $('returnExample').hidden = false;
   notice(
     {
       fan: '第一版光路已启用，拖过横线观察弯折',
@@ -176,14 +184,16 @@ function useExample(name) {
 }
 for (const name of ['fan', 'gather', 'split', 'faces']) $('try-' + name).onclick = () => useExample(name);
 $('returnExample').onclick = () => {
-  if (!previousExample) return;
   edit(() => {
-    profiles = previousExample.profiles;
-    Object.assign(probe, previousExample.probe);
+    for (const i of indices()) {
+      const saved = previousExample[i];
+      if (!saved) continue;
+      profiles[i] = saved.profile;
+      Object.assign(probe, saved.probe);
+      previousExample[i] = null;
+    }
     drawProbe();
   });
-  previousExample = null;
-  $('returnExample').hidden = true;
 };
 function assign(k, v, block) {
   edit(() => {
@@ -247,8 +257,7 @@ function slider(parent, k, block, label) {
 }
 function resetKey(t, k) {
   const source = baseline[profiles.indexOf(t)];
-  const keys =
-    k === 'refraction' ? ['gain', 'bendStrength'] : k === 'lineLevel' ? ['whiteLine', 'blackLine'] : [k];
+  const keys = k === 'refraction' ? ['gain', 'bendStrength'] : [k];
   for (const key of keys) setValue(t, key, source[key]);
 }
 function makeSwitch(parent, k, title, withLabel = false) {
@@ -360,7 +369,7 @@ function makeCard(block) {
     gather: '通过向外取样把有限色块压向内部。取样范围内完全同色时，折射不会凭空产生其他颜色。',
     faces: '100% 采用分向设置。四边的内柔光和外阴影分别以原图层强度为基础。细线不随之变化。',
     color: '分色强度控制总量，色散范围控制覆盖面。通道偏移可使彩边更明显。背景模糊太强时可调低磨砂。',
-    lines: '总调节按白边与黑边当前的比例缩放。',
+    lines: '总强度 100% 保持原浓度。上下、左右分别乘以总强度，实际浓度最高 100%。',
     focus: '随背景调光只作用于内侧柔光。',
     highlights: '反光强度同时控制主反光和点光。',
     surface: '0% 整体放大，调高后中心逐渐压平。',
@@ -426,7 +435,10 @@ function paint() {
   $('gatherHint').textContent = current().gatherRound ? '仅圆形' : '全部玻璃';
   $('compare').querySelector('span').textContent = compare ? '返回调节值' : '对照基准';
   $('compare').setAttribute('aria-pressed', String(compare));
-  $('reset').querySelector('span').textContent = undo ? '撤销恢复' : '恢复基准';
+  $('returnExample').hidden = !indices().some(i => previousExample[i]);
+  $('reset').querySelector('span').textContent = indices().every(i => undo[i]) ? '撤销恢复' : '恢复基准';
+  $('load').title = '导入' + labels[scope] + '配置';
+  $('reset').title = '仅影响当前编辑范围 · ' + labels[scope];
   $('hint').textContent = compare
     ? '手机正在显示基准，点击「返回调节值」退出。'
     : '拖动滑杆实时预览，双击还原单项。';
@@ -450,6 +462,9 @@ paint();
 document.querySelectorAll('#themes button').forEach(
   (el, i) =>
     (el.onclick = () => {
+      if (scope === i) return;
+      // A comparison ends when the editing scope changes.
+      if (compare) { compare = false; sync(); }
       scope = i;
       paint();
       poll();
@@ -462,12 +477,11 @@ $('compare').onclick = () => {
 };
 $('reset').onclick = () => {
   compare = false;
-  if (undo) {
-    profiles = undo;
-    undo = null;
-  } else {
-    undo = structuredClone(profiles);
-    profiles = structuredClone(baseline);
+  const restore = indices().every(i => undo[i]);
+  for (const i of indices()) {
+    const old = profiles[i];
+    profiles[i] = restore ? undo[i] : { ...baseline[i] };
+    undo[i] = restore ? null : old;
   }
   paint();
   sync();
@@ -487,11 +501,16 @@ $('export').onclick = () => {
 $('load').onclick = () => $('file').click();
 $('file').onchange = async (e) => {
   try {
+    const requested = scope;
     const data = read(JSON.parse(await e.target.files[0].text()));
+    if (requested !== scope) throw Error('编辑范围已切换，请重新导入');
     edit(() => {
-      profiles = data;
+      for (const i of indices()) {
+        profiles[i] = data[i];
+        previousExample[i] = null;
+      }
     });
-    notice('已导入两套参数');
+    notice(scope===2?'已导入两套参数':'已导入'+labels[scope]+'参数');
   } catch (err) {
     notice(err.message);
   }

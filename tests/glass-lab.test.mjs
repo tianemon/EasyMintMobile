@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { settings, blocks, displayValue, setValue, applyExample } from '../scripts/glass-lab/settings.mjs';
+import { scopedProfiles, settings, blocks, displayValue, setValue, applyExample } from '../scripts/glass-lab/settings.mjs';
 
 const assets = new URL('../modules/mint-lens/android/src/lab/assets/', import.meta.url);
 const schema = JSON.parse(readFileSync(new URL('mint-lab.json', assets), 'utf8'));
@@ -9,7 +9,7 @@ const { baseline, limits, read, wire, validate } = settings(schema);
 test('every lab control binds to the shader or native blur', () => {
   const s = readFileSync(new URL('mint-lab.agsl', assets), 'utf8');
   const refs = new Set([...s.matchAll(/@([A-Za-z0-9]+)/g)].map((m) => m[1]));
-  assert.deepEqual(new Set([...refs, 'blur', 'frost']), new Set(limits.keys()));
+  assert.deepEqual(new Set([...refs, 'blur', 'frost', 'lineLevel']), new Set(limits.keys()));
   assert.equal(schema.groups.flatMap((g) => g.fields).length, 114);
   assert.deepEqual(validate(baseline), baseline);
   assert.equal(baseline[0].flat, 65);
@@ -52,7 +52,7 @@ test('mirror is dark-only, non-destructive, and never sends unsafe values', () =
   p[1].flat = 69;
   p[1].invert = 3;
   assert.equal(wire(p)[1].flat, 29);
-  assert.deepEqual(wire(p)[0], baseline[0]);
+  assert.deepEqual(wire(p)[0], wire(baseline)[0]);
   assert.equal(p[1].flat, 69);
   for (const v of [0, Infinity, NaN, null, '0.8', 1.1]) {
     p[1].curvature = v;
@@ -70,13 +70,13 @@ test('older live exports keep the original appearance until the edge switch is e
   assert.deepEqual(restored, original);
   assert.equal(restored[0].lines, 0);
   Object.assign(restored[0], {lines:1,whiteLine:72,blackWidth:0.5});
-  assert.deepEqual(wire(restored), restored);
+  assert.deepEqual(wire(restored), restored.map(({lineLevel, ...device}) => device));
   assert.equal(restored[1].lines,0);
 });
 
 test('all lab fields have one home in the card layout', () => {
   const keys = blocks(schema).flatMap(({ id, key, items }) => [
-    ...(key === 'refraction' ? ['gain', 'bendStrength'] : key === 'lineLevel' ? [] : [key]),
+    ...(key === 'refraction' ? ['gain', 'bendStrength'] : [key]),
     ...items,
     ...(Object.hasOwn(schema.switches, id) ? [id] : []),
   ]);
@@ -95,13 +95,32 @@ test('refraction combines both legacy gains without changing the other optics', 
   }
 });
 
-test('edge master preserves proportions through zero and tracks subsequent fine edits', () => {
-  const p = { ...baseline[0], whiteLine: 60, blackLine: 20 };
-  for (const v of [1, 0, 45]) setValue(p, 'lineLevel', v);
-  assert.deepEqual([p.whiteLine, p.blackLine], [45, 15]);
-  setValue(p, 'blackLine', 30);
-  setValue(p, 'lineLevel', 60);
-  assert.deepEqual([p.whiteLine, p.blackLine], [60, 40]);
+test('edge master and individual lines only combine on transmission', () => {
+  const pair = structuredClone(baseline);
+  const p = pair[0];
+  setValue(p, 'lineLevel', 50);
+  setValue(p, 'whiteLine', 82);
+  setValue(p, 'blackLine', 25);
+  assert.equal(displayValue(p, 'lineLevel'), 50);
+  const sent = wire(pair);
+  assert.deepEqual([sent[0].whiteLine, sent[0].blackLine], [41, 12.5]);
+  assert.equal('lineLevel' in sent[0], false);
+  assert.deepEqual(sent[1], wire(baseline)[1]);
+  for (const level of [0, 100, 200]) {
+    setValue(p, 'lineLevel', level);
+    assert.deepEqual([p.whiteLine, p.blackLine], [82, 25]);
+    assert.equal(wire(pair)[0].whiteLine, Math.min(100, 82 * level / 100));
+    assert.deepEqual(read({type:'mint-lab-1', profiles:pair}), pair);
+  }
+  setValue(p, 'lineLevel', 201);
+  assert.throws(() => wire(pair));
+});
+
+test('old edge settings load at unity without changing phone values', () => {
+  const profiles = baseline.map(({lineLevel, ...device}) => device);
+  const restored = read({ type:'mint-lab-1', profiles });
+  assert.deepEqual(restored.map(p => p.lineLevel), [100, 100]);
+  assert.deepEqual(wire(restored), profiles);
 });
 
 test('profiles predating hybrid optics get neutral new fields and retain all edited values',()=>{
@@ -125,4 +144,21 @@ test('fan reference and independent effects are valid for both themes',()=>{
     assert.deepEqual(read({type:'mint-lab-1',profiles}),profiles);
     wire(profiles);
   }
+});
+
+test('scoped import, reset and comparison leave the unselected theme untouched', () => {
+  const edits = structuredClone(baseline);
+  edits[0].lineLevel = 42;
+  edits[1].whiteLine = 73;
+  for (const i of [0, 1]) {
+    const result = scopedProfiles(edits, baseline, i);
+    assert.deepEqual(result[i], baseline[i]);
+    assert.deepEqual(wire(result)[1-i], wire(edits)[1-i]);
+    result[i].whiteLine = 0;
+    assert.notEqual(baseline[i].whiteLine, 0);
+  }
+  assert.deepEqual(scopedProfiles(edits, baseline, 2), baseline);
+  assert.equal(edits[0].lineLevel,42);
+  assert.equal(edits[1].whiteLine,73);
+  assert.throws(()=>scopedProfiles(edits, baseline, -1));
 });

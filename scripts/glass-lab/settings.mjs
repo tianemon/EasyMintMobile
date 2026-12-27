@@ -1,5 +1,20 @@
+// A controller-only gain. Phone profiles receive the two effective opacities.
+export const lineLevelField = ['lineLevel', '总强度', 0, 200, 1, 100, '%'];
+
+export function selectedThemes(scope) {
+  if (scope === 2) return [0, 1];
+  if (scope === 0 || scope === 1) return [scope];
+  throw Error('无效的主题范围');
+}
+
+export function scopedProfiles(profiles, replacements, scope) {
+  const next = [...profiles];
+  for (const i of selectedThemes(scope)) next[i] = { ...replacements[i] };
+  return next;
+}
+
 export function settings(schema) {
-  const controls = schema.groups.flatMap((g) => g.fields);
+  const controls = [...schema.groups.flatMap((g) => g.fields), lineLevelField];
   const limits = new Map([
     ...controls.map(([k, , min, max]) => [k, [min, max]]),
     ...Object.keys(schema.switches).map((k) => [k, [0, 1]]),
@@ -35,6 +50,7 @@ export function settings(schema) {
       // A first-generation export has no directional edge controls.
       const keys = [
         'lines',
+        'lineLevel',
         ...schema.groups
           .filter((g) => ['lines', 'geometry', 'gather', 'classic', 'faces', 'chroma'].includes(g.id))
           .flatMap((g) => g.fields.map(([k]) => k)),
@@ -72,6 +88,12 @@ export function settings(schema) {
   // The app keeps the actual component geometry. Numeric mirror is applied only on transmission.
   function wire(profiles) {
     const result = validate(profiles);
+    for (const profile of result) {
+      const level = profile.lineLevel / 100;
+      profile.whiteLine = Math.min(100, profile.whiteLine * level);
+      profile.blackLine = Math.min(100, profile.blackLine * level);
+      delete profile.lineLevel;
+    }
     const d = result[1];
     if (d.invert === 3)
       for (const k of ['flat', 'gain', 'shine', 'angle', 'ior', 'curvature']) {
@@ -133,7 +155,7 @@ export function blocks(schema) {
       items: ['adaptive', 'softClip', ...rest('focus')],
     },
     { id: 'contact', name: '接触阴影', icon: 'Layers', key: 'contactStrength', items: rest('contact') },
-    { id: 'lines', name: '边缘细线', icon: 'Scan', key: 'lineLevel', label: '边线浓度', items: rest('lines') },
+    { id: 'lines', name: '边缘细线', icon: 'Scan', key: 'lineLevel', items: rest('lines') },
     { id: 'rim', name: '边缘反射', icon: 'Eclipse', key: 'rimStrength', items: rest('rim') },
     { id: 'frosted', name: '磨砂', icon: 'Droplets', key: 'blur', label: '背景模糊', items: ['frost'] },
     {
@@ -150,26 +172,14 @@ export function blocks(schema) {
 }
 export function displayValue(p, k) {
   if (k === 'refraction') return +(p.gain * p.bendStrength).toFixed(4);
-  if (k === 'lineLevel') return Math.max(p.whiteLine, p.blackLine);
   return p[k];
 }
-// Keep sub-control ratios stable across repeated drag events, including a trip through zero.
-const lineRatios = new WeakMap();
 export function setValue(p, k, v) {
   if (k === 'refraction') {
     // Keep the original factorization where possible for legacy exports.
     if (!p.bendStrength || v > 2.2 * p.bendStrength) p.bendStrength = Math.max(1, Math.min(9, v / 2.2));
     p.gain = Math.min(2.2, v / p.bendStrength);
-  } else if (k === 'lineLevel') {
-    const old = displayValue(p, k);
-    if (!lineRatios.has(p)) lineRatios.set(p, old ? [p.whiteLine / old, p.blackLine / old] : [1, 1]);
-    const [white, black] = lineRatios.get(p);
-    p.whiteLine = Math.round(white * v);
-    p.blackLine = Math.round(black * v);
-  } else {
-    if (k === 'whiteLine' || k === 'blackLine') lineRatios.delete(p);
-    p[k] = v;
-  }
+  } else p[k] = v;
 }
 
 // Probe geometry belongs to the current session, not the saved glass material.
