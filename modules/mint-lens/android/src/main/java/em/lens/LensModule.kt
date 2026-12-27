@@ -25,6 +25,7 @@ import expo.modules.kotlin.views.ExpoView
 class LensModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("MintLens")
+    if (LensLab.enabled) Constant("glassLab") { true }
     View(LensView::class) {
       Prop("freezeSampling") { view: LensView, freeze: Boolean -> view.freezeSampling = freeze }
       Prop("targetTag") { view: LensView, tag: Int? -> view.targetTag = tag }
@@ -132,6 +133,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
   private val targetToGlobal = Matrix()
   private val globalToTarget = Matrix()
   private val bounds = RectF()
+  private var labRevision = -1
   private val selectionFrame = ViewTreeObserver.OnPreDrawListener {
     if (Build.VERSION.SDK_INT >= 33 && selection) updateSelection()
     true
@@ -139,6 +141,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
+    if (LensLab.enabled && Build.VERSION.SDK_INT >= 33) LensLab.watch(this)
     viewTreeObserver.addOnPreDrawListener(selectionFrame)
   }
 
@@ -175,6 +178,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
     val w = bounds.width()
     val h = bounds.height()
     if (w <= 0f || h <= 0f) return
+    if (LensLab.enabled && labRevision != LensLab.revision) selectionX = Float.NaN
     if (selectionX == bounds.left && selectionY == bounds.top && selectionWidth == w && selectionHeight == h) return
     selectionX = bounds.left
     selectionY = bounds.top
@@ -186,7 +190,11 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
     shader.setFloatUniform("origin", selectionX, selectionY)
     shader.setFloatUniform("bottomTab", if (bottomTab) 1f else 0f)
     shader.setFloatUniform("lightGlass", if (opticsTheme == "light") 1f else 0f)
-    target.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "backdrop"))
+    val active = if (LensLab.enabled) {
+      labRevision = LensLab.revision
+      LensLab.shader(this, w, h, minOf(w, h) / 2f, opticsTheme == "light", bottomTab, true, false, selectionX, selectionY)
+    } else null
+    target.setRenderEffect(RenderEffect.createRuntimeShaderEffect(active ?: shader, "backdrop"))
   }
 
   init { setWillNotDraw(false) }
@@ -194,6 +202,8 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     if (selection || Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated || width == 0 || height == 0) return
+    val tune = LensLab.enabled && composerOptics && cornerDp > 0f
+    val changed = tune && labRevision != LensLab.revision
     val reuse = freezeSampling && sourceNode?.hasDisplayList() == true &&
       configuredWidth == width && configuredHeight == height && configuredRadius == cornerDp
     val node = sourceNode ?: RenderNode("MintLensBackdrop").also { sourceNode = it }
@@ -213,13 +223,31 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
       } finally {
         node.endRecording()
       }
-      if (configuredWidth != width || configuredHeight != height || configuredRadius != cornerDp) {
+      if (!tune && (configuredWidth != width || configuredHeight != height || configuredRadius != cornerDp)) {
         Optics.applyToNode(node, width, height, cornerDp * resources.displayMetrics.density,
           resources.displayMetrics.density, context, composerOptics, opticsTheme == "light", composerContour, chatSurface, bottomTab)
         configuredWidth = width
         configuredHeight = height
         configuredRadius = cornerDp
       }
+    }
+    if (tune && (changed || configuredWidth != width || configuredHeight != height || configuredRadius != cornerDp)) {
+      val dp = resources.displayMetrics.density
+      val light = opticsTheme == "light"
+      val shader = LensLab.shader(this, width.toFloat(), height.toFloat(), cornerDp * dp, light,
+        bottomTab, false, false, (26 * dp).toInt().toFloat(), (26 * dp).toInt().toFloat())
+      if (shader != null) {
+        val effect = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
+        val blur = LensLab.blur(light, bottomTab) * dp
+        node.setRenderEffect(if (blur < 0.1f) effect else RenderEffect.createChainEffect(effect,
+          RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP)))
+      } else {
+        Optics.applyToNode(node, width, height, cornerDp * dp, dp, context, true, light, composerContour, chatSurface, bottomTab)
+      }
+      labRevision = LensLab.revision
+      configuredWidth = width
+      configuredHeight = height
+      configuredRadius = cornerDp
     }
     // The enlarged sampling buffer must never paint outside the actual surface.
     canvas.save()
@@ -230,6 +258,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
   }
 
   override fun onDetachedFromWindow() {
+    if (LensLab.enabled) LensLab.forget(this)
     viewTreeObserver.removeOnPreDrawListener(selectionFrame)
     if (Build.VERSION.SDK_INT >= 33) selectionTarget?.setRenderEffect(null)
     selectionTarget = null
@@ -260,6 +289,15 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
 // extend past the edge without affecting layout, blur, or the light rim.
 class CastShadeView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   private val paint = Paint()
+  private var labRevision = -1
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    if (LensLab.enabled && Build.VERSION.SDK_INT >= 33) LensLab.watch(this)
+  }
+  override fun onDetachedFromWindow() {
+    if (LensLab.enabled) LensLab.forget(this)
+    super.onDetachedFromWindow()
+  }
   var lightGlass = false
     set(value) { if (field != value) { field = value; resetShade() } }
   var radiusDp = 0f
@@ -291,8 +329,12 @@ class CastShadeView(context: Context, appContext: AppContext) : ExpoView(context
     val glassWidth = glass?.width?.takeIf { it > 0 }?.toFloat() ?: width.toFloat()
     val glassLeft = if (glass != null && left <= 0) -left.toFloat() else 0f
     if (glassHeight <= 0f) return
-    if (paint.shader == null) {
-      paint.shader = Optics.makeCastShade(glassWidth, glassHeight, radiusDp * dp, dp, glassLeft, glassTop, context, lightGlass)
+    if (paint.shader == null || (LensLab.enabled && labRevision != LensLab.revision)) {
+      val active = if (LensLab.enabled) {
+        labRevision = LensLab.revision
+        LensLab.shader(this, glassWidth, glassHeight, radiusDp * dp, lightGlass, false, false, true, glassLeft, glassTop)
+      } else null
+      paint.shader = active ?: Optics.makeCastShade(glassWidth, glassHeight, radiusDp * dp, dp, glassLeft, glassTop, context, lightGlass)
     }
     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
   }

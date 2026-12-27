@@ -10,10 +10,13 @@ import { resolveAndroidBuildVersion } from './android-build-version.mjs';
 // 本仓库即移动端工程根（2026-09-18 起从 EasyMint 主仓库迁出为独立仓库）。
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
+const glassLab = args[0] === '--glass-lab';
+if (glassLab) args.shift();
+if (glassLab && args.some(arg => arg !== '--dry-run')) throw new Error('玻璃联调包不可与内部版本合并。');
 const dryRun = args.at(-1) === '--dry-run';
 if (dryRun) args.pop();
 if (args.length && (args.length !== 2 || args[0] !== '--internal' || args[1].startsWith('-'))) {
-  throw new Error('用法：npm run apk -- [--internal X.Y.Z-dev[.N]|X.Y.Z-rc[.N]] [--dry-run]');
+  throw new Error('用法：npm run apk -- [--glass-lab | --internal X.Y.Z-dev[.N]|X.Y.Z-rc[.N]] [--dry-run]');
 }
 const config = JSON.parse(readFileSync(join(projectRoot, 'app.json'), 'utf8')).expo;
 if (dryRun) {
@@ -98,7 +101,7 @@ function exportApk(source, output) {
     const verification = execFileSync(java, ['-jar', apksigner, 'verify', '--print-certs', signed], {
       env: buildEnv, encoding: 'utf8',
     });
-    const certificates = Array.from(verification.matchAll(/^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]+)\s*$/gmi), match => match[1].toLowerCase());
+    const certificates = Array.from(verification.matchAll(/^(?:Signer #\d+|V3\.0 Signer:) certificate SHA-256 digest: ([a-f0-9]+)\s*$/gmi), match => match[1].toLowerCase());
     if (certificates.length !== 1 || certificates[0] !== releaseCertificate) {
       throw new Error('APK 签名证书与 EasyMint 正式发布证书不一致。');
     }
@@ -149,6 +152,7 @@ function ensurePrebuild() {
 ensurePrebuild();
 const build = resolveAndroidBuildVersion(projectRoot, config.version, config.android.versionCode, args[1], { reserve: true });
 const gradleArgs = ['assembleRelease'];
+if (glassLab) gradleArgs.push('-PemGlassLab=true');
 if (build.internal) gradleArgs.push(
   '--init-script', join(projectRoot, 'scripts', 'android-internal.init.gradle'),
   '-PeasyMintInternalVersion=' + build.version,
@@ -163,8 +167,8 @@ const now = new Date();
 const pad = (value, width = 2) => String(value).padStart(width, '0');
 // 命名：EasyMint-yyyyMMddHHmmss.apk（时间取到秒，同一秒内不会产生两个包）
 const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-const outputDir = build.internal ? join(projectRoot, 'apk', 'internal') : join(projectRoot, 'apk');
-const output = join(outputDir, `EasyMint-${build.internal ? 'android-' + apkArchName + '-' + build.version : stamp}.apk`);
+const outputDir = glassLab ? join(projectRoot, 'apk', 'glass-lab') : build.internal ? join(projectRoot, 'apk', 'internal') : join(projectRoot, 'apk');
+const output = join(outputDir, `EasyMint-${glassLab ? 'glass-lab-' : ''}${build.internal ? 'android-' + apkArchName + '-' + build.version : stamp}.apk`);
 mkdirSync(outputDir, { recursive: true });
 exportApk(source, output);
 

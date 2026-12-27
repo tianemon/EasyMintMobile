@@ -64,3 +64,5 @@ yarn-error.*
 /docs/liquid-glass-guide.md
 /docs/liquid-glass-platform-contract.md
 /labs/liquid-glass/README.md
+
+/apk/glass-lab/

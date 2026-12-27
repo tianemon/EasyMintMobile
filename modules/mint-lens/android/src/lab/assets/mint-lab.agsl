@@ -1,0 +1,198 @@
+// The @ tokens are fixed slots from mint-lab.json. The live channel sends numbers only.
+uniform shader backdrop;
+uniform float2 size, origin;
+uniform float radius, density;
+uniform float4 flags; // dark, navigation, selection, shadow pass
+
+float sat(float x) { return clamp(x,0.0,1.0); }
+float g(float x,float w) { float q=x/w;return exp(-q*q); }
+float eg(float x,float w,float px) {
+  float s=sqrt(w*w+px*px);
+  return g(x,s)*w/s;
+}
+float taper(float along,float ends) { return ends <= 0.0 ? 1.0 : smoothstep(0.0,ends*0.01,along); }
+float envelope(float2 coord,float fade,float fall,float ends) {
+  float range=max(0.0001,fade*0.01);
+  return pow(smoothstep(0.0,range,coord.x),fall)*taper(coord.y,ends);
+}
+float region(float r,float w,float shift) {return max(0.0,1.0-(1.0-r-shift*.01)/w);}
+float bend(float si,float co,float ior){
+  float c=sqrt(max(0.00001,ior*ior-si*si));
+  return si*(c-co)/(co*c+si*si);
+}
+half4 sampleAt(float2 p){return backdrop.eval(p+origin);}
+float2 exterior(float r,float2 uv,float along,float px,float night){
+  float cd=(r-1.0-@contactGap*.01)/@contactWidth;
+  float2 v=uv*(1.0+cd/@contactSoft);
+  float sd=length(float2(v.x,(v.y-.14)/sqrt(1.025)));
+  float gain=@contact*@contactStrength*taper(along,@contactEnds);
+  if(@contactGap>0.0)gain*=smoothstep(-.035,.01,cd);
+  float shadow=@contactCast*(.115*exp(-pow(sd/1.018,9.0)*@contactFall)+.042*g(v.x,.78)*g(v.y-.55,.66/sqrt(@contactFall)));
+  float closeShade=@contactNear*.067*eg(cd-.012,.025*@contactNearWidth/sqrt(@contactFall),px)*sat(.38+.54*v.y);
+  float2 s=uv*(1.0+(r-1.0-@spillGap*.01)/(@spillWidth*@spillSoft));
+  float pool=@spillPool*g(s.x,.49)*eg(s.y-1.049,.105/sqrt(@spillFall),px)*(21.0+flags.x*10.0);
+  float spill=@spillFar*g(s.x,.62)*eg(s.y-1.11,.21/sqrt(@spillFall),px)*(5.0+flags.x*4.0);
+  return float2(sat(gain*(mix(1.0,.72,night)*shadow+mix(1.0,.58,night)*closeShade)),
+    @spill*@spillStrength*taper(along,@spillEnds)*(pool*mix(1.0,.27,night)+spill*mix(1.0,.18,night))/255.0);
+}
+
+// Return a transfer function A * sampledRGB + B and a cool tint coefficient.
+float3 optics(float2 rc,float2 uv,float px,float night,float softGain){
+  float r=rc.x;
+  float2 v=r*uv;
+  float shadeK=@shade*@shadeStrength*envelope(rc,@shadeFade,@shadeFall,@shadeEnds);
+  float focusK=softGain*@focus*@focusStrength*envelope(rc,@focusFade,@focusFall,@focusEnds);
+  float rimK=@rim*@rimStrength*envelope(rc,@rimFade,@rimFall,@rimEnds);
+  float boxK=@box*@boxStrength*@shine*envelope(rc,@boxFade,@boxFall,@boxEnds);
+  float arcK=@spark*@sparkStrength*@shine*envelope(rc,@sparkFade,@sparkFall,@sparkEnds);
+  float dr=region(r,@shadeWidth,@shadeShift);
+  float2 d=uv*dr;
+  float upper=@shadeMain*g(d.x,.93)*g(d.y+.73,.30);
+  float mid=@shadeMid*g(d.x,1.1)*g(d.y+.38,.46);
+  float lip=@shadeLip*eg(dr-.933,.064*@shadeLipWidth,px)*sat(.46-.45*d.y+.12*d.x);
+  float fr=region(r,@focusWidth,@focusShift);
+  float2 f=uv*fr;
+  float xx=f.x*f.x;
+  float lower=@focusBody*g(f.x,.78)*g(f.y-.60,.42);
+  float broad=@focusBroad*eg(f.y-.655+.35*xx,.205,px)*g(f.x,.68)*smoothstep(.02,.4,f.y);
+  float beam=@focusBeam*eg(f.y-.795+.48*xx+.17*xx*xx,.064,px)*g(f.x,.53)*smoothstep(.12,.52,f.y);
+  float fine=@focusFine*eg(f.y-.871+.51*xx,.018,px)*g(f.x-.045,.38)*smoothstep(.28,.75,f.y);
+  float rr=r+@rimShift*.01;
+  float q=sat(rr);
+  float fresnel=@rimFresnel*(.0204+.9796*pow(1.0-sqrt(max(0.0,1.0-q*q)),@rimPower));
+  float rim=@rimLine*eg(rr-.993,.007*@rimWidth,px);
+  float side=@rimSide*eg(rr-.952,.026*@rimWidth,px)*g(v.y+.22,.54);
+  float lowRim=@rimSide*eg(rr-.943,.027*@rimWidth,px)*smoothstep(.2,.85,v.y);
+  float spec=0.0;
+  float key=g(v.x+.12,.46)*smoothstep(.04,.86,-uv.y);
+  if(boxK>0.0){
+    float br=region(r,@boxWidth,@boxShift);
+    float2 b=uv*br;
+    float x=(b.x+.105)/@boxLength;
+    float y=b.y+.655-.45*x*x;
+    float softness=min(.9,px*15.0);
+    float panel=1.0-smoothstep(.65-softness,1.2+softness,pow(abs(x)/.277,4.0)+pow(abs(y)/.074,3.0));
+    float glow=@boxSoft*g(x,.41)*eg(y,.17,px);
+    float spot=@boxHot*g(b.x+.20,.084)*eg(b.y+.647,.041,px);
+    spec+=boxK*mix(.79*panel+.15*glow+.49*spot,
+      .19*eg(br-.76,.175,px)*key+.095*glow+.085*panel*@boxHot,night);
+  }
+  if(arcK>0.0){
+    float ar=region(r,@sparkWidth,@sparkShift);
+    float2 a=uv*ar;
+    float pointA=@sparkDots*g(a.x-.246,.035)*eg(a.y+.605,.023,px);
+    float pointB=@sparkDots*g(a.x-.306,.013)*eg(a.y+.57,.012,px);
+    float arc=@sparkArc*(.69*eg(ar-.831,.012,px)*g(a.x+.13,.39)*smoothstep(.42,.76,-a.y)
+      +.16*eg(ar-.824,.035,px)*g(a.x+.13,.43)*smoothstep(.4,.72,-a.y));
+    float flank=@sparkGlint*eg(ar-.971,.009,px)*g(a.y+.31,.29)*smoothstep(.2,.83,-a.x);
+    float glint=@sparkGlint*eg(ar-.906,.011,px)*g(a.x-.36,.185)*smoothstep(.45,.79,a.y);
+    float nightArc=@sparkArc*(.46*eg(ar-.835,.058,px)*key+.54*eg(ar-.825,.036,px)*g(a.x+.1,.26)*smoothstep(.18,.82,-uv.y));
+    spec+=arcK*mix(.98*pointA+.96*pointB+arc+.85*flank+.74*glint,nightArc+.18*pointA+.26*flank+.15*glint,night);
+  }
+  if(night>.5){
+    float darkBand=@shadeMain*eg(dr-.51,.24,px);
+    float trough=shadeK*(.28*darkBand*(.38+.62*key)+.115*lip+.065*mid);
+    float edge=rimK*(.16*fresnel+.072*rim+.12*side+.048*lowRim+.041*eg(rr-.76,.175*@rimWidth,px));
+    float farLight=g(v.x-.06,.64)*smoothstep(.04,.9,uv.y);
+    float bounce=focusK*(.045*lower+.065*broad+.075*beam+.068*fine+.065*@focusFine*farLight*eg(fr-.86,.092,px));
+    float film=1.0-(1.0-sat(spec*@nightPower))*(1.0-sat(edge*@nightPower))*(1.0-sat(bounce*@nightPower));
+    return float3(sat(1.0-trough)*(1.0-film),film*238.0/255.0,film*8.0*@rimTint);
+  }
+  float reflection=sat(.58*fresnel*rimK);
+  float env=sat(.47-.36*v.y-.16*v.x);
+  float tr=1.0-sat(shadeK*(1.0-(1.0-.145*upper-.041*mid)*(1.0-.13*lip)));
+  float light=focusK*(lower*(9.0+flags.x*15.0)+broad*(12.0+flags.x*21.0)+beam*(20.0+flags.x*38.0)+fine*(17.0+flags.x*31.0));
+  light=mix(light,env*155.0+78.0,reflection)+rimK*(rim*(8.0+flags.x*18.0)+side*(8.0+flags.x*12.0)+lowRim*(13.0+flags.x*22.0));
+  return float3(tr*(1.0-reflection)*(1.0-sat(spec)),mix(light/255.0,1.0,sat(spec)),rimK*@rimTint);
+}
+
+// Sample the unwarped scene along the lip. A spatial low-pass keeps moving
+// text from producing isolated points of light. Never modulate the rim or cast.
+float localGlow(float2 p,float2 n,float r,float band){
+  if(@adaptive<=0.0)return 1.0;
+  float2 tangent=float2(-n.y,n.x)*min(5.0*density,band);
+  float2 inset=n*min(2.0*density,band*.45);
+  half4 c=sampleAt(p)*half(4.0);
+  c+=(sampleAt(p+tangent)+sampleAt(p-tangent))*half(2.0);
+  c+=sampleAt(p+inset)+sampleAt(p-inset);
+  c+=sampleAt(p+tangent*2.0)+sampleAt(p-tangent*2.0);
+  float level=dot(float3(c.rgb),float3(.213,.715,.072))/max(.001,float(c.a));
+  float response=mix(.36,1.32,smoothstep(.10,.95,level));
+  return mix(1.0,response,@adaptive*(1.0-smoothstep(.82,.96,r)));
+}
+
+half4 main(float2 coord){
+  float2 p=coord-origin;
+  float2 v=p-size*.5;
+  float2 q=abs(v)-size*.5+radius;
+  float2 c=max(q,float2(0.0));
+  float len=length(c);
+  float dist=len+min(max(q.x,q.y),0.0)-radius;
+  float band=max(.5,radius*(1.0-@flat*.01));
+  bool shadow=flags.w>.5;
+  bool lens=flags.z>.5;
+  float amount=lens?smoothstep(44.0,62.0,size.y/density):1.0;
+  if(dist<=-band || (shadow&&dist<0.0) || dist>=band*5.0 || (!lens&&!shadow&&dist>=0.0)){
+    if(shadow)return half4(0.0);
+    return sampleAt(p);
+  }
+  float2 n=sign(v)*(len>.001?c/max(len,.001):(q.x>q.y?float2(1,0):float2(0,1)));
+  float along=1.0-min(1.0,min(abs(v.x),size.x*.5-radius)/(size.x*.5)*n.y*n.y+
+      min(1.0,2.0*abs(n.x*n.y))*(1.0-(1.0-2.0*radius/size.x)*n.y*n.y));
+  float px=.49/band;
+  float night=flags.x*@night;
+  float angle=radians(@angle+(@distribution>.5?127.9:0.0));
+  float2 axis=float2(sin(angle),cos(angle));
+  float weight=@distribution>1.5?smoothstep(0.0,1.0,n.x*n.x):0.0;
+  if(@distribution<.5){
+    float2 d=v/size;
+    d/=max(.00001,length(d));
+    axis=float2(dot(d,axis.yx),dot(d,float2(-axis.x,axis.y)));
+  }
+  bool flip=flags.x>.5&&@invert>.5&&@invert<2.5;
+  if(dist>=0.0){
+    float r=1.0+dist/band;
+    float2 ex=mix(exterior(r,axis,along,px,night),exterior(r,-axis,along,px,night),weight)*amount;
+    if(flip)ex.y=ex.x-ex.y;
+    float alpha=max(ex.x,abs(ex.y));
+    if(shadow)return half4(half3(clamp(ex.y,0.0,1.0)),half(sat(alpha)));
+    half4 old=sampleAt(p);
+    return half4(half3(clamp(float3(old.rgb)*(1.0-ex.x)+ex.y,0.0,1.0)),half(max(float(old.a),sat(alpha))));
+  }
+  float depth=-dist/band;
+  float t=1.0-depth;
+  float r=t*(1.0-@flat*.01*depth*depth);
+  float q0=sat(1.0-depth/@bendWidth);
+  float br=clamp(q0*(1.0-@flat*.01*@bendEase*(1.0-q0)*(1.0-q0)),0.0,.99999);
+  float si=br*@curvature;
+  float co=sqrt(max(0.0,1.0-si*si));
+  float h=max(0.0,(co-sqrt(1.0-@curvature*@curvature))/@curvature);
+  float inv=flags.x>.5&&@invert==2.0?-1.0:1.0;
+  float2 ray=n*float2(@bendX,@bendY)*(@bend*@bendStrength*band*@bendWidth*@gain*inv*taper(along,@bendEnds));
+  float2 neutral=p-ray*pow(max(0.0,h*bend(si,co,@ior)),@bendPower);
+  half4 col=sampleAt(neutral);
+  float fringe=@dispersion*(.030+.016*smoothstep(.55,1.0,r))*1.5*smoothstep(0.0,.14,@colorWidth-depth);
+  if(flags.y>.5)fringe*=.8*smoothstep(.50,.80,t);
+  if(fringe>0.0){
+    half4 red=sampleAt(p-ray*pow(max(0.0,h*bend(si,co,max(1.0,@ior-fringe))),@bendPower));
+    half4 blue=sampleAt(p-ray*pow(max(0.0,h*bend(si,co,@ior+fringe)),@bendPower));
+    col=half4(red.r,col.g,blue.b,max(col.a,max(red.a,blue.a)));
+  }
+  if(flags.y<.5||lens){
+    float2 rc=float2(r,along);
+    float softGain=localGlow(p,n,r,band);
+    float3 ab=optics(rc,weight>=1.0?-axis:axis,px,night,softGain);
+    if(weight>0.0&&weight<1.0)ab=mix(ab,optics(rc,-axis,px,night,softGain),weight);
+    float3 add=float3(ab.y)+float3(0.0,.76,1.65)/255.0*ab.z;
+    if(flip)add=float3(1.0-ab.x)-add;
+    float3 base=float3(col.rgb);
+    float3 delta=base*(ab.x-1.0)+add;
+    float3 lift=max(float3(0.0),delta);
+    float3 room=max(float3(.0001),1.0-base);
+    float3 rgb=base+delta-@softClip*lift*lift/(room+lift);
+    half alpha=max(col.a,half(sat(max(rgb.r,max(rgb.g,rgb.b)))));
+    col=half4(half3(clamp(rgb,0.0,1.0)),alpha);
+  }
+  if(lens)return mix(sampleAt(p),col,half(amount));
+  return col;
+}

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>玻璃联调 · EasyMint</title>
+  <link rel="stylesheet" href="lab.css" />
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.84l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.91a1 1 0 0 0 0-1.84Z"
+            />
+            <path d="m2 12 9.17 4.18a2 2 0 0 0 1.66 0L22 12M2 17l9.17 4.18a2 2 0 0 0 1.66 0L22 17" /></svg
+          >EasyMint
+        </div>
+        <nav>
+          <button id="load">导入</button><input id="file" type="file" accept=".json" hidden /><button id="export">
+            导出参数
+          </button>
+        </nav>
+      </header>
+      <section class="hero">
+        <div>
+          <h1>玻璃联调</h1>
+          <div id="status" role="status">正在连接手机</div>
+        </div>
+        <div id="themes" class="seg" aria-label="编辑范围">
+          <button>浅色</button><button>深色</button><button>两者</button>
+        </div>
+      </section>
+      <div class="panel">
+        <div class="row">
+          <h2>玻璃曲面</h2>
+          <small id="themeNote">手机跟随 App 当前外观</small>
+        </div>
+        <div class="grid" id="shape"></div>
+        <div class="row">
+          <h2>边缘光影</h2>
+          <button id="adaptive" role="switch" aria-checked="false">随背景调光<i></i></button>
+        </div>
+        <div class="grid" id="edges"></div>
+        <div class="footer">
+          <span id="hint">拖动后直接在手机查看。双击滑杆可还原这一项。</span>
+          <div><button id="compare">对照基准</button><button id="reset">恢复基准</button></div>
+        </div>
+      </div>
+      <details id="advanced">
+        <summary>精细调节</summary>
+        <div class="row">
+          <select aria-label="参数组" id="group"></select
+          ><button id="layer" role="switch">启用该层<i></i></button>
+        </div>
+        <div class="grid" id="fine"></div>
+        <div class="modes" id="modes"></div>
+      </details>
+      <div id="msg" role="status" hidden></div>
+    </main>
+    <script type="module" src="client.mjs"></script>
+  </body>
+</html>

@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { settings } from '../scripts/glass-lab/settings.mjs';
+
+const assets = new URL('../modules/mint-lens/android/src/lab/assets/', import.meta.url);
+const schema = JSON.parse(readFileSync(new URL('mint-lab.json', assets), 'utf8'));
+const { baseline, limits, read, wire, validate } = settings(schema);
+test('every lab control binds to the shader or native blur', () => {
+  const s = readFileSync(new URL('mint-lab.agsl', assets), 'utf8');
+  const refs = new Set([...s.matchAll(/@([A-Za-z0-9]+)/g)].map((m) => m[1]));
+  assert.deepEqual(new Set([...refs, 'blur', 'frost']), new Set(limits.keys()));
+  assert.equal(schema.groups.slice(1).flatMap((g) => g.fields).length, 73);
+  assert.deepEqual(validate(baseline), baseline);
+  assert.equal(baseline[0].flat, 69);
+  assert.equal(baseline[0].angle, -128.2);
+  assert.equal(baseline[1].rim, 0);
+});
+test('old em-flat-1 profiles preserve the two themes and use degrees in the lab', () => {
+  const old = {
+    type: 'em-flat-1',
+    cfg: {
+      ...schema.switches,
+      flat: 0.69,
+      gain: 2.2,
+      shine: 0.47,
+      angle: (-128.2 * Math.PI) / 180,
+      ior: 1.655,
+      curvature: 0.988,
+      uniform: true,
+      axes: true,
+    },
+    darkRim: false,
+    inversion: { night: true, power: 1, enabled: false },
+    profiles: [{}, {}],
+  };
+  assert.deepEqual(read(old), baseline);
+  old.profiles[1].shadeWidth = 1.8;
+  assert.equal(read(old)[0].shadeWidth, 1);
+  assert.equal(read(old)[1].shadeWidth, 1.8);
+  assert.deepEqual(read({ type: 'mint-lab-1', profiles: read(old) }), read(old));
+});
+test('mirror is dark-only, non-destructive, and never sends unsafe values', () => {
+  const p = structuredClone(baseline);
+  p[1].invert = 3;
+  assert.equal(wire(p)[1].flat, 29);
+  assert.deepEqual(wire(p)[0], baseline[0]);
+  assert.equal(p[1].flat, 69);
+  for (const v of [0, Infinity, NaN, null, '0.8', 1.1]) {
+    p[1].curvature = v;
+    assert.throws(() => wire(p));
+  }
+});

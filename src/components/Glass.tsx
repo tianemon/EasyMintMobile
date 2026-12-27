@@ -2,7 +2,7 @@ import { useId } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { Animated, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
-import { GlassShade, hasNativeLens, LensBackdrop } from './LensBackdrop';
+import { GlassShade, hasNativeLens, LensBackdrop, liveGlass } from './LensBackdrop';
 import { SystemGlassBackdrop, useSystemGlass } from './SystemGlass';
 import { BlurView } from 'expo-blur';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -101,7 +101,7 @@ export function Glass({
 
       {contentStyle ? <View style={[styles.content, contentStyle]}>{children}</View> : children}
     </View>
-    {sharedOptics && blur && blurTarget && (composerCastShade || !dark) && <GlassShade radius={radius} light={!dark} />}
+    {sharedOptics && blur && blurTarget && (liveGlass || composerCastShade || !dark) && <GlassShade radius={radius} light={!dark} />}
   </View>;
 }
 
