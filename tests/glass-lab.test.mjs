@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { scopedProfiles, settings, blocks, displayValue, setValue, applyExample } from '../scripts/glass-lab/settings.mjs';
+import { sections, responseKeys, scopedProfiles, settings, blocks, displayValue, setValue, applyExample } from '../scripts/glass-lab/settings.mjs';
 
 const assets = new URL('../modules/mint-lens/android/src/lab/assets/', import.meta.url);
 const schema = JSON.parse(readFileSync(new URL('mint-lab.json', assets), 'utf8'));
@@ -10,7 +10,7 @@ test('every lab control binds to the shader or native blur', () => {
   const s = readFileSync(new URL('mint-lab.agsl', assets), 'utf8');
   const refs = new Set([...s.matchAll(/@([A-Za-z0-9]+)/g)].map((m) => m[1]));
   assert.deepEqual(new Set([...refs, 'blur', 'frost', 'lineLevel']), new Set(limits.keys()));
-  assert.equal(schema.groups.flatMap((g) => g.fields).length, 114);
+  assert.equal(schema.groups.flatMap((g) => g.fields).length, 115);
   assert.deepEqual(validate(baseline), baseline);
   assert.equal(baseline[0].flat, 65);
   assert.equal(baseline[0].angle, -159.8);
@@ -161,4 +161,31 @@ test('scoped import, reset and comparison leave the unselected theme untouched',
   assert.equal(edits[0].lineLevel,42);
   assert.equal(edits[1].whiteLine,73);
   assert.throws(()=>scopedProfiles(edits, baseline, -1));
+});
+
+test('paired sections cover all groups and align corresponding controls', () => {
+  const cards = blocks(schema);
+  assert.deepEqual(sections.flatMap(s => s.pairs.flat()).sort(), cards.map(b => b.id).sort());
+  const find = (id) => cards.find(b => b.id === id).items;
+  assert.deepEqual(sections[0].pairs[0], ['focus', 'contact']);
+  assert.deepEqual(find('focus').slice(0, 6), [responseKeys.focus, 'focusWidth', 'focusShift', 'focusFade', 'focusFall', 'focusEnds']);
+  assert.deepEqual(find('contact').slice(0, 6), [responseKeys.contact, 'contactWidth', 'contactGap', 'contactSoft', 'contactFall', 'contactEnds']);
+  assert.deepEqual(find('faces'), ['Top','Bottom','Left','Right'].flatMap(side=>['inGlow'+side,'outShade'+side]));
+});
+
+test('outer response is independent from inner glow and defaults off on old imports', () => {
+  const old = structuredClone(baseline);
+  for(const p of old) delete p.shadowAdaptive;
+  const loaded=read({type:'mint-lab-1',profiles:old});
+  assert.equal(loaded[1].shadowAdaptive,0);
+  loaded[1].shadowAdaptive=.75;
+  loaded[1].adaptive=.25;
+  assert.deepEqual(read({type:'mint-lab-1',profiles:loaded}),loaded);
+  assert.equal(wire(loaded)[1].shadowAdaptive,.75);
+  assert.equal(wire(loaded)[1].adaptive,.25);
+  assert.deepEqual(loaded[0],baseline[0]);
+  applyExample(loaded[0],'faces');
+  assert.equal(loaded[0].shadowAdaptive,1);
+  assert.equal(loaded[0].adaptive,1);
+  assert.equal(loaded[1].adaptive,.25);
 });

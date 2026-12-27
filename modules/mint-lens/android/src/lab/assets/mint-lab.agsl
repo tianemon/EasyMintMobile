@@ -210,8 +210,7 @@ float3 optics(float2 rc,float2 uv,float px,float night,float softGain,float hori
 
 // Sample the unwarped scene along the lip. A spatial low-pass keeps moving
 // text from producing isolated points of light. Never modulate the rim or cast.
-float localGlow(float2 p,float2 n,float r,float band){
-  if(@adaptive<=0.0)return 1.0;
+float localResponse(float2 p,float2 n,float band){
   float2 tangent=float2(-n.y,n.x)*min(5.0*density,band);
   float2 inset=n*min(2.0*density,band*.45);
   half4 c=sampleAt(p)*half(4.0);
@@ -219,7 +218,13 @@ float localGlow(float2 p,float2 n,float r,float band){
   c+=sampleAt(p+inset)+sampleAt(p-inset);
   c+=sampleAt(p+tangent*2.0)+sampleAt(p-tangent*2.0);
   float level=dot(float3(c.rgb),float3(.213,.715,.072))/max(.001,float(c.a));
-  float response=mix(.36,1.32,smoothstep(.10,.95,level));
+  // Missing background samples must not darken a transparent target.
+  return mix(1.0,mix(.36,1.32,smoothstep(.10,.95,level)),sat(float(c.a)));
+}
+
+float localGlow(float2 p,float2 n,float r,float band){
+  if(@adaptive<=0.0)return 1.0;
+  float response=localResponse(p,n,band);
   return mix(1.0,response,@adaptive*(1.0-smoothstep(.82,.96,r)));
 }
 
@@ -231,11 +236,12 @@ half4 main(float2 coord){
   float len=length(c);
   float dist=len+min(max(q.x,q.y),0.0)-radius;
   float band=max(.5,min(radius,radius*(1.0-@flat*.01)*(@bevelRatio/.115)));
+  bool combined=flags.w<-.5;
   bool shadow=flags.w>.5;
   bool lens=flags.z>.5;
   float amount=lens?smoothstep(44.0,62.0,size.y/density):1.0;
-  if((shadow&&dist<0.0) || dist>=band*5.0 || (!lens&&!shadow&&dist>=0.0)){
-    if(shadow)return half4(0.0);
+  if((shadow&&dist<0.0) || dist>=band*5.0 || (!lens&&!shadow&&!combined&&dist>=0.0)){
+    if(shadow||combined)return half4(0.0);
     return sampleAt(p);
   }
   float2 n=sign(v)*(len>.001?c/max(len,.001):(q.x>q.y?float2(1,0):float2(0,1)));
@@ -252,19 +258,29 @@ half4 main(float2 coord){
     axis=float2(dot(d,axis.yx),dot(d,float2(-axis.x,axis.y)));
   }
   bool flip=flags.x>.5&&@invert>.5&&@invert<2.5;
-  if(dist>=0.0){
-    float r=1.0+dist/band;
+  half4 exteriorPixel=half4(0.0);
+  if(dist>=0.0 || (combined && dist>-.65)){
+    float r=1.0+max(0.0,dist)/band;
     float2 ex=mix(exterior(r,axis,along,px,night),exterior(r,-axis,along,px,night),weight)*amount;
     if(@faceMix>0.0){
       float strength=faceGain4(n,@outShadeTop,@outShadeBottom,@outShadeLeft,@outShadeRight);
       float contact=exterior(r,float2(0.0,1.0),along,px,night).x;
       ex.x=sat(mix(ex.x,contact*strength*amount,@faceMix*.01));
     }
+    // Modulate only the contact term. Read just beneath the edge so the
+    // whole shadow at this point follows the same background as the glass.
+    if(!shadow && @shadowAdaptive>0.0 && ex.x>0.0){
+      float2 edge=p-n*(dist+min(density,band*.3));
+      ex.x=sat(ex.x*mix(1.0,localResponse(edge,n,band),@shadowAdaptive));
+    }
     if(flip)ex.y=ex.x-ex.y;
     float alpha=max(ex.x,abs(ex.y));
-    if(shadow)return half4(half3(clamp(ex.y,0.0,1.0)),half(sat(alpha)));
-    half4 old=sampleAt(p);
-    return half4(half3(clamp(float3(old.rgb)*(1.0-ex.x)+ex.y,0.0,1.0)),half(max(float(old.a),sat(alpha))));
+    exteriorPixel=half4(half3(clamp(ex.y,0.0,1.0)),half(sat(alpha)));
+    if(shadow || (combined && dist>=.65))return exteriorPixel;
+    if(!combined){
+      half4 old=sampleAt(p);
+      return half4(half3(clamp(float3(old.rgb)*(1.0-ex.x)+ex.y,0.0,1.0)),half(max(float(old.a),sat(alpha))));
+    }
   }
   float plateau=@flat*.01;
   float crown=1.0-plateau;
@@ -388,5 +404,6 @@ half4 main(float2 coord){
     col=half4(half3(clamp(rgb,0.0,1.0)),alpha);
   }
   if(lens)return mix(sampleAt(p),col,half(amount));
+  if(combined)return mix(col,exteriorPixel,half(smoothstep(-.65,.65,dist)));
   return col;
 }

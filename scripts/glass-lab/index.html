@@ -22,6 +22,7 @@
             />
             <path d="m2 12 9.17 4.18a2 2 0 0 0 1.66 0L22 12M2 17l9.17 4.18a2 2 0 0 0 1.66 0L22 17" /></svg
           >EasyMint
+          <h1>玻璃联调</h1>
         </div>
         <nav>
           <button id="load">
@@ -31,28 +32,25 @@
           </button>
         </nav>
       </header>
-      <section class="hero">
-        <div>
-          <h1>玻璃联调</h1>
-          <div id="status" role="status">正在连接手机</div>
+      <section class="dashboard">
+        <div class="connection">
+          <strong id="status" role="status">正在连接手机</strong><small id="themeNote"></small>
         </div>
         <div id="themes" class="seg" aria-label="编辑范围">
           <button>浅色</button><button>深色</button><button>两者</button>
         </div>
-      </section>
-      <div class="tools">
-        <div class="info"><span id="hint"></span><small id="themeNote"></small></div>
         <div class="actions">
           <button id="compare">
-            <svg aria-hidden="true"><use href="#iSplitSquareHorizontal"></use></svg><span>对照基准</span></button
-          ><button id="reset">
+            <svg aria-hidden="true"><use href="#iSplitSquareHorizontal"></use></svg><span>对照基准</span>
+          </button>
+          <button id="reset">
             <svg aria-hidden="true"><use href="#iRotateCcw"></use></svg><span>恢复基准</span>
           </button>
         </div>
-      </div>
+      </section>
       <section id="probe" aria-label="悬浮试镜">
         <div class="probe-title">
-          <h2>悬浮试镜</h2>
+          <h2 title="在手机聊天页或大图上拖动玻璃。轻点长条可试写，不会发送。">悬浮试镜</h2>
           <button role="switch" aria-label="显示悬浮试镜" id="probe-on"><i></i></button>
         </div>
         <div class="seg" id="probe-shape" aria-label="试镜形状">
@@ -66,17 +64,21 @@
         <button id="probe-center">
           <svg aria-hidden="true"><use href="#iRotateCcw"></use></svg>回到中央
         </button>
-        <small>在手机聊天页或大图上拖动玻璃。轻点长条可试写，不会发送。</small>
       </section>
       <section class="examples" aria-label="光路示例">
         <strong>快速试效果</strong>
         <button id="try-fan">第一版扇形</button>
         <button id="try-gather">色块汇聚</button>
         <button id="try-split">增强色散</button>
-        <button id="try-faces">上下内光 · 左右外影</button>
+        <button id="try-faces">内光外影随背景</button>
         <button id="returnExample" hidden>返回试用前</button>
       </section>
+      <div class="workspace-head">
+        <nav id="categories" aria-label="效果分组"></nav>
+        <button id="fold">全部展开</button>
+      </div>
       <div id="cards"></div>
+      <small id="hint"></small>
       <template id="template"
         ><section class="card">
           <div class="row">

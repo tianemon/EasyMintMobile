@@ -34,6 +34,7 @@ class LensModule : Module() {
       OnDestroy { LensLab.probeListener = null }
     }
     View(LensView::class) {
+      if (LensLab.enabled) Prop("labOutset") { view: LensView, outset: Float -> view.labOutset = outset }
       Prop("freezeSampling") { view: LensView, freeze: Boolean -> view.freezeSampling = freeze }
       Prop("targetTag") { view: LensView, tag: Int? -> view.targetTag = tag }
       Prop("composerOptics") { view: LensView, enabled: Boolean -> view.composerOptics = enabled }
@@ -91,6 +92,13 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
   private val targetLocation = IntArray(2)
   private val ownLocation = IntArray(2)
   private var sourceNode: RenderNode? = null
+  var labOutset = 0f
+    set(value) {
+      if (field == value) return
+      field = value
+      configuredWidth = 0
+      invalidate()
+    }
   var composerOptics = false
     set(value) {
       if (field == value) return
@@ -215,7 +223,8 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
     // content for the probe, not a border colour or repeated edge pixels.
     val dp = resources.displayMetrics.density
     val reserve = if (tune && !bottomTab) LensLab.sampleOutset(opticsTheme == "light", cornerDp) else 0f
-    val padding = (maxOf(26f, reserve) * dp).toInt()
+    // The expanded lab view already includes its own capture margin.
+    val padding = (maxOf(2f, maxOf(26f, reserve) - labOutset) * dp).toInt()
     val reuse = freezeSampling && !changed && sourceNode?.hasDisplayList() == true &&
       configuredWidth == width && configuredHeight == height && configuredRadius == cornerDp
     val node = sourceNode ?: RenderNode("MintLensBackdrop").also { sourceNode = it }
@@ -244,8 +253,14 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
     }
     if (tune && (changed || configuredWidth != width || configuredHeight != height || configuredRadius != cornerDp)) {
       val light = opticsTheme == "light"
-      val shader = LensLab.shader(this, width.toFloat(), height.toFloat(), cornerDp * dp, light,
-        bottomTab, false, false, padding.toFloat(), padding.toFloat())
+      // The lab surface extends around the real outline so both sides of
+      // the edge can read one recording. Use measured pixels after RN rounding.
+      val frame = if (labOutset > 0f) parent as? View else null
+      val w = frame?.width?.takeIf { it > 0 } ?: width
+      val h = frame?.height?.takeIf { it > 0 } ?: height
+      val shader = LensLab.shader(this, w.toFloat(), h.toFloat(), cornerDp * dp, light,
+        bottomTab, false, false, (padding - if (frame != null) left else 0).toFloat(),
+        (padding - if (frame != null) top else 0).toFloat())
       if (shader != null) {
         val effect = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
         val blur = LensLab.blur(light, bottomTab) * dp

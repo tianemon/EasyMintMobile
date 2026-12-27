@@ -8,7 +8,7 @@ export const liveGlass = Platform.OS === 'android' && Number(Platform.Version) >
   requireOptionalNativeModule<{ glassLab?: boolean }>('MintLens')?.glassLab === true;
 
 const Lens = Platform.OS === 'android' && Number(Platform.Version) >= 33 && requireOptionalNativeModule('MintLens')
-  ? requireNativeViewManager<ViewProps & { radius: number; targetTag: number; freezeSampling?: boolean; selection?: boolean; bottomTab?: boolean; chatSurface?: boolean; composerOptics?: boolean; composerContour?: boolean; opticsTheme?: string }>('MintLens')
+  ? requireNativeViewManager<ViewProps & { radius: number; targetTag: number; labOutset?: number; freezeSampling?: boolean; selection?: boolean; bottomTab?: boolean; chatSurface?: boolean; composerOptics?: boolean; composerContour?: boolean; opticsTheme?: string }>('MintLens')
   : null;
 
 export const hasNativeLens = Lens !== null;
@@ -25,12 +25,14 @@ export function GlassShade({ radius, light }: { radius: number; light: boolean }
     style={[StyleSheet.absoluteFill, { opacity: liveGlass || light ? 1 : 0.35, top: -upper, bottom: -lower, left: -upper, right: -upper }]} /> : null;
 }
 
-export function LensBackdrop({ radius, target, selection, bottomTab, chatSurface, composerOptics, composerContour, opticsTheme, freezeSampling, children }: PropsWithChildren<{ radius: number; selection?: boolean; bottomTab?: boolean; chatSurface?: boolean; composerOptics?: boolean; composerContour?: boolean; opticsTheme?: string; freezeSampling?: boolean; target?: RefObject<ViewInstance | null> }>) {
+export function LensBackdrop({ radius, target, selection, bottomTab, labOutset, chatSurface, composerOptics, composerContour, opticsTheme, freezeSampling, children }: PropsWithChildren<{ radius: number; labOutset?: number; selection?: boolean; bottomTab?: boolean; chatSurface?: boolean; composerOptics?: boolean; composerContour?: boolean; opticsTheme?: string; freezeSampling?: boolean; target?: RefObject<ViewInstance | null> }>) {
   const [targetTag, setTargetTag] = useState<number | null>(null);
   useLayoutEffect(() => {
     setTargetTag(target?.current ? findNodeHandle(target.current) ?? null : null);
   }, [target]);
   return Lens && targetTag !== null
-    ? <Lens pointerEvents="none" radius={radius} selection={selection ?? false} bottomTab={bottomTab ?? false} chatSurface={chatSurface ?? false} composerOptics={composerOptics ?? false} composerContour={composerContour ?? false} opticsTheme={opticsTheme} freezeSampling={freezeSampling ?? false} targetTag={targetTag} style={StyleSheet.absoluteFill} />
+    ? <Lens pointerEvents="none" radius={radius} selection={selection ?? false} bottomTab={bottomTab ?? false} chatSurface={chatSurface ?? false} composerOptics={composerOptics ?? false} composerContour={composerContour ?? false} opticsTheme={opticsTheme} freezeSampling={freezeSampling ?? false} targetTag={targetTag}
+      {...(labOutset ? { labOutset } : {})}
+      style={labOutset ? { position: 'absolute', top: -labOutset, bottom: -labOutset, left: -labOutset, right: -labOutset } : StyleSheet.absoluteFill} />
     : <>{children}</>;
 }

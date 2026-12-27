@@ -1,4 +1,14 @@
-import { selectedThemes, lineLevelField, applyExample, settings, blocks, displayValue, setValue } from './settings.mjs';
+import {
+  sections,
+  responseKeys,
+  selectedThemes,
+  lineLevelField,
+  applyExample,
+  settings,
+  blocks,
+  displayValue,
+  setValue,
+} from './settings.mjs';
 const $ = (id) => document.getElementById(id);
 const initial = await (await fetch('/state')).json();
 const { schema, probe } = initial;
@@ -40,7 +50,9 @@ const undo = [null, null];
 const previousExample = [null, null];
 const indices = () => selectedThemes(scope);
 const highlights = new WeakMap();
-const adaptiveLevels = new WeakMap();
+const adaptiveLevels = { focus: new WeakMap(), contact: new WeakMap() };
+let category = 'light';
+const sectionNodes = new Map();
 const probeRange = $('probe-range'),
   probeNumber = $('probe-number');
 function drawProbe() {
@@ -124,7 +136,13 @@ async function send() {
     const res = await fetch('/apply', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ previous: version, profiles, probe, scope: changedScope, compare: compare ? scope : null }),
+      body: JSON.stringify({
+        previous: version,
+        profiles,
+        probe,
+        scope: changedScope,
+        compare: compare ? scope : null,
+      }),
     });
     const s = await res.json();
     if (!res.ok) {
@@ -173,12 +191,13 @@ function useExample(name) {
     if (name === 'fan' || name === 'gather') Object.assign(probe, { visible: 1, circle: 1 });
     drawProbe();
   });
+  showCategory(name === 'faces' ? 'light' : 'optics');
   notice(
     {
       fan: '第一版光路已启用，拖过横线观察弯折',
       gather: '拖动圆片跨过色块边界',
       split: '已增强分色并减小背景模糊',
-      faces: '上下内柔光，左右外阴影',
+      faces: '已开启内柔光与外阴影的背景响应',
     }[name],
   );
 }
@@ -315,21 +334,25 @@ function makeCard(block) {
     makeSwitch(extra, id, name);
     block.groups[key] = id;
   }
-  if (id === 'focus') {
+  if (responseKeys[id]) {
+    const field = responseKeys[id],
+      saved = adaptiveLevels[id];
     const btn = document.createElement('button');
-    btn.id = 'adaptive';
-    btn.textContent = '随背景调光';
-    btn.title = '暂停或恢复当前调光强度';
+    btn.id = field;
+    btn.className = 'response';
+    btn.innerHTML = icon('Sun') + '随背景';
+    btn.setAttribute('aria-label', name + '随背景调节');
+    btn.title = '暂停或恢复本层的背景响应强度';
     btn.onclick = () =>
       edit(() => {
-        const enable = targets().some((t) => !t.adaptive);
-        for (const t of targets()) {
+        const enable = targets().some((p) => !p[field] || !p[id]);
+        for (const p of targets()) {
           if (enable) {
-            t.adaptive = t.adaptive || adaptiveLevels.get(t) || 1;
-            t.focus = 1;
+            p[field] = p[field] || saved.get(p) || 1;
+            p[id] = 1;
           } else {
-            adaptiveLevels.set(t, t.adaptive);
-            t.adaptive = 0;
+            saved.set(p, p[field]);
+            p[field] = 0;
           }
         }
       });
@@ -370,7 +393,10 @@ function makeCard(block) {
     faces: '100% 采用分向设置。四边的内柔光和外阴影分别以原图层强度为基础。细线不随之变化。',
     color: '分色强度控制总量，色散范围控制覆盖面。通道偏移可使彩边更明显。背景模糊太强时可调低磨砂。',
     lines: '总强度 100% 保持原浓度。上下、左右分别乘以总强度，实际浓度最高 100%。',
-    focus: '随背景调光只作用于内侧柔光。',
+    focus: '玻璃内侧，背景越亮柔光越强。固定细线保持不变。',
+    contact: '玻璃外侧，背景越亮投影越深。固定细线保持不变。',
+    shade: '内侧的暗部与贴边阴影，不影响轮廓外侧的投影。',
+    rim: '曲面上的环境反射，与固定的黑白细线分开。',
     highlights: '反光强度同时控制主反光和点光。',
     surface: '0% 整体放大，调高后中心逐渐压平。',
     dark: '只调整深色配置，不切换手机主题。',
@@ -381,6 +407,12 @@ function makeCard(block) {
     body.append(note);
   }
   let group = toggle ? id : null;
+  const paired = id === 'faces' || id === 'lines';
+  const slot = paired ? document.createElement('div') : body;
+  if (paired) {
+    slot.className = 'paired';
+    body.append(slot);
+  }
   for (const k of items) {
     if (modes[k]) makeSelect(body, k);
     else if (Object.hasOwn(schema.switches, k)) {
@@ -388,7 +420,17 @@ function makeCard(block) {
       makeSwitch(body, k, k === 'box' ? '主反光' : '点与弧光', true);
     } else {
       if (group) block.groups[k] = group;
-      slider(body, k, block, k === 'adaptive' ? '随背景调光强度' : null);
+      const matching = {
+        adaptive: '背景响应强度',
+        shadowAdaptive: '背景响应强度',
+        focusWidth: '内光宽度',
+        contactWidth: '外影宽度',
+        focusShift: '向内偏移',
+        contactGap: '向外偏移',
+        focusFade: '向内渐隐范围',
+        contactSoft: '向外渐隐范围',
+      };
+      slider(k === 'lineFade' ? body : slot, k, block, matching[k]);
     }
   }
   const reset = document.createElement('button');
@@ -401,7 +443,6 @@ function makeCard(block) {
     });
   body.append(reset);
   cards.push(block);
-  $('cards').append(card);
 }
 function paint() {
   document
@@ -418,7 +459,13 @@ function paint() {
   }
   for (const { el, k } of switches) el.setAttribute('aria-checked', mixed(k) ? 'mixed' : String(!!current()[k]));
   for (const { select, k } of selectors) select.value = mixed(k) ? '' : effective(k)[k];
-  $('adaptive').setAttribute('aria-pressed', mixed('adaptive') ? 'mixed' : String(!!current().adaptive));
+  for (const [id, field] of Object.entries(responseKeys)) {
+    const states = targets().map((t) => !!(t[id] && t[field]));
+    $(field).setAttribute(
+      'aria-pressed',
+      states.every(Boolean) ? 'true' : states.some(Boolean) ? 'mixed' : 'false',
+    );
+  }
   const highlight = targets().map((t) => !!(t.box || t.spark));
   $('highlightSwitch').setAttribute(
     'aria-checked',
@@ -435,38 +482,72 @@ function paint() {
   $('gatherHint').textContent = current().gatherRound ? '仅圆形' : '全部玻璃';
   $('compare').querySelector('span').textContent = compare ? '返回调节值' : '对照基准';
   $('compare').setAttribute('aria-pressed', String(compare));
-  $('returnExample').hidden = !indices().some(i => previousExample[i]);
-  $('reset').querySelector('span').textContent = indices().every(i => undo[i]) ? '撤销恢复' : '恢复基准';
+  $('returnExample').hidden = !indices().some((i) => previousExample[i]);
+  $('reset').querySelector('span').textContent = indices().every((i) => undo[i]) ? '撤销恢复' : '恢复基准';
   $('load').title = '导入' + labels[scope] + '配置';
   $('reset').title = '仅影响当前编辑范围 · ' + labels[scope];
   $('hint').textContent = compare
     ? '手机正在显示基准，点击「返回调节值」退出。'
     : '拖动滑杆实时预览，双击还原单项。';
 }
+function visiblePanels() {
+  return cards
+    .filter(({ card }) => !card.hidden && !card.closest('.family').hidden)
+    .map(({ card }) => card.querySelector('details'));
+}
+function updateFold() {
+  $('fold').textContent = visiblePanels().every((d) => d.open) ? '全部收起' : '全部展开';
+}
+function showCategory(id) {
+  category = id;
+  for (const [key, section] of sectionNodes) section.hidden = id !== 'all' && id !== key;
+  for (const btn of $('categories').children) btn.setAttribute('aria-pressed', String(btn.dataset.group === id));
+  updateFold();
+}
 for (const block of blocks(schema)) makeCard(block);
-// Let each column flow independently when adjacent panels are expanded.
-const resize = new ResizeObserver(() => {
-  const count = Number(getComputedStyle($('cards')).getPropertyValue('--columns'));
-  const rows = Array(count).fill(1);
-  const heights = cards.map(({ card }) => Math.ceil(card.getBoundingClientRect().height) + 16);
-  cards.forEach(({ card }, i) => {
-    if (card.hidden) return;
-    const column = i % count;
-    card.style.gridColumnStart = String(column + 1);
-    card.style.gridRow = rows[column] + ' / span ' + heights[i];
-    rows[column] += heights[i];
-  });
-});
-for (const { card } of cards) resize.observe(card);
+for (const { id, title, pairs } of [...sections, { id: 'all', title: '全部' }]) {
+  const button = document.createElement('button');
+  button.textContent = title;
+  button.dataset.group = id;
+  button.onclick = () => showCategory(id);
+  $('categories').append(button);
+  if (!pairs) continue;
+  const section = document.createElement('section');
+  section.className = 'family';
+  section.setAttribute('aria-label', title);
+  sectionNodes.set(id, section);
+  for (const pair of pairs) {
+    const row = document.createElement('div');
+    row.className = 'pair';
+    for (const name of pair) {
+      const { card } = cards.find((b) => b.id === name);
+      card.querySelector('details').addEventListener('toggle', updateFold);
+      row.append(card);
+    }
+    section.append(row);
+  }
+  $('cards').append(section);
+}
+$('fold').onclick = () => {
+  const panels = visiblePanels();
+  const open = panels.some((d) => !d.open);
+  for (const d of panels) d.open = open;
+  updateFold();
+};
+showCategory(category);
 paint();
 document.querySelectorAll('#themes button').forEach(
   (el, i) =>
     (el.onclick = () => {
       if (scope === i) return;
       // A comparison ends when the editing scope changes.
-      if (compare) { compare = false; sync(); }
+      if (compare) {
+        compare = false;
+        sync();
+      }
       scope = i;
       paint();
+      updateFold();
       poll();
     }),
 );
@@ -477,7 +558,7 @@ $('compare').onclick = () => {
 };
 $('reset').onclick = () => {
   compare = false;
-  const restore = indices().every(i => undo[i]);
+  const restore = indices().every((i) => undo[i]);
   for (const i of indices()) {
     const old = profiles[i];
     profiles[i] = restore ? undo[i] : { ...baseline[i] };
@@ -510,7 +591,7 @@ $('file').onchange = async (e) => {
         previousExample[i] = null;
       }
     });
-    notice(scope===2?'已导入两套参数':'已导入'+labels[scope]+'参数');
+    notice(scope === 2 ? '已导入两套参数' : '已导入' + labels[scope] + '参数');
   } catch (err) {
     notice(err.message);
   }

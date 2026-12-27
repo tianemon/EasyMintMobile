@@ -186,7 +186,12 @@ internal object LensLab {
       shader.setFloatUniform("size",w,h)
       shader.setFloatUniform("radius",minOf(radius,w/2,h/2))
       shader.setFloatUniform("origin",x,y)
-      shader.setFloatUniform("flags",if (light) 0f else 1f,if (base) 1f else 0f,if (selection) 1f else 0f,if (shade) 1f else 0f)
+      val pass = when {
+        shade -> 1f
+        view is LensView && view.labOutset > 0f -> -1f
+        else -> 0f
+      }
+      shader.setFloatUniform("flags",if (light) 0f else 1f,if (base) 1f else 0f,if (selection) 1f else 0f,pass)
       shader.setFloatUniform("density",view.resources.displayMetrics.density)
       if (!shade) {
         themes[view] = light

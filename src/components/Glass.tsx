@@ -59,7 +59,19 @@ export function Glass({
   const background = liquidFallback
     ? systemGlass === 'opaque' ? colors.card : colors.glassFillStrong
     : sharedOptics && blurTarget && hasNativeLens ? "transparent" : fill ?? (variant === 'liquid' ? colors.liquidFill : colors.glassFillStrong);
+  const combined = !!(liveGlass && sharedOptics && blur && blurTarget && hasNativeLens);
+  const backdrop = blur && !nativeGlass && systemGlass !== 'opaque' && (
+    <LensBackdrop labOutset={combined ? 26 : undefined}
+      bottomTab={bottomTabBase} chatSurface={chatSurface || composerCastShade}
+      radius={liquidDecorations || bottomTabBase ? radius : 0} target={blurTarget} freezeSampling={freezeBackdrop}
+      composerOptics={sharedOptics || bottomTabBase} composerContour={composerCastShade}
+      opticsTheme={sharedOptics || bottomTabBase ? effectiveMode : undefined}>
+      <BlurView pointerEvents="none" tint={tint} intensity={liquidFallback ? 44 : intensity} blurTarget={blurTarget}
+        blurMethod="dimezisBlurViewSdk31Plus" style={StyleSheet.absoluteFill} />
+    </LensBackdrop>
+  );
   return <View
+    collapsable={combined ? false : undefined}
     style={[
       styles.outer,
       {
@@ -72,17 +84,11 @@ export function Glass({
       },
       style,
     ]}>
+    {combined && backdrop}
     <View style={[styles.clip, { borderRadius: radius }]}>
       {/* 材质层都不接触摸 */}
       {nativeGlass && <SystemGlassBackdrop radius={radius} colorScheme={effectiveMode} />}
-      {blur && !nativeGlass && systemGlass !== 'opaque' && <LensBackdrop
-        bottomTab={bottomTabBase} chatSurface={chatSurface || composerCastShade}
-        radius={liquidDecorations || bottomTabBase ? radius : 0} target={blurTarget} freezeSampling={freezeBackdrop}
-        composerOptics={sharedOptics || bottomTabBase} composerContour={composerCastShade}
-        opticsTheme={sharedOptics || bottomTabBase ? effectiveMode : undefined}>
-        <BlurView pointerEvents="none" tint={tint} intensity={liquidFallback ? 44 : intensity} blurTarget={blurTarget}
-          blurMethod="dimezisBlurViewSdk31Plus" style={StyleSheet.absoluteFill} />
-      </LensBackdrop>}
+      {!combined && backdrop}
       {!nativeGlass && (animatedFill
         ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: animatedFill }]} />
         : <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: background }]} />)}
@@ -101,7 +107,7 @@ export function Glass({
 
       {contentStyle ? <View style={[styles.content, contentStyle]}>{children}</View> : children}
     </View>
-    {sharedOptics && blur && blurTarget && (liveGlass || composerCastShade || !dark) && <GlassShade radius={radius} light={!dark} />}
+    {!combined && sharedOptics && blur && blurTarget && (composerCastShade || !dark) && <GlassShade radius={radius} light={!dark} />}
   </View>;
 }
 

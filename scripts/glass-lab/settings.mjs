@@ -51,6 +51,7 @@ export function settings(schema) {
       const keys = [
         'lines',
         'lineLevel',
+        'shadowAdaptive',
         ...schema.groups
           .filter((g) => ['lines', 'geometry', 'gather', 'classic', 'faces', 'chroma'].includes(g.id))
           .flatMap((g) => g.fields.map(([k]) => k)),
@@ -107,6 +108,36 @@ export function settings(schema) {
 
 // One home for each device field. The combined refraction control replaces
 // the two multipliers used by older files, without rewriting them on load.
+// Fixed neighbours, independent of which fine panels are expanded.
+export const sections = [
+  {
+    id: 'light',
+    title: '边缘光影',
+    pairs: [
+      ['focus', 'contact'],
+      ['faces', 'lines'],
+      ['shade', 'rim'],
+    ],
+  },
+  {
+    id: 'optics',
+    title: '形态与折射',
+    pairs: [
+      ['surface', 'geometry'],
+      ['bend', 'classic'],
+      ['gather', 'color'],
+    ],
+  },
+  {
+    id: 'finish',
+    title: '表面与环境',
+    pairs: [
+      ['highlights', 'spill'],
+      ['frosted', 'dark'],
+    ],
+  },
+];
+export const responseKeys = { focus: 'adaptive', contact: 'shadowAdaptive' };
 export function blocks(schema) {
   const rest = (id) =>
     schema.groups
@@ -145,17 +176,35 @@ export function blocks(schema) {
       label: '分色强度',
       items: ['colorWidth', ...rest('chroma')],
     },
-    group('faces', 'Move'),
+    {
+      ...group('faces', 'Move'),
+      items: [
+        'inGlowTop',
+        'outShadeTop',
+        'inGlowBottom',
+        'outShadeBottom',
+        'inGlowLeft',
+        'outShadeLeft',
+        'inGlowRight',
+        'outShadeRight',
+      ],
+    },
     { id: 'shade', name: '内部明暗', icon: 'Contrast', key: 'shadeStrength', items: rest('shade') },
     {
       id: 'focus',
-      name: '柔光',
+      name: '内柔光',
       icon: 'Sun',
       key: 'focusStrength',
-      items: ['adaptive', 'softClip', ...rest('focus')],
+      items: ['adaptive', ...rest('focus'), 'softClip'],
     },
-    { id: 'contact', name: '接触阴影', icon: 'Layers', key: 'contactStrength', items: rest('contact') },
-    { id: 'lines', name: '边缘细线', icon: 'Scan', key: 'lineLevel', items: rest('lines') },
+    { id: 'contact', name: '外阴影', icon: 'Layers', key: 'contactStrength', items: rest('contact') },
+    {
+      id: 'lines',
+      name: '边缘细线',
+      icon: 'Scan',
+      key: 'lineLevel',
+      items: ['whiteLine', 'blackLine', 'whiteWidth', 'blackWidth', 'lineFade'],
+    },
     { id: 'rim', name: '边缘反射', icon: 'Eclipse', key: 'rimStrength', items: rest('rim') },
     { id: 'frosted', name: '磨砂', icon: 'Droplets', key: 'blur', label: '背景模糊', items: ['frost'] },
     {
@@ -259,6 +308,8 @@ export function applyExample(p, name) {
     Object.assign(p, {
       distribution: 2,
       faceMix: 100,
+      adaptive: 1,
+      shadowAdaptive: 1,
       contact: 1,
       focus: 1,
       contactStrength: p.contactStrength || 1,
