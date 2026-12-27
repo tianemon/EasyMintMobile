@@ -1,3 +1,4 @@
+import { ProbeImage } from '../components/GlassProbe';
 import { BottomPull, listOverScrollMode } from '../components/BottomPull';
 import { chatHistoryAnchor, isAwayFromChatBottom, type ChatScrollActions } from '../session/chat-scroll';
 import { deliveryLabel, deliverySize } from '../mibo/delivery-card';
@@ -75,9 +76,9 @@ const MiBoSentAttachments = memo(function MiBoSentAttachments({ messageRef, imag
         <Text style={styles.attachment}>{fileNames.join('、')}</Text>
       </Pressable>}
       <Modal visible={!!preview} transparent animationType="fade" onRequestClose={() => setPreview(undefined)}>
-        <Pressable style={styles.previewBackdrop} onPress={() => setPreview(undefined)}>
+        <ProbeImage><Pressable style={styles.previewBackdrop} onPress={() => setPreview(undefined)}>
           {!!preview && <Image source={{ uri: preview }} style={styles.previewImage} resizeMode="contain" />}
-        </Pressable>
+        </Pressable></ProbeImage>
       </Modal>
     </View>
   );

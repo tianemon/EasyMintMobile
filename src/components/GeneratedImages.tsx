@@ -1,3 +1,4 @@
+import { ProbeImage } from './GlassProbe';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, AppState, Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -95,9 +96,9 @@ function Result({ id, finished }: { id: string; finished: boolean }) {
       ))}
       {!!selected && (
         <Modal transparent animationType="fade" onRequestClose={() => select('')}>
-          <Pressable style={styles.modal} onPress={() => select('')} accessibilityLabel="关闭图片">
+          <ProbeImage><Pressable style={styles.modal} onPress={() => select('')} accessibilityLabel="关闭图片">
             <Image source={{ uri: selected }} style={styles.large} resizeMode="contain" />
-          </Pressable>
+          </Pressable></ProbeImage>
         </Modal>
       )}
     </View>

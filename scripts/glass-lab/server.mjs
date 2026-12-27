@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { settings } from './settings.mjs';
+import { settings, defaultProbe, validateProbe } from './settings.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url));
 const schema = JSON.parse(read('../../modules/mint-lens/android/src/lab/assets/mint-lab.json'));
@@ -32,6 +32,7 @@ let profiles = process.env.GLASS_INITIAL
   forward = '',
   socket = null,
   stopping = false;
+let probe = { ...defaultProbe };
 let state = { connected: false },
   busy = false,
   buffer = '',
@@ -42,7 +43,9 @@ function send() {
   if (!socket?.writable || busy || socket.connecting) return;
   clearTimeout(timer);
   const update = lastFrame !== id || state.id !== id;
-  const payload = Buffer.from(JSON.stringify({ id, profiles: update ? wire(profiles) : undefined }));
+  const payload = Buffer.from(
+    JSON.stringify({ id, profiles: update ? wire(profiles) : undefined, probe: update ? probe : undefined }),
+  );
   const head = Buffer.alloc(4);
   head.writeUInt32BE(payload.length);
   busy = true;
@@ -85,6 +88,7 @@ async function reconnect() {
         connected: true,
         id: reply.id,
         theme: reply.theme,
+        appliedProbe: reply.probe,
         visible: reply.visible,
         rendered: reply.rendered,
         revision: reply.revision,
@@ -132,7 +136,7 @@ const server = createServer(async (req, res) => {
     return json({}, 403);
   try {
     if (req.method === 'GET') {
-      if (req.url === '/state') return json({ schema, profiles, ...status() });
+      if (req.url === '/state') return json({ schema, profiles, probe, ...status() });
       if (req.url === '/status') return json(status());
       const item = files.get(req.url);
       if (!item) return json({}, 404);
@@ -156,7 +160,9 @@ const server = createServer(async (req, res) => {
     const data = JSON.parse(raw);
     if (data.previous !== id) return json({ error: '另一页更新了参数，请刷新' }, 409);
     const next = validate(data.profiles);
-    if (JSON.stringify(next) !== JSON.stringify(profiles)) {
+    const geometry = data.probe === undefined ? probe : validateProbe(data.probe);
+    if (JSON.stringify(next) !== JSON.stringify(profiles) || JSON.stringify(geometry) !== JSON.stringify(probe)) {
+      probe = geometry;
       profiles = next;
       id = randomUUID();
       send();

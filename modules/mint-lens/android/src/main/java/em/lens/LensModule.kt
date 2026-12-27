@@ -25,7 +25,14 @@ import expo.modules.kotlin.views.ExpoView
 class LensModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("MintLens")
-    if (LensLab.enabled) Constant("glassLab") { true }
+    if (LensLab.enabled && Build.VERSION.SDK_INT >= 33) {
+      Constant("glassLab") { true }
+      Events("onGlassProbe")
+      Function("getGlassProbe") { LensLab.probe }
+      OnStartObserving { LensLab.probeListener = { sendEvent("onGlassProbe", it) } }
+      OnStopObserving { LensLab.probeListener = null }
+      OnDestroy { LensLab.probeListener = null }
+    }
     View(LensView::class) {
       Prop("freezeSampling") { view: LensView, freeze: Boolean -> view.freezeSampling = freeze }
       Prop("targetTag") { view: LensView, tag: Int? -> view.targetTag = tag }

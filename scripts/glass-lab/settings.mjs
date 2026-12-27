@@ -149,3 +149,16 @@ export function setValue(p, k, v) {
     p[k] = v;
   }
 }
+
+// Probe geometry belongs to the current session, not the saved glass material.
+export const defaultProbe = { visible: 1, circle: 0, width: 168, diameter: 96, reset: 0 };
+export function validateProbe(value) {
+  const limits = { visible: [0, 1], circle: [0, 1], width: [104, 336], diameter: [44, 240], reset: [0, 1000000] };
+  return Object.fromEntries(
+    Object.entries(limits).map(([key, [min, max]]) => {
+      const n = value?.[key];
+      if (!Number.isInteger(n) || n < min || n > max) throw Error('试镜参数无效 · ' + key);
+      return [key, n];
+    }),
+  );
+}

@@ -1,7 +1,7 @@
 import { settings, blocks, displayValue, setValue } from './settings.mjs';
 const $ = (id) => document.getElementById(id);
 const initial = await (await fetch('/state')).json();
-const { schema } = initial;
+const { schema, probe } = initial;
 const { baseline, validate, read } = settings(schema);
 const labels = ['浅色', '深色', '两者'];
 const fields = new Map(schema.groups.flatMap((g) => g.fields.map((row) => [row[0], row])));
@@ -37,6 +37,42 @@ const mixed = (k) =>
 const controls = [];
 const highlights = new WeakMap();
 const adaptiveLevels = new WeakMap();
+const probeRange = $('probe-range'),
+  probeNumber = $('probe-number');
+function drawProbe() {
+  const circle = !!probe.circle;
+  const value = circle ? probe.diameter : probe.width;
+  const [min, max] = circle ? [44, 240] : [104, 336];
+  $('probe-on').setAttribute('aria-checked', String(!!probe.visible));
+  $('probe-bar').setAttribute('aria-pressed', String(!circle));
+  $('probe-circle').setAttribute('aria-pressed', String(circle));
+  $('probe-size').querySelector('label').textContent = circle ? '直径' : '长度';
+  for (const el of [probeRange, probeNumber]) Object.assign(el, { min, max, step: 1, value });
+  probeRange.style.setProperty('--fill', (100 * (value - min)) / (max - min) + '%');
+}
+function updateProbe(change) {
+  Object.assign(probe, { visible: 1 }, change);
+  drawProbe();
+  sync();
+}
+$('probe-on').onclick = () => updateProbe({ visible: 1 - probe.visible });
+$('probe-bar').onclick = () => updateProbe({ circle: 0 });
+$('probe-circle').onclick = () => updateProbe({ circle: 1 });
+$('probe-center').onclick = () => updateProbe({ reset: (probe.reset + 1) % 1000001 });
+probeRange.oninput = () => updateProbe({ [probe.circle ? 'diameter' : 'width']: +probeRange.value });
+probeRange.ondblclick = () => updateProbe(probe.circle ? { diameter: 96 } : { width: 168 });
+probeNumber.onchange = () => {
+  if (probeNumber.value === '') {
+    drawProbe();
+    return;
+  }
+  probeRange.value = probeNumber.value;
+  probeRange.oninput();
+};
+probeNumber.onkeydown = (e) => {
+  if (e.key === 'Enter') probeNumber.blur();
+};
+drawProbe();
 function notice(text) {
   $('msg').textContent = text;
   $('msg').hidden = false;
@@ -82,7 +118,7 @@ async function send() {
     const res = await fetch('/apply', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ previous: version, profiles: compare ? baseline : profiles }),
+      body: JSON.stringify({ previous: version, profiles: compare ? baseline : profiles, probe }),
     });
     const s = await res.json();
     if (!res.ok) {

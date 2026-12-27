@@ -32,6 +32,9 @@ internal object LensLab {
   private var error = ""
   private lateinit var profiles: Array<FloatArray>
   private var current = ""
+  @Volatile var probeListener: ((Map<String, Int>) -> Unit)? = null
+  @Volatile var probe = mapOf("visible" to 1, "circle" to 0, "width" to 168, "diameter" to 96, "reset" to 0)
+    private set
   var revision = 0
     private set
 
@@ -113,10 +116,22 @@ internal object LensLab {
                   }
                 }
               }
+              // Geometry is global, independent of the two optical profiles.
+              val size = message.optJSONObject("probe")?.let {
+                mapOf("visible" to it.getInt("visible").coerceIn(0, 1),
+                  "circle" to it.getInt("circle").coerceIn(0, 1),
+                  "width" to it.getInt("width").coerceIn(104, 336),
+                  "diameter" to it.getInt("diameter").coerceIn(44, 240),
+                  "reset" to it.getInt("reset").coerceIn(0, 1000000))
+              }
               val done = CountDownLatch(1)
               var result = ""
               ui.post {
                 if (next != null && current != id) {
+                  if (size != null && size != probe) {
+                    probe = size
+                    probeListener?.invoke(size)
+                  }
                   profiles = next
                   current = id
                   revision++
@@ -125,7 +140,7 @@ internal object LensLab {
                 val active = themes.keys.filter { it.isShown && it.windowVisibility == View.VISIBLE }
                 val rendered = active.count { applied[it] == revision }
                 result = JSONObject().put("id",current).put("revision",revision)
-                  .put("visible",active.size).put("rendered",rendered)
+                  .put("probe", JSONObject(probe)).put("visible",active.size).put("rendered",rendered)
                   .put("theme",when (active.firstOrNull()?.let { themes[it] }) {
                     true -> "light"
                     false -> "dark"

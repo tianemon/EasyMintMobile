@@ -1,3 +1,5 @@
+import { liveGlass } from '../components/LensBackdrop';
+import { GlassProbe } from '../components/GlassProbe';
 import { useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
@@ -84,6 +86,7 @@ function ChatScreenBody(props: ChatScreenProps) {
             statusText={props.running ? props.mintStatus : ''} statusIcon={props.mintIcon} /></ErrorBoundary>
         </>)}
       </BlurTargetView>
+      {liveGlass && <GlassProbe blurTarget={blurTarget} top={insets.top + HEADER_HEIGHT} bottom={floatingHeight + floaterBottom} />}
       <FloatingHeader solidSettings chatTint topInset={insets.top} blurTarget={blurTarget} title={props.title}
         onBack={props.onBack} onOpenSettings={props.onOpenSettings} />
       {chatImePlane('dock', <>

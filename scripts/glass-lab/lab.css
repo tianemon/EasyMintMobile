@@ -547,4 +547,76 @@ details[open] summary svg {
   filter: brightness(0.96);
 }
 
-.extras { gap: 16px; }
+.extras {
+  gap: 16px;
+}
+
+#probe {
+  display: grid;
+  align-items: center;
+  gap: 4px 30px;
+  grid-template-columns: auto auto minmax(150px, 1fr) auto;
+  padding: 15px 21px;
+  background: white;
+  margin-bottom: 16px;
+  border-radius: 21px;
+}
+.probe-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+#probe .seg button {
+  font-size: 13px;
+  padding: 7px 15px;
+}
+#probe-center {
+  font-size: 13px;
+  background: #f1f4f9;
+  color: #45546d;
+}
+#probe-size {
+  gap: 0 5px;
+}
+#probe-size label {
+  font-size: 13px;
+}
+#probe small {
+  grid-column: 1/-1;
+  line-height: 1.6;
+}
+@media (max-width: 860px) {
+  #probe {
+    gap: 10px 18px;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  #probe .seg {
+    justify-self: end;
+  }
+  #probe-size {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  #probe small {
+    grid-column: 1 / -1;
+  }
+  #probe-center {
+    justify-self: start;
+  }
+}
+@media (max-width: 500px) {
+  #probe {
+    gap: 10px;
+    padding: 16px;
+  }
+  #probe .seg button {
+    padding-inline: 8px;
+  }
+  #probe-center {
+    justify-self: start;
+  }
+  #probe small {
+    font-size: 12px;
+  }
+}

@@ -1,3 +1,5 @@
+import { liveGlass } from '../components/LensBackdrop';
+import { GlassProbe, ProbeImage } from '../components/GlassProbe';
 import type {TypedVoiceInput} from '../mibo/live-direct';
 import { Button } from '../components/Button';
 import { uiCopy } from '../components/ui-copy';
@@ -469,6 +471,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
             {action}
           </Animated.View>}
           onOpenSettings={onOpenSettings} />} />
+      {liveGlass && chatActive && !preview && <GlassProbe blurTarget={blurTarget} top={bodyTop} bottom={floatingHeight + floaterBottom} />}
       {/* The button must be outside its own native backdrop target. */}
       {chatImePlane('dock', <>
       {chatActive && !!instanceId && !!mibo.view && olderViewFor === instanceId &&
@@ -539,7 +542,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
               <Icon name="cross" size={20} color={darkColors.textSecondary} />
             </Pressable>
           </View>
-          {!!preview?.uri && <Image source={{ uri: preview.uri }} style={styles.previewImage} resizeMode="contain" />}
+          {!!preview?.uri && <ProbeImage><Image source={{ uri: preview.uri }} style={styles.previewImage} resizeMode="contain" /></ProbeImage>}
           {preview?.html !== undefined && <MiBoHtmlPreview key={preview.id} html={preview.html} />}
           {preview?.text !== undefined && (
             <ScrollView style={styles.previewScroll} contentContainerStyle={styles.previewContent}>

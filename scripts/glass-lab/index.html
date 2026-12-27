@@ -50,6 +50,24 @@
           </button>
         </div>
       </div>
+      <section id="probe" aria-label="悬浮试镜">
+        <div class="probe-title">
+          <h2>悬浮试镜</h2>
+          <button role="switch" aria-label="显示悬浮试镜" id="probe-on"><i></i></button>
+        </div>
+        <div class="seg" id="probe-shape" aria-label="试镜形状">
+          <button id="probe-bar">长条</button><button id="probe-circle">正圆</button>
+        </div>
+        <div id="probe-size" class="control">
+          <label for="probe-range">长度</label>
+          <div class="value"><input id="probe-number" type="number" aria-label="试镜大小" /><span>dp</span></div>
+          <input type="range" id="probe-range" />
+        </div>
+        <button id="probe-center">
+          <svg aria-hidden="true"><use href="#iRotateCcw"></use></svg>回到中央
+        </button>
+        <small>在手机聊天页或大图上拖动玻璃。轻点长条可试写，不会发送。</small>
+      </section>
       <div id="cards"></div>
       <template id="template"
         ><section class="card">
