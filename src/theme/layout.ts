@@ -15,10 +15,9 @@ export const tabBottomGap = 12;
 export const tabBarHeight = tabCapsuleHeight + tabBottomGap;
 export const composerGap = 12;
 
-// 从输入框上缘逐渐消隐，到下缘完全透明。弹出的菜单不应吞掉整段历史。
-export function chatFade(dock: number, bottom: number) {
-  const fade = Math.min(144, Math.max(48, dock - composerGap));
-  return { height: bottom + composerGap + fade, fade };
+// 玻璃覆盖的范围保留完整的消息，只有输入框与导航胶囊之间的间隙参与渐隐。
+export function chatFade(bottom: number) {
+  return { height: bottom + composerGap, fade: composerGap };
 }
 
 /** 按最外两个图标中心定位，滑块两端各留 7dp，窄屏和分屏不超出可用宽度。 */

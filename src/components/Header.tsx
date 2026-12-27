@@ -38,8 +38,11 @@ function ActionSurface({ slots, end, blurTarget, freezeBackdrop }: {
   const extra = slots > 1 ? 4 : 0;
   return <View pointerEvents="none" style={[actionStyles.surface, { width: slots * 38 + extra * 2 },
     end ? { right: -extra } : { left: -extra }]}>
-    <Glass radius={19} elevated={false} fill={colors.navigationSurface} animatedFill={animatedFill}
-      blur={!!blurTarget} blurTarget={blurTarget} freezeBackdrop={freezeBackdrop} intensity={42} style={StyleSheet.absoluteFill} />
+    <Glass variant={blurTarget ? 'liquid' : 'frosted'} radius={19} elevated={false}
+      blur={!!blurTarget} composerOptics={!!blurTarget} blurTarget={blurTarget} intensity={8}
+      sheen={false} freezeBackdrop={freezeBackdrop} style={StyleSheet.absoluteFill}
+      fill={blurTarget ? colors.liquidClearFill : colors.navigationSurface}
+      animatedFill={blurTarget ? undefined : animatedFill} />
   </View>;
 }
 

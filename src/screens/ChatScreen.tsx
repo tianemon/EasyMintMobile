@@ -83,7 +83,7 @@ function ChatScreenBody(props: ChatScreenProps) {
             askId={props.pendingAsk?.requestId} tail={tail} bottomInset={floatingHeight + floaterBottom} topInset={HEADER_HEIGHT + insets.top}
             // 状态文案只在运行中给；具体渲不渲染由 MessageList 判断（有 live 过程时由回合行承担）
             statusText={props.running ? props.mintStatus : ''} statusIcon={props.mintIcon} /></ErrorBoundary>
-          <ChatBottomFade dock={floatingHeight} bottom={floaterBottom} />
+          <ChatBottomFade bottom={floaterBottom} />
         </>)}
       </BlurTargetView>
       <FloatingHeader chatTint topInset={insets.top} blurTarget={blurTarget} title={props.title}

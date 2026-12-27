@@ -317,10 +317,10 @@ export const miboNeutral = {
   dark: { textSecondary: darkColors.textSecondary, textMuted: darkColors.textMuted },
 } as const;
 
-// 两种凹面共用相同的几何参数，图标随瓷面明暗切换。
+// 底栏图标在透明透镜下保持明暗对比。
 export const bottomTabColors = {
-  light: { idleInk: lightColors.textSecondary, selectedInk: lightColors.black, selectedFill: '#f6f6f8' },
-  dark: { idleInk: darkColors.textSecondary, selectedInk: '#ffffff', selectedFill: '#212226' },
+  light: { idleInk: lightColors.textSecondary, selectedInk: lightColors.black },
+  dark: { idleInk: darkColors.textSecondary, selectedInk: '#ffffff' },
 } as const;
 
 export const chatParagraph = { fontSize: fontSize.body, lineHeight: 22 } as const;

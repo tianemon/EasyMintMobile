@@ -413,7 +413,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
                 </View>
               )}
             </Transcript>
-            <ChatBottomFade dock={floatingHeight} bottom={floaterBottom} />
+            <ChatBottomFade bottom={floaterBottom} />
           </>)}
         </Animated.View>
         {page.displayed && (

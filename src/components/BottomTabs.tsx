@@ -1,4 +1,7 @@
-import { AccessibilityInfo, Animated, Image, Pressable, StyleSheet, View } from 'react-native';
+import { LensBackdrop } from './LensBackdrop';
+import { useLiquidThumb } from './useLiquidThumb';
+import { JELLY_OVERHANG } from '../theme/appearance-jelly';
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from './Typography';
 import { CloudAssetsIcon, ProjectTabIcon } from './icons';
 import { MiBoTabIcon, miboTabPortrait } from './MiBoTabIcon';
@@ -51,12 +54,8 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
   const translateX = useMemo(() => position.interpolate({
     inputRange: TAB_INDICES, outputRange: centers, extrapolate: 'extend',
   }), [position, centers[0], centers[1], centers[2]]);
-  // 仅缩放图案，命中区域和未读角标不随凹槽变化。
-  const iconStyles = useMemo(() => TAB_INDICES.map(i => ({
-    transform: [{ scale: position.interpolate({
-      inputRange: [i - 0.4, i, i + 0.4], outputRange: [1, 0.9, 1], extrapolate: 'clamp',
-    }) }],
-  })), [position]);
+  const track = useRef<ViewInstance>(null);
+  const thumb = useLiquidThumb(PILL_WIDTH, PILL_HEIGHT, tabCapsuleHeight);
   const [inkIndex, setInkIndex] = useState(currentIndex);
   const inkRef = useRef(currentIndex);
   const displayedPosition = useRef(currentIndex);
@@ -79,8 +78,10 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
   const { drag, panHandlers } = useTabPan(position, {
     centers: width > 0 ? centers : [], selected: currentIndex,
     currentPosition: () => displayedPosition.current,
-    onStart: () => { ++generation.current; onDragWidth(measuredWidth.current); },
-    onSelect: index => onChange(TABS[index].key), onSettle: settle,
+    onVelocity: thumb.move,
+    onStart: () => { thumb.begin(); ++generation.current; onDragWidth(measuredWidth.current); },
+    onSelect: index => { thumb.end(); onChange(TABS[index].key); },
+    onSettle: index => { thumb.end(); settle(index); },
   });
 
   useEffect(() => {
@@ -117,6 +118,7 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
 
   useLayoutEffect(() => {
     if (!width) return;
+    if (drag.current) thumb.end();
     if (measuredWidth.current !== width) {
       measuredWidth.current = width;
       onDragWidth(0);
@@ -137,34 +139,37 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
       setWidth(layout.width);
       onHeightChange?.(layout.height);
     }}>
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <NavigationBarBackdrop height={tabBarHeight} bottom />
-        {width > 0 && <NavigationCapsule style={[styles.capsule, tabCapsuleInsets(width, centers)]} />}
-      </View>
+      <NavigationBarBackdrop height={tabBarHeight} bottom />
       {width > 0 && <>
-        <Animated.View pointerEvents="none" accessibilityElementsHidden testID="bottom-tab-selection"
-          style={[styles.pill, { backgroundColor: palette.selectedFill, transform: [{ translateX }] }]}>
-          <Image source={effectiveMode === 'light' ? require('../../assets/tab-recess.png') : require('../../assets/tab-recess-dark.png')}
-            fadeDuration={0} accessible={false} resizeMode="stretch" style={styles.recess} />
+        <View ref={track} collapsable={false} pointerEvents="box-none" style={styles.opticalTarget}>
+          <View style={styles.track} pointerEvents="box-none">
+            <NavigationCapsule style={[styles.capsule, tabCapsuleInsets(width, centers)]} />
+            {TABS.map((tab, index) => {
+              const selected = tab.key === active;
+              const icon = tabIcon(tab.key, index === inkIndex ? palette.selectedInk : palette.idleInk, selected, miboStyle);
+              return <View key={tab.key} style={[styles.tab, { left: centers[index] - touchWidth / 2, width: touchWidth }]}
+                {...(selected ? panHandlers : {})}>
+                <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
+                  style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+                  onPress={() => {
+                    if (selected || drag.current) return;
+                    // 吸附还未结束时也允许直接点选。旧弹簧不能再控制新页面的位置。
+                    ++generation.current;
+                    onDragWidth(0);
+                    onChange(tab.key);
+                  }}>
+                  {icon}
+                </Pressable>
+              </View>;
+            })}
+          </View>
+        </View>
+        <Animated.View pointerEvents="none" collapsable={false} accessibilityElementsHidden testID="bottom-tab-selection"
+          style={[styles.pill, { transform: [{ translateX }, { scaleX: thumb.scaleX }, { scaleY: thumb.scaleY }] }]}>
+          <LensBackdrop selection opticsTheme={effectiveMode} target={track} radius={PILL_HEIGHT / 2}>
+            <View style={styles.thumbFallback} />
+          </LensBackdrop>
         </Animated.View>
-        {TABS.map((tab, index) => {
-          const selected = tab.key === active;
-          const icon = tabIcon(tab.key, index === inkIndex ? palette.selectedInk : palette.idleInk, selected, miboStyle);
-          return <View key={tab.key} style={[styles.tab, { left: centers[index] - touchWidth / 2, width: touchWidth }]}
-            {...(selected ? panHandlers : {})}>
-            <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
-              style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-              onPress={() => {
-                if (selected || drag.current) return;
-                // 吸附还未结束时也允许直接点选。旧弹簧不能再控制新页面的位置。
-                ++generation.current;
-                onDragWidth(0);
-                onChange(tab.key);
-              }}>
-              <Animated.View pointerEvents="none" style={iconStyles[index]}>{icon}</Animated.View>
-            </Pressable>
-          </View>;
-        })}
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.overlay}>
           {TABS.map((tab, index) => {
             const unread = badges?.[tab.key] ?? 0;
@@ -185,13 +190,15 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: tabBarHeight,
     backgroundColor: 'transparent',
   },
+  opticalTarget: { ...StyleSheet.absoluteFill, top: -JELLY_OVERHANG, bottom: -JELLY_OVERHANG },
+  track: { ...StyleSheet.absoluteFill, top: JELLY_OVERHANG, bottom: JELLY_OVERHANG },
   capsule: { position: 'absolute', top: 0, height: tabCapsuleHeight, borderRadius: radius.full, overflow: 'hidden' },
   tab: { position: 'absolute', top: 0, bottom: tabBottomGap, justifyContent: 'center', alignItems: 'center' },
   button: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
   overlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: tabBottomGap },
-  pill: { overflow: 'hidden', position: 'absolute', top: (tabCapsuleHeight - PILL_HEIGHT) / 2, left: -PILL_WIDTH / 2, width: PILL_WIDTH, height: PILL_HEIGHT, borderRadius: radius.full },
-  recess: { position: 'absolute', top: 0, left: 0, width: PILL_WIDTH, height: PILL_HEIGHT },
+  pill: { position: 'absolute', top: (tabCapsuleHeight - PILL_HEIGHT) / 2, left: -PILL_WIDTH / 2, width: PILL_WIDTH, height: PILL_HEIGHT, borderRadius: radius.full },
+  thumbFallback: { ...StyleSheet.absoluteFill, borderRadius: radius.full, backgroundColor: colors.composerActive },
   badge: { position: 'absolute', top: '50%', transform: [{ translateY: -17 }], minWidth: 18, paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.accent, alignItems: 'center' },
   badgeText: { color: colors.textInverse, fontSize: fontSize.xxs, fontWeight: '700' },
 });

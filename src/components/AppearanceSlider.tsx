@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, PanResponder, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Animated, PanResponder, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { SettingsText, useSettingsColor } from '../theme/SettingsThemePaint';
 import type { ThemeMode } from '../theme/theme-preference';
 import type { ThemeColors } from '../theme/tokens';
 import { fontSize, radius } from '../theme/tokens';
 import { useTheme, useThemeMode, useThemedStyles } from '../theme/theme-context';
-import { advanceJelly, JELLY_OVERHANG, jellyScale, jellyStrength, jellyTurnCarry } from '../theme/appearance-jelly';
+import { useLiquidThumb } from './useLiquidThumb';
+import { JELLY_OVERHANG } from '../theme/appearance-jelly';
 import { LensBackdrop } from './LensBackdrop';
 import { AppearanceIcon } from './icons';
 
@@ -43,50 +44,8 @@ export function AppearanceSlider() {
 
   /** 以「档位」为单位的位置（0–2），拖动时是小数，松手吸附成整数 */
   const position = useRef(new Animated.Value(index)).current;
-  const squeeze = useRef(new Animated.Value(0)).current;
-  const shape = useRef({
-    value: 0, velocity: 0, target: 0, peak: 0, peakAt: 0, moveTime: 0, frameTime: 0, frame: 0, dragging: false,
-  }).current;
-  const reducedMotion = useRef(false);
-  useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (mounted) reducedMotion.current = value; });
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => { reducedMotion.current = value; });
-    return () => {
-      mounted = false;
-      subscription.remove();
-      cancelAnimationFrame(shape.frame);
-      shape.frame = 0;
-    };
-  }, [shape]);
-  const animateShape = () => {
-    if (shape.frame) return;
-    shape.frameTime = performance.now();
-    const tick = () => {
-      const now = performance.now();
-      const target = shape.dragging && now - shape.moveTime < 125 && !reducedMotion.current
-        ? Math.max(shape.target, jellyTurnCarry(shape.peak, now - shape.peakAt))
-        : 0;
-      const elapsed = now - shape.frameTime;
-      shape.frameTime = now;
-      const next = advanceJelly(shape.value, shape.velocity, target, elapsed, shape.dragging);
-      shape.value = next.value;
-      shape.velocity = next.velocity;
-      if (target === 0 && Math.abs(shape.value) < 0.001 && Math.abs(shape.velocity) < 0.015) {
-        shape.value = shape.velocity = shape.frame = 0;
-        squeeze.setValue(0);
-        return;
-      }
-      squeeze.setValue(shape.value);
-      shape.frame = requestAnimationFrame(tick);
-    };
-    shape.frame = requestAnimationFrame(tick);
-  };
-  const resetShape = () => {
-    shape.dragging = false;
-    shape.target = shape.peak = 0;
-    animateShape();
-  };
+  const thumb = useLiquidThumb(scale, THUMB_HEIGHT, HEIGHT);
+  const { scaleX, scaleY } = thumb;
   const [dragging, setDragging] = useState(false);
   const indexRef = useRef(index);
   const segmentRef = useRef(scale);
@@ -112,8 +71,7 @@ export function AppearanceSlider() {
     onMoveShouldSetPanResponderCapture: (_event, gesture) => Math.abs(gesture.dx) > 4 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
     onPanResponderGrant: () => {
       position.stopAnimation();
-      shape.dragging = true;
-      shape.target = shape.peak = 0;
+      thumb.begin();
       startRef.current = indexRef.current;
       setDragging(true);
     },
@@ -122,18 +80,12 @@ export function AppearanceSlider() {
       if (!segment) return;
       const next = Math.max(0, Math.min(2, startRef.current + gesture.dx / segment));
       position.setValue(next);
-      shape.target = reducedMotion.current ? 0 : jellyStrength(gesture.vx);
-      shape.moveTime = performance.now();
-      if (shape.target >= jellyTurnCarry(shape.peak, shape.moveTime - shape.peakAt)) {
-        shape.peak = shape.target;
-        shape.peakAt = shape.moveTime;
-      }
-      animateShape();
+      thumb.move(gesture.vx);
     },
     onPanResponderRelease: (_event, gesture) => {
       const segment = segmentRef.current;
       setDragging(false);
-      resetShape();
+      thumb.end();
       if (!segment) { settle(indexRef.current); return; }
       const next = Math.max(0, Math.min(2, Math.round(startRef.current + gesture.dx / segment)));
       if (ITEMS[next].mode !== modeRef.current) setMode(ITEMS[next].mode);
@@ -141,7 +93,7 @@ export function AppearanceSlider() {
     },
     onPanResponderTerminate: () => {
       setDragging(false);
-      resetShape();
+      thumb.end();
       settle(indexRef.current);
     },
   })).current;
@@ -151,10 +103,6 @@ export function AppearanceSlider() {
     outputRange: [0, segmentRef.current, segmentRef.current * 2],
     extrapolate: 'clamp',
   });
-
-  const squashed = jellyScale(scale, HEIGHT - PADDING * 2, HEIGHT);
-  const scaleX = squeeze.interpolate({ inputRange: [-0.24, 0, 1], outputRange: [1.11, 1, squashed.x], extrapolate: 'clamp' });
-  const scaleY = squeeze.interpolate({ inputRange: [-0.24, 0, 1], outputRange: [0.88, 1, squashed.y], extrapolate: 'clamp' });
 
   return <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} {...responder.panHandlers}>
     <View style={styles.track}>

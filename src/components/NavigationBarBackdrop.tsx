@@ -40,9 +40,9 @@ export function NavigationBarBackdrop({ height, bottom = false, fade = FADE }: {
   </View>;
 }
 
-/** 放在消息所在的键盘平面内，玻璃采样的是已经渐隐的消息。 */
-export function ChatBottomFade({ dock, bottom }: { dock: number; bottom: number }) {
-  const { height, fade } = chatFade(dock, bottom);
+/** 放在消息所在的键盘平面内，渐隐起点和玻璃下沿随键盘一起移动。 */
+export function ChatBottomFade({ bottom }: { bottom: number }) {
+  const { height, fade } = chatFade(bottom);
   return <NavigationBarBackdrop height={height} fade={fade} bottom />;
 }
 

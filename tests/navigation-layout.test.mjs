@@ -51,13 +51,13 @@ test('bottom icons close one third of the visible gaps while preserving centered
   }
 });
 
-test('tab selection contrasts with each solid canvas and uses contrasting ink on each ceramic surface', () => {
+test('tab selection contrasts with each solid canvas and uses contrasting ink on glass', () => {
   for (const [mode, colors] of [['light',lightColors],['dark',darkColors]]) {
     const tab = bottomTabColors[mode];
     assert.equal(tab.selectedInk, mode === 'light' ? colors.black : '#ffffff');
-    assert.notEqual(tab.selectedFill, colors.content);
+    assert.notEqual(tab.selectedInk, colors.content);
     assert.equal(tab.idleInk, colors.textSecondary);
-    assert.equal(tab.selectedFill, mode === 'light' ? '#f6f6f8' : '#212226');
+    assert.equal(tab.selectedFill, undefined);
   }
 });
 
@@ -101,6 +101,9 @@ function mountBottomTabs({ defer = false } = {}) {
         addEventListener: (_, listener) => { motionChange = listener; return { remove() {} }; },
       },
     },
+    './LensBackdrop': { LensBackdrop: 'lens' },
+    '../theme/appearance-jelly': { JELLY_OVERHANG: 13 },
+    './useLiquidThumb': { useLiquidThumb: () => ({begin(){}, move(){}, end(){}, scaleX:'sx', scaleY:'sy'}) },
     './Typography': { Text:'text' }, './NavigationBarBackdrop': { NavigationBarBackdrop:'backdrop',NavigationCapsule:'capsule' },
     './icons': { CloudAssetsIcon:'cloud-assets-icon', ProjectTabIcon:'project-icon' },
     './MiBoTabIcon': { MiBoTabIcon:'mibo-icon', miboTabPortrait: style => style ?? 'maid' },
@@ -134,9 +137,12 @@ function mountBottomTabs({ defer = false } = {}) {
       position ??= new mocks['react-native'].Animated.Value(layout.bottomTabs.findIndex(item => item.key === active));
       const tree = exports.BottomTabs({ active, position, onDragWidth, badges:{mibo:103},
         onChange: tab => { requested=tab; changes.push(tab); } });
-      const [pill, slots, overlay] = tree.children[1].children;
+      const [target, pill, overlay] = tree.children[1].children;
+      const [capsule, slots] = target.children.children;
+      assert.equal(target.collapsable, false);
+      assert.equal(pill.children.target, target.ref);
       const badges = overlay.children;
-      return { capsule: tree.children[0].children[1], slots, tabs: Array.from(slots, slot => slot.children), pill, badges,
+      return { capsule, slots, tabs: Array.from(slots, slot => slot.children), pill, badges,
         motion:pill.style[1].transform[0].translateX.value,
         centers:Array.from(slots, slot => slot.style[1].left + slot.style[1].width / 2) };
     },
@@ -154,41 +160,36 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(capsule.style[0].boxShadow,undefined);
   assert.ok(capsule.style[1].left > 0 && capsule.style[1].right > 0);
   assert.deepEqual(tabs.map(tab => tab.accessibilityLabel), ['MiBo','项目','功能']);
-  assert.deepEqual(tabs.map(tab => tab.children.children.type), ['mibo-icon','project-icon','cloud-assets-icon']);
-  for (const [i, tab] of tabs.entries()) {
-    const scale = tab.children.style.transform[0].scale;
-    assert.equal(scale.value, motion);
-    assert.equal(scale.inputRange[1], i);
-    assert.deepEqual(Array.from(scale.outputRange), [1, 0.9, 1]);
-  }
-  assert.equal(pill.style[0].overflow, 'hidden');
+  assert.deepEqual(tabs.map(tab => tab.children.type), ['mibo-icon','project-icon','cloud-assets-icon']);
+  assert.equal(pill.style[1].transform[1].scaleX,'sx');
+  assert.equal(pill.style[1].transform[2].scaleY,'sy');
+  assert.equal(pill.pointerEvents,'none');
   assert.equal(badges[0].children.children, '99+');
   assert.equal(tabs[0].accessibilityState.selected, true);
   assert.equal(pill.style[0].borderRadius, radius.full);
   assert.equal(pill.style[0].width, 58);
   assert.equal(pill.style[0].height, 44);
-  assert.equal(pill.children.type, 'image');
-  assert.equal(pill.children.style.width, 58);
-  assert.equal(pill.children.style.height, 44);
-  assert.equal(pill.style[1].backgroundColor, '#f6f6f8');
-  assert.equal(pill.children.fadeDuration, 0);
+  assert.equal(pill.children.type, 'lens');
+  assert.equal(pill.children.selection,true);
+  assert.equal(pill.children.opticsTheme,'light');
+  assert.equal(pill.children.radius,22);
+  assert.equal(pill.style[1].backgroundColor,undefined);
   assert.ok(slots.every(slot => !slot.style[0].boxShadow));
-  assert.equal(tabs[0].children.children.size, 35);
-  assert.equal(pill.style[1].backgroundColor, bottomTabColors.light.selectedFill);
-  assert.equal(tabs[0].children.children.selected, true);
-  assert.equal(tabs[1].children.children.color, bottomTabColors.light.idleInk);
+  assert.equal(tabs[0].children.size, 35);
+  assert.equal(tabs[0].children.selected, true);
+  assert.equal(tabs[1].children.color, bottomTabColors.light.idleInk);
   assert.equal(motion.x, 0);
   tabs[2].onPress();
   assert.deepEqual(mounted.changes, ['cloud-assets']);
   mounted.render('cloud-assets', 'dark');
   const dark = mounted.render('cloud-assets', 'dark');
   assert.equal(dark.motion, motion);
-  assert.equal(dark.pill.children.type, 'image');
-  assert.equal(dark.tabs[2].children.style.transform[0].scale.value, motion);
-  assert.equal(dark.pill.style[1].backgroundColor, bottomTabColors.dark.selectedFill);
-  assert.equal(dark.tabs[0].children.children.selected, false);
+  assert.equal(dark.pill.children.type, 'lens');
+  assert.equal(dark.pill.children.opticsTheme,'dark');
+  assert.equal(dark.pill.children.selection,true);
+  assert.equal(dark.tabs[0].children.selected, false);
   assert.equal(dark.tabs[2].accessibilityState.selected, true);
-  assert.equal(dark.tabs[2].children.children.color, bottomTabColors.dark.selectedInk);
+  assert.equal(dark.tabs[2].children.color, bottomTabColors.dark.selectedInk);
   assert.equal(mounted.anims.at(-1).toValue, 2);
   assert.ok(mounted.anims.at(-1).damping > 0 && mounted.anims.at(-1).stiffness > 0);
   assert.equal(mounted.anims.at(-1).useNativeDriver, true);
@@ -317,14 +318,11 @@ test('tap during settling exits the drag layout immediately and ignores the old 
   assert.equal(mounted.widths.at(-1), 390);
 });
 
-test('messages fade behind the composer and are gone before the tab capsule, also with the keyboard open', () => {
+test('messages remain visible under the glass and fade only in the gap before navigation or keyboard', () => {
   for (const inset of [0, 32, tabBarHeight]) {
-    for (const dock of [60, 102, 144, 240]) {
-      const {height, fade} = layout.chatFade(dock, inset);
-      assert.equal(height - fade, inset + layout.composerGap);
-      assert.ok(height <= inset + dock);
-      assert.ok(fade >= 48 && fade <= 144);
-    }
+    const { height, fade } = layout.chatFade(inset);
+    assert.equal(height, inset + layout.composerGap);
+    assert.equal(height - fade, inset);
+    assert.equal(fade, 12);
   }
-  assert.equal(layout.chatFade(60, tabBarHeight).height,124);
 });

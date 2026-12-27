@@ -20,6 +20,7 @@ type TabPanOptions = {
   onSelect: (index: number) => void;
   onSettle: (index: number) => void;
   onStart?: () => void;
+  onVelocity?: (vx: number) => void;
   currentPosition?: () => number;
 };
 type Drag = { anchor: number };
@@ -49,9 +50,11 @@ export function useTabPan(position: Animated.Value, options: TabPanOptions) {
       onStart?.();
       position.setValue(tabSlideIndex(centers, anchor));
     },
-    onPanResponderMove: (_, { dx }) => {
+    onPanResponderMove: (_, { dx, vx }) => {
       const session = drag.current;
-      if (session) position.setValue(tabSlideIndex(latest.current.centers, session.anchor + dx));
+      if (!session) return;
+      latest.current.onVelocity?.(vx ?? 0);
+      position.setValue(tabSlideIndex(latest.current.centers, session.anchor + dx));
     },
     onPanResponderRelease: (_, { dx }) => {
       const session = drag.current;

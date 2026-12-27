@@ -85,9 +85,17 @@ test('header groups only visible controls, without an empty pill beside a single
   const groupSizes = props => descendants(Header(props)).filter(n=>n.type?.name==='ActionSurface').map(n=>{
     const surface=n.type(n);
     assert.equal(surface.pointerEvents,'none');
+    if (props.blurTarget) {
+      assert.equal(surface.children.variant,'liquid');
+      assert.equal(surface.children.blurTarget, props.blurTarget);
+      assert.equal(surface.children.intensity,8);
+      assert.equal(surface.children.composerOptics,true);
+      assert.equal(surface.children.sheen,false);
+      assert.equal(surface.children.animatedFill,undefined);
+    }
     return surface.style[1].width;
   });
-  assert.deepEqual(groupSizes({left:jsx('actions',{}),leftSlots:2,right:jsx('call',{}),onOpenSettings:()=>{}}),[84,84]);
+  assert.deepEqual(groupSizes({blurTarget:{current:{}},left:jsx('actions',{}),leftSlots:2,right:jsx('call',{}),onOpenSettings:()=>{}}),[84,84]);
   assert.deepEqual(groupSizes({onBack:()=>{},onOpenSettings:()=>{}}),[38,38]);
   assert.deepEqual(groupSizes({title:'功能',right:jsx('manage',{})}),[38]);
   assert.deepEqual(groupSizes({title:'设置'}),[]);
