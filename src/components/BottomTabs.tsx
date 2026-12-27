@@ -54,6 +54,7 @@ export function BottomTabs({ active, position, miboStyle, onChange, badges, blur
   }), [position, centers[0], centers[1], centers[2]]);
   const [inkIndex, setInkIndex] = useState(currentIndex);
   const inkRef = useRef(currentIndex);
+  const displayedPosition = useRef(currentIndex);
   const measuredWidth = useRef(0);
   const reducedMotion = useRef(false);
   const latest = useRef({ centers, currentIndex });
@@ -68,6 +69,7 @@ export function BottomTabs({ active, position, miboStyle, onChange, badges, blur
 
   const { drag, panHandlers } = useTabPan(position, {
     centers: width > 0 ? centers : [], selected: currentIndex,
+    currentPosition: () => displayedPosition.current,
     onSelect: index => onChange(TABS[index].key), onSettle: settle,
   });
 
@@ -83,6 +85,7 @@ export function BottomTabs({ active, position, miboStyle, onChange, badges, blur
       if (mounted && !changed) reducedMotion.current = value;
     }).catch(() => {});
     const listener = position.addListener(({ value }) => {
+      displayedPosition.current = value;
       const x = tabSlideOffset(latest.current.centers, value);
       const index = latest.current.centers.findIndex((center, i) =>
         Math.abs(center - x) <= (PILL_WIDTH - bottomTabIconSize[TABS[i].key]) / 2 + 2);
@@ -105,6 +108,7 @@ export function BottomTabs({ active, position, miboStyle, onChange, badges, blur
     if (measuredWidth.current !== width) {
       measuredWidth.current = width;
       drag.current = null;
+      displayedPosition.current = currentIndex;
       inkRef.current = currentIndex;
       setInkIndex(currentIndex);
       position.setValue(currentIndex);
@@ -123,7 +127,8 @@ export function BottomTabs({ active, position, miboStyle, onChange, badges, blur
       <NavigationBarBackdrop blurTarget={blurTarget} />
       {width > 0 && <>
         <Animated.View pointerEvents="none" accessibilityElementsHidden testID="bottom-tab-selection"
-          style={[styles.pill, { backgroundColor: palette.selectedFill, transform: [{ translateX }] }]} />
+          style={[styles.pill, { backgroundColor: palette.selectedFill, transform: [{ translateX }] },
+            effectiveMode === 'light' && styles.recess]} />
         {TABS.map((tab, index) => {
           const selected = tab.key === active;
           return <View key={tab.key} style={[styles.tab, { left: centers[index] - touchWidth / 2, width: touchWidth }]}
@@ -161,6 +166,12 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   pressed: { opacity: 0.6 },
   overlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   pill: { position: 'absolute', top: '50%', marginTop: -PILL_HEIGHT / 2, left: -PILL_WIDTH / 2, width: PILL_WIDTH, height: PILL_HEIGHT, borderRadius: radius.full },
+  // 只有移动的选中底片接受内阴影，头像和图标保持在其上方。
+  recess: { boxShadow: [
+    { inset: true, offsetX: 1, offsetY: 1.5, blurRadius: 2, color: colors.recessContact },
+    { inset: true, offsetX: 2.5, offsetY: 3.5, blurRadius: 6, color: colors.recessShade },
+    { inset: true, offsetX: -2, offsetY: -2, blurRadius: 4, color: colors.recessLight },
+  ] },
   badge: { position: 'absolute', top: '50%', transform: [{ translateY: -17 }], minWidth: 18, paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.accent, alignItems: 'center' },
   badgeText: { color: colors.textInverse, fontSize: fontSize.xxs, fontWeight: '700' },
 });

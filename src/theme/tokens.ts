@@ -63,6 +63,9 @@ export const lightColors = {
   settingsActionText: '#fafafa',
   surfaceHover: '#c7c7cf',
   content: '#f2f2f4',
+  recessContact: 'rgba(58,67,83,0.20)',
+  recessShade: 'rgba(72,84,101,0.14)',
+  recessLight: '#ffffff',
   sectionPill: '#28282b',
   sectionInk: '#ffffff',
   card: '#ffffff',
@@ -188,6 +191,9 @@ export const darkColors: ThemeColors = {
   settingsActionText: '#18181a',
   surfaceHover: '#353538',
   content: '#141415',
+  recessContact: 'transparent',
+  recessShade: 'transparent',
+  recessLight: 'transparent',
   sectionPill: '#424247',
   sectionInk: '#ffffff',
   card: '#202022',
@@ -317,7 +323,7 @@ export const miboNeutral = {
 
 // 单色底上用亮度差凸显选中图标，MiBo 线稿在两种主题下均使用黑色。
 export const bottomTabColors = {
-  light: { idleInk: lightColors.textSecondary, selectedInk: lightColors.black, selectedFill: lightColors.selectedRowBg },
+  light: { idleInk: lightColors.textSecondary, selectedInk: lightColors.black, selectedFill: lightColors.elevated },
   dark: { idleInk: darkColors.textSecondary, selectedInk: lightColors.black, selectedFill: darkColors.settingsActionFill },
 } as const;
 

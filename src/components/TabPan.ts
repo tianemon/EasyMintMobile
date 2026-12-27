@@ -20,35 +20,38 @@ type TabPanOptions = {
   onSelect: (index: number) => void;
   onSettle: (index: number) => void;
   onStart?: () => void;
+  currentPosition?: () => number;
 };
-type Drag = { anchor: number; dx: number; ready: boolean };
+type Drag = { anchor: number };
 
 /** A controlled selection: horizontal drags preview a fractional tab, release commits just once. */
 export function useTabPan(position: Animated.Value, options: TabPanOptions) {
   const drag = useRef<Drag | null>(null);
   const latest = useRef(options);
   latest.current = options;
+  // PanResponder 在 grant 时将 dx 清零，保留触发抢占的首段位移。
+  const initialDx = useRef(0);
   const responder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, { dx, dy, numberActiveTouches }) =>
-      latest.current.centers.length > 1 && numberActiveTouches === 1 && Math.abs(dx) > 5 && Math.abs(dx) > Math.abs(dy),
+    onMoveShouldSetPanResponderCapture: (_, { dx, dy, numberActiveTouches }) => {
+      const capture = latest.current.centers.length > 1 && numberActiveTouches === 1 &&
+        Math.abs(dx) > 5 && Math.abs(dx) > Math.abs(dy);
+      initialDx.current = capture ? dx : 0;
+      return capture;
+    },
     onPanResponderGrant: () => {
-      const { centers, selected, onStart } = latest.current;
+      const { centers, selected, onStart, currentPosition } = latest.current;
       if (centers.length < 2) return;
-      const session: Drag = { anchor: centers[selected], dx: 0, ready: false };
-      drag.current = session;
+      // 原生 getValue 回调可能晚于松手。直接从最后一个显示位置接管动画。
+      position.stopAnimation();
+      const anchor = tabSlideOffset(centers, currentPosition?.() ?? selected) + initialDx.current;
+      initialDx.current = 0;
+      drag.current = { anchor };
       onStart?.();
-      position.stopAnimation(index => {
-        if (drag.current !== session) return;
-        session.anchor = tabSlideOffset(latest.current.centers, index);
-        session.ready = true;
-        position.setValue(tabSlideIndex(latest.current.centers, session.anchor + session.dx));
-      });
+      position.setValue(tabSlideIndex(centers, anchor));
     },
     onPanResponderMove: (_, { dx }) => {
       const session = drag.current;
-      if (!session) return;
-      session.dx = dx;
-      if (session.ready) position.setValue(tabSlideIndex(latest.current.centers, session.anchor + dx));
+      if (session) position.setValue(tabSlideIndex(latest.current.centers, session.anchor + dx));
     },
     onPanResponderRelease: (_, { dx }) => {
       const session = drag.current;

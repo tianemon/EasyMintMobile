@@ -134,7 +134,7 @@ function mountBottomTabs() {
 test('bottom nav keeps three accessible targets and one stationary icon per tab with a moving backdrop', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   const mounted = mountBottomTabs();
-  const { tabs, pill, badges, motion, centers } = mounted.render();
+  const { tabs, slots, pill, badges, motion, centers } = mounted.render();
   assert.deepEqual(tabs.map(tab => tab.accessibilityLabel), ['MiBo','项目','功能']);
   assert.deepEqual(tabs.map(tab => tab.children.type), ['mibo-icon','project-icon','cloud-assets-icon']);
   assert.equal(tabs[0].children.style, undefined);
@@ -144,6 +144,9 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(pill.style[0].width, 58);
   assert.equal(pill.style[0].height, 44);
   assert.equal(pill.children, undefined);
+  assert.equal(pill.style[1].backgroundColor, '#ffffff');
+  assert.ok(pill.style[2].boxShadow.every(shadow => shadow.inset));
+  assert.ok(slots.every(slot => !slot.style[0].boxShadow));
   assert.equal(tabs[0].children.size, 35);
   assert.equal(pill.style[1].backgroundColor, bottomTabColors.light.selectedFill);
   assert.equal(tabs[0].children.selected, true);
@@ -154,6 +157,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   mounted.render('cloud-assets', 'dark');
   const dark = mounted.render('cloud-assets', 'dark');
   assert.equal(dark.motion, motion);
+  assert.equal(dark.pill.style[2], false);
   assert.equal(dark.pill.style[1].backgroundColor, bottomTabColors.dark.selectedFill);
   assert.equal(dark.tabs[0].children.selected, false);
   assert.equal(dark.tabs[2].accessibilityState.selected, true);
@@ -177,9 +181,10 @@ test('drag follows the finger both ways, commits once on release and restores on
   assert.equal(pan.onMoveShouldSetPanResponderCapture(null, gesture(8, 20)), false);
   assert.equal(pan.onMoveShouldSetPanResponderCapture(null, gesture(8)), true);
   pan.onPanResponderGrant();
-  pan.onPanResponderMove(null, gesture(25));
+  assert.ok(motion.x > 1);
+  pan.onPanResponderMove(null, gesture(17));
   assert.equal(motion.x, 1 + 25 / (centers[2] - centers[1]));
-  pan.onPanResponderMove(null, gesture(-25));
+  pan.onPanResponderMove(null, gesture(-33));
   assert.ok(Math.abs(motion.x - (1 - 25 / (centers[1] - centers[0]))) < 1e-10);
   assert.deepEqual(mounted.changes, []);
   pan.onPanResponderTerminate();
@@ -197,6 +202,20 @@ test('drag follows the finger both ways, commits once on release and restores on
   const count = mounted.anims.length;
   assert.equal(mounted.render().motion.x, 0);
   assert.equal(mounted.anims.length, count);
+});
+
+test('drag updates before release even when the native animation readback never arrives', () => {
+  const mounted = mountBottomTabs();
+  const { slots, motion, centers } = mounted.render('mibo');
+  motion.stopAnimation = () => {};
+  const pan = slots[0];
+  motion.setValue(0.25);
+  pan.onPanResponderGrant();
+  pan.onPanResponderMove(null, { dx: (centers[1]-centers[0]) / 2 });
+  assert.ok(Math.abs(motion.x - 0.75) < 1e-6);
+  assert.deepEqual(mounted.changes, []);
+  pan.onPanResponderTerminate();
+  assert.equal(motion.x, 0);
 });
 
 test('a page change during a drag cancels the old gesture and restores the shared position', () => {
