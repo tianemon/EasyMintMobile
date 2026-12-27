@@ -74,7 +74,7 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
         <SlidersHorizontal color={colors.textSecondary} size={22} /><Text style={styles.title}>管理扩展</Text>
       </Pressable>}
     </ScrollView>
-    <FloatingHeader topInset={top} title="功能" right={<HeaderAction label="管理扩展" onPress={() => { setError(''); setManage(true); }}>
+    <FloatingHeader solidRight topInset={top} title="功能" right={<HeaderAction label="管理扩展" onPress={() => { setError(''); setManage(true); }}>
       <SlidersHorizontal size={HEADER_ACTION_ICON_SIZE} color={colors.textPrimary} />
     </HeaderAction>} />
     {current?.surface === 'paper' && <MiBoPaperModal mibo={mibo} section={current.id}

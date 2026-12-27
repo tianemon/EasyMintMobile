@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { groupValues, sections, responseKeys, scopedProfiles, settings, blocks, displayValue, setValue } from '../scripts/glass-lab/settings.mjs';
 
-const assets = new URL('../modules/mint-lens/android/src/lab/assets/', import.meta.url);
+const assets = new URL('../modules/mint-lens/android/src/main/assets/', import.meta.url);
 const schema = JSON.parse(readFileSync(new URL('mint-lab.json', assets), 'utf8'));
 const { baseline, limits, read, wire, validate } = settings(schema);
 test('every lab control binds to the shader or native blur', () => {
@@ -13,7 +13,7 @@ test('every lab control binds to the shader or native blur', () => {
   assert.equal(schema.groups.flatMap((g) => g.fields).length, 117);
   assert.deepEqual(validate(baseline), baseline);
   assert.equal(baseline[0].flat, 70);
-  assert.equal(baseline[0].angle, -159.8);
+  assert.equal(baseline[0].angle, -136.6);
   assert.equal(baseline[1].rim, 0);
 });
 test('old em-flat-1 profiles preserve the two themes and use degrees in the lab', () => {
@@ -177,7 +177,8 @@ test('outer response is independent from inner glow and defaults off on old impo
 test('pinned light and dark profiles retain the original independent gains and response', () => {
   assert.deepEqual(baseline.map(p=>[p.blur,p.frost]),[[15,20],[15,20]]);
   const old = baseline.map(({railPull, darkMask, ...saved}) => saved);
-  assert.deepEqual(read({type:'mint-lab-1', profiles:old}), baseline);
+  assert.deepEqual(baseline.map(p=>[p.glassDepth,p.darkMask,p.railPull]),[[2,0,0],[2,15,0]]);
+  assert.deepEqual(read({type:'mint-lab-1', profiles:old}), baseline.map(p=>({...p,darkMask:0})));
   assert.deepEqual(baseline.map(p => [p.lineLevel,p.whiteLine,p.blackLine,p.shadowAdaptive,p.shade]),
     [[100,41,33,1,1],[104,28,51,1,0]]);
   assert.deepEqual(wire(baseline).map(p=>p.whiteLine),[41,28*1.04]);

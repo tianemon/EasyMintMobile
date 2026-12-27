@@ -34,8 +34,8 @@ class LensModule : Module() {
       OnDestroy { LensLab.probeListener = null }
     }
     View(LensView::class) {
-      if (LensLab.enabled) Prop("railHeight") { view: LensView, value: Float -> view.railHeightDp = value }
-      if (LensLab.enabled) Prop("labOutset") { view: LensView, outset: Float -> view.labOutset = outset }
+      Prop("railHeight") { view: LensView, value: Float -> view.railHeightDp = value }
+      Prop("labOutset") { view: LensView, outset: Float -> view.labOutset = outset }
       Prop("freezeSampling") { view: LensView, freeze: Boolean -> view.freezeSampling = freeze }
       Prop("targetTag") { view: LensView, tag: Int? -> view.targetTag = tag }
       Prop("composerOptics") { view: LensView, enabled: Boolean -> view.composerOptics = enabled }
@@ -159,7 +159,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
-    if (LensLab.enabled && Build.VERSION.SDK_INT >= 33) LensLab.watch(this)
+    if (Build.VERSION.SDK_INT >= 33) LensLab.watch(this)
     viewTreeObserver.addOnPreDrawListener(selectionFrame)
   }
 
@@ -196,7 +196,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
     val w = bounds.width()
     val h = bounds.height()
     if (w <= 0f || h <= 0f) return
-    if (LensLab.enabled && labRevision != LensLab.revision) selectionX = Float.NaN
+    if (labRevision != LensLab.revision) selectionX = Float.NaN
     if (selectionX == bounds.left && selectionY == bounds.top && selectionWidth == w && selectionHeight == h) return
     selectionX = bounds.left
     selectionY = bounds.top
@@ -208,10 +208,10 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
     shader.setFloatUniform("origin", selectionX, selectionY)
     shader.setFloatUniform("bottomTab", if (bottomTab) 1f else 0f)
     shader.setFloatUniform("lightGlass", if (opticsTheme == "light") 1f else 0f)
-    val active = if (LensLab.enabled) {
+    val active = run {
       labRevision = LensLab.revision
       LensLab.shader(this, w, h, minOf(w, h) / 2f, opticsTheme == "light", bottomTab, true, false, selectionX, selectionY)
-    } else null
+    }
     target.setRenderEffect(RenderEffect.createRuntimeShaderEffect(active ?: shader, "backdrop"))
   }
 
@@ -220,7 +220,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     if (selection || Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated || width == 0 || height == 0) return
-    val tune = LensLab.enabled && composerOptics && cornerDp > 0f
+    val tune = composerOptics && cornerDp > 0f
     val changed = tune && labRevision != LensLab.revision
     // A converging ray can leave the silhouette. Reserve actual surrounding
     // content for the probe, not a border colour or repeated edge pixels.
@@ -286,7 +286,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
   }
 
   override fun onDetachedFromWindow() {
-    if (LensLab.enabled) LensLab.forget(this)
+    if (Build.VERSION.SDK_INT >= 33) LensLab.forget(this)
     viewTreeObserver.removeOnPreDrawListener(selectionFrame)
     if (Build.VERSION.SDK_INT >= 33) selectionTarget?.setRenderEffect(null)
     selectionTarget = null
@@ -320,10 +320,10 @@ class CastShadeView(context: Context, appContext: AppContext) : ExpoView(context
   private var labRevision = -1
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
-    if (LensLab.enabled && Build.VERSION.SDK_INT >= 33) LensLab.watch(this)
+    if (Build.VERSION.SDK_INT >= 33) LensLab.watch(this)
   }
   override fun onDetachedFromWindow() {
-    if (LensLab.enabled) LensLab.forget(this)
+    if (Build.VERSION.SDK_INT >= 33) LensLab.forget(this)
     super.onDetachedFromWindow()
   }
   var lightGlass = false
@@ -357,11 +357,11 @@ class CastShadeView(context: Context, appContext: AppContext) : ExpoView(context
     val glassWidth = glass?.width?.takeIf { it > 0 }?.toFloat() ?: width.toFloat()
     val glassLeft = if (glass != null && left <= 0) -left.toFloat() else 0f
     if (glassHeight <= 0f) return
-    if (paint.shader == null || (LensLab.enabled && labRevision != LensLab.revision)) {
-      val active = if (LensLab.enabled) {
+    if (paint.shader == null || (labRevision != LensLab.revision)) {
+      val active = run {
         labRevision = LensLab.revision
         LensLab.shader(this, glassWidth, glassHeight, radiusDp * dp, lightGlass, false, false, true, glassLeft, glassTop)
-      } else null
+      }
       paint.shader = active ?: Optics.makeCastShade(glassWidth, glassHeight, radiusDp * dp, dp, glassLeft, glassTop, context, lightGlass)
     }
     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)

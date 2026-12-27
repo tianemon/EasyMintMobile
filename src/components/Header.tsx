@@ -23,6 +23,7 @@ type HeaderProps = {
   leftSlots?: number;
   rightSlots?: number;
   solidSettings?: boolean;
+  solidRight?: boolean;
   blurTarget?: RefObject<ViewInstance | null>;
   freezeBackdrop?: boolean;
   onOpenSettings?: () => void;
@@ -58,7 +59,7 @@ function TitleBacking({ children }: { children: ReactNode }) {
 }
 
 /** 统一页头：左右固定留位，标题不会因一侧多一个操作而偏移。 */
-export function Header({ title, onBack, left, right, leftSlots = 1, rightSlots, solidSettings, blurTarget, freezeBackdrop, onOpenSettings, chatTint, contentHeight = HEADER_HEIGHT }: HeaderProps) {
+export function Header({ title, onBack, left, right, leftSlots = 1, rightSlots, solidSettings, solidRight, blurTarget, freezeBackdrop, onOpenSettings, chatTint, contentHeight = HEADER_HEIGHT }: HeaderProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeHeaderStyles);
   const rightCount = rightSlots ?? (right && onOpenSettings ? 2 : 1);
@@ -80,7 +81,7 @@ export function Header({ title, onBack, left, right, leftSlots = 1, rightSlots, 
           : title}</TitleBacking>}
       </View>
       <View style={[side, styles.headerRight]} pointerEvents="box-none">
-        {rightCount > 0 && !!(right || onOpenSettings) && <ActionSurface end slots={rightCount} chatTint={chatTint} solid={solidSettings && !!onOpenSettings && !right}
+        {rightCount > 0 && !!(right || onOpenSettings) && <ActionSurface end slots={rightCount} chatTint={chatTint} solid={solidRight || (solidSettings && !!onOpenSettings && !right)}
           blurTarget={blurTarget} freezeBackdrop={freezeBackdrop} />}
         {right}
         {onOpenSettings && <HeaderAction label="设置" onPress={onOpenSettings} chatIcon={settingsIcon}

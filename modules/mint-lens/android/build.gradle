@@ -6,9 +6,8 @@ group = 'em.lens'
 version = '1.0.0'
 android {
   namespace 'em.lens'
-  // Only an explicit local lab build includes the ADB channel and tuning shader.
+  // Only an explicit local lab build includes the ADB channel.
   def live = gradle.startParameter.projectProperties.get('emGlassLab') == 'true'
   sourceSets.main.java.srcDir(live ? 'src/lab/java' : 'src/standard/java')
-  if (live) sourceSets.main.assets.srcDir('src/lab/assets')
   defaultConfig { versionName '1.0.0' }
 }

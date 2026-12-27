@@ -119,6 +119,7 @@ test('only Android builds with the new native view replace platform overscroll',
 
 test('the add-device action uses Lucide Scan Square while opening the same pairing scanner', () => {
   const home = readFileSync(new URL('../src/screens/HomeScreen.tsx',import.meta.url),'utf8');
+  assert.match(home, /fabInner: \{ width: listFabSize, height: listFabSize, borderRadius: listFabSize \/ 2,/);
   assert.match(home, /import \{ ScanSquare \} from 'lucide-react-native'/);
   assert.match(home, /<PressableScale accessibilityLabel="添加设备" onPress=\{props\.onAddDevice\}[^>]*>[\s\S]*?<ScanSquare size=\{22\} strokeWidth=\{2\}/);
 });

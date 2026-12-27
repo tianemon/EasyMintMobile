@@ -2,7 +2,7 @@ import { useId } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { Animated, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
-import { GlassShade, hasNativeLens, LensBackdrop, liveGlass } from './LensBackdrop';
+import { GlassShade, hasNativeLens, LensBackdrop, materialGlass } from './LensBackdrop';
 import { SystemGlassBackdrop, useSystemGlass } from './SystemGlass';
 import { BlurView } from 'expo-blur';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -22,7 +22,7 @@ type GlassProps = {
   blur?: boolean;
   freezeBackdrop?: boolean;
   intensity?: number;
-  /** Match the settings thumb’s optical profile while retaining blur. Android only. */
+  /** Android 13+ 的液态玻璃默认使用统一光学参数。 */
   composerOptics?: boolean;
   /** 底栏保留磨砂与半透明填色，边缘使用滑块的折射和色散。 */
   bottomTabBase?: boolean;
@@ -44,7 +44,7 @@ type GlassProps = {
 
 // 原生透镜自行处理光学边缘。磨砂面与低版本回退均不叠加描边。
 export function Glass({
-  children, style, variant = 'frosted', blur = false, freezeBackdrop, intensity = 44, composerOptics = false, bottomTabBase = false, composerCastShade = false, chatSurface = false, radius = 20,
+  children, style, variant = 'frosted', blur = false, freezeBackdrop, intensity = 44, composerOptics = materialGlass && variant === 'liquid', bottomTabBase = false, composerCastShade = false, chatSurface = false, radius = 20,
   fill, animatedFill, blurTarget, elevated = true, contentStyle, sheen = true,
 }: GlassProps) {
   const { colors, effectiveMode } = useTheme();
@@ -59,7 +59,7 @@ export function Glass({
   const background = liquidFallback
     ? systemGlass === 'opaque' ? colors.card : colors.glassFillStrong
     : sharedOptics && blurTarget && hasNativeLens ? "transparent" : fill ?? (variant === 'liquid' ? colors.liquidFill : colors.glassFillStrong);
-  const combined = !!(liveGlass && sharedOptics && blur && blurTarget && hasNativeLens);
+  const combined = !!(materialGlass && sharedOptics && blur && blurTarget && hasNativeLens);
   const backdrop = blur && !nativeGlass && systemGlass !== 'opaque' && (
     <LensBackdrop labOutset={combined ? 26 : undefined}
       bottomTab={bottomTabBase} chatSurface={chatSurface || composerCastShade}

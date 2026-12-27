@@ -1,14 +1,12 @@
 import { uiCopy } from '../components/ui-copy';
-import { useRef } from 'react';
-import { BlurTargetView } from 'expo-blur';
 import { ScanSquare } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientBackground } from '../components/AmbientBackground';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View, Animated } from 'react-native';
 import { Text } from '../components/Typography';
 import { Button } from '../components/Button';
+import { useChromeColor } from '../theme/SettingsThemePaint';
 import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
-import { Glass } from '../components/Glass';
 import { ChevronIcon, iconSize } from '../components/icons';
 import { PressableScale } from '../components/PressableScale';
 import { displayDeviceName } from '../security/credential-store';
@@ -44,8 +42,8 @@ type HomeScreenProps = {
  * 「已连接」。点哪台进哪台的会话；其余设备的连接在后台按需建立（见 App 的 openDevice）。
  */
 export function HomeScreen(props: HomeScreenProps) {
+  const cardFill = useChromeColor('card');
   const insets = useSafeAreaInsets();
-  const blurTarget = useRef<ViewInstance>(null);
   const { devices, activePcId, connection, pairCode, error, bottomInset = tabBarHeight } = props;
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);
@@ -62,14 +60,13 @@ export function HomeScreen(props: HomeScreenProps) {
   }
 
   return <View style={commonStyles.fill}>
-    <BlurTargetView ref={blurTarget} style={commonStyles.fill}>
     <AmbientBackground style={{ bottom: -insets.bottom }} />
     {/* 设备通常只有一两台：卡片**贴着内容**长，不留一整块空面板；
         长列表（会话/项目）才铺平——那是另一种版式，见 SessionsScreen */}
     <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + HEADER_HEIGHT + 6, paddingBottom: listBottomPadding(bottomInset, !!devices.length) }]} showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl progressViewOffset={insets.top + HEADER_HEIGHT} refreshing={props.refreshing} onRefresh={props.onRefresh}
         progressBackgroundColor={colors.card} tintColor={colors.textMuted} colors={[colors.textMuted]} />}>
-      {devices.length ? <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
+      {devices.length ? <Animated.View style={[styles.card, { backgroundColor: cardFill ?? colors.card }]}>
         {devices.map(item => {
           const isActive = item.pcId === activePcId;
           const connected = isActive && connection === 'connected';
@@ -92,7 +89,7 @@ export function HomeScreen(props: HomeScreenProps) {
             <ChevronIcon size={iconSize.nav} color={neutral.textSecondary} />
           </Pressable>;
         })}
-      </Glass> : <View style={styles.empty}>
+      </Animated.View> : <View style={styles.empty}>
         <Text style={styles.emptyTitle}>接续电脑项目</Text>
         <Text style={styles.emptyText}>手机和电脑连同一局域网，扫描电脑「工具箱 → 连接手机」的二维码，即可接续项目会话。</Text>
         <Button label="扫码配对电脑" onPress={props.onAddDevice} />
@@ -103,12 +100,11 @@ export function HomeScreen(props: HomeScreenProps) {
         <Button compact secondary label="连接我的 MiBo" onPress={props.onMiBo} />
       </View>}
     </ScrollView>
-    </BlurTargetView>
-    <FloatingHeader solidSettings title="项目设备" topInset={insets.top} blurTarget={blurTarget} onOpenSettings={props.onOpenSettings} />
+    <FloatingHeader solidSettings title="项目设备" topInset={insets.top} onOpenSettings={props.onOpenSettings} />
     {!!devices.length && <PressableScale accessibilityLabel="添加设备" onPress={props.onAddDevice} style={[styles.fab, { bottom: bottomInset + listFabGap }]}>
-      <Glass variant="liquid" composerOptics radius={listFabSize / 2} blur blurTarget={blurTarget} intensity={8} sheen={false} elevated={false} fill={colors.liquidClearFill} style={styles.fabGlass}>
-        <View style={styles.fabInner}><ScanSquare size={22} strokeWidth={2} color={colors.floatingActionIcon} /></View>
-      </Glass>
+      <Animated.View style={[styles.fabInner, { backgroundColor: cardFill ?? colors.card }]}>
+        <ScanSquare size={22} strokeWidth={2} color={colors.textPrimary} />
+      </Animated.View>
     </PressableScale>}
   </View>;
 }
@@ -116,7 +112,7 @@ export function HomeScreen(props: HomeScreenProps) {
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   // 列表面板：左右各留 12，行内仍用 chatInset，于是正文左沿 = 28（与原型一致）
   content: { paddingHorizontal: chatInset },
-  card: { overflow: 'hidden' },
+  card: { borderRadius: 16, overflow: 'hidden' },
   row: { paddingHorizontal: chatInset, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: space.s3 },
   // 玻璃上的按压反馈用一层薄白光，不要灰底（灰底会把玻璃压脏）
   rowPressed: { backgroundColor: colors.glassPress },
@@ -138,6 +134,5 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   codeHint: { fontSize: fontSize.base, color: colors.textSecondary },
   code: { fontSize: fontSize.display, fontWeight: '800', letterSpacing: 7, color: colors.accent },
   fab: { position: 'absolute', right: 28, width: listFabSize, height: listFabSize },
-  fabGlass: { width: listFabSize, height: listFabSize },
-  fabInner: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  fabInner: { width: listFabSize, height: listFabSize, borderRadius: listFabSize / 2, alignItems: 'center', justifyContent: 'center' },
 });

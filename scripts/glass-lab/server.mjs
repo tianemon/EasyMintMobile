@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { settings, defaultProbe, validateProbe, scopedProfiles } from './settings.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url));
-const schema = JSON.parse(read('../../modules/mint-lens/android/src/lab/assets/mint-lab.json'));
+const schema = JSON.parse(read('../../modules/mint-lens/android/src/main/assets/mint-lab.json'));
 const { baseline, validate, wire, read: importProfile } = settings(schema);
 const sdk =
   process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(homedir(), 'Library', 'Android', 'sdk');
