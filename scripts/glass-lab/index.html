@@ -24,8 +24,10 @@
           >EasyMint
         </div>
         <nav>
-          <button id="load">导入</button><input id="file" type="file" accept=".json" hidden /><button id="export">
-            导出参数
+          <button id="load">
+            <svg aria-hidden="true"><use href="#iUpload"></use></svg>导入</button
+          ><input id="file" type="file" accept=".json" hidden /><button id="export">
+            <svg aria-hidden="true"><use href="#iDownload"></use></svg>导出参数
           </button>
         </nav>
       </header>
@@ -38,36 +40,127 @@
           <button>浅色</button><button>深色</button><button>两者</button>
         </div>
       </section>
-      <div class="panel">
-        <div class="row">
-          <h2>玻璃曲面</h2>
-          <small id="themeNote">手机跟随 App 当前外观</small>
-        </div>
-        <div class="grid" id="shape"></div>
-        <div class="row">
-          <h2>边缘光影</h2>
-          <div class="edge-options">
-            <button id="lines" role="switch" aria-checked="false">上下白边 · 左右黑边<i></i></button>
-            <button id="adaptive" role="switch" aria-checked="false">随背景调光<i></i></button>
-          </div>
-        </div>
-        <div class="grid" id="edges"></div>
-        <div class="footer">
-          <span id="hint">拖动后直接在手机查看。双击滑杆可还原这一项。</span>
-          <div><button id="compare">对照基准</button><button id="reset">恢复基准</button></div>
+      <div class="tools">
+        <div class="info"><span id="hint"></span><small id="themeNote"></small></div>
+        <div class="actions">
+          <button id="compare">
+            <svg aria-hidden="true"><use href="#iSplitSquareHorizontal"></use></svg><span>对照基准</span></button
+          ><button id="reset">
+            <svg aria-hidden="true"><use href="#iRotateCcw"></use></svg><span>恢复基准</span>
+          </button>
         </div>
       </div>
-      <details id="advanced">
-        <summary>精细调节</summary>
-        <div class="row">
-          <select aria-label="参数组" id="group"></select
-          ><button id="layer" role="switch">启用该层<i></i></button>
-        </div>
-        <div class="grid" id="fine"></div>
-        <div class="modes" id="modes"></div>
-      </details>
+      <div id="cards"></div>
+      <template id="template"
+        ><section class="card">
+          <div class="row">
+            <h2></h2>
+            <div class="extras"></div>
+          </div>
+          <div class="master"></div>
+          <details>
+            <summary>
+              精细调节 <svg aria-hidden="true"><use href="#iChevronDown"></use></svg>
+            </summary>
+            <div class="fine"></div>
+          </details></section
+      ></template>
       <div id="msg" role="status" hidden></div>
     </main>
+    <svg style="display: none" aria-hidden="true">
+      <symbol id="iShapes" viewBox="0 0 24 24">
+        <path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"></path>
+        <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+        <circle cx="17.5" cy="17.5" r="3.5"></circle>
+      </symbol>
+      <symbol id="iWaves" viewBox="0 0 24 24">
+        <path d="M2 12q2.5 2 5 0t5 0 5 0 5 0"></path>
+        <path d="M2 19q2.5 2 5 0t5 0 5 0 5 0"></path>
+        <path d="M2 5q2.5 2 5 0t5 0 5 0 5 0"></path>
+      </symbol>
+      <symbol id="iBlend" viewBox="0 0 24 24">
+        <circle cx="15" cy="9" r="7"></circle>
+        <circle cx="9" cy="15" r="7"></circle>
+      </symbol>
+      <symbol id="iContrast" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="M12 18a6 6 0 0 0 0-12z"></path>
+      </symbol>
+      <symbol id="iSun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2"></path>
+        <path d="M12 20v2"></path>
+        <path d="m4.93 4.93 1.41 1.41"></path>
+        <path d="m17.66 17.66 1.41 1.41"></path>
+        <path d="M2 12h2"></path>
+        <path d="M20 12h2"></path>
+        <path d="m6.34 17.66-1.41 1.41"></path>
+        <path d="m19.07 4.93-1.41 1.41"></path>
+      </symbol>
+      <symbol id="iLayers" viewBox="0 0 24 24">
+        <path
+          d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+        ></path>
+        <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path>
+        <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path>
+      </symbol>
+      <symbol id="iScan" viewBox="0 0 24 24">
+        <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+        <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+        <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+        <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+      </symbol>
+      <symbol id="iEclipse" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="M12 2a7 7 0 1 0 10 10"></path>
+      </symbol>
+      <symbol id="iDroplets" viewBox="0 0 24 24">
+        <path
+          d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05"
+        ></path>
+        <path d="M12.56 6.6A11 11 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"></path>
+      </symbol>
+      <symbol id="iSparkles" viewBox="0 0 24 24">
+        <path
+          d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"
+        ></path>
+        <path d="M20 2v4"></path>
+        <path d="M22 4h-4"></path>
+        <circle cx="4" cy="20" r="2"></circle>
+      </symbol>
+      <symbol id="iLightbulb" viewBox="0 0 24 24">
+        <path
+          d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"
+        ></path>
+        <path d="M9 18h6"></path>
+        <path d="M10 22h4"></path>
+      </symbol>
+      <symbol id="iMoon" viewBox="0 0 24 24">
+        <path
+          d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
+        ></path>
+      </symbol>
+      <symbol id="iChevronDown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+      <symbol id="iRotateCcw" viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+        <path d="M3 3v5h5"></path>
+      </symbol>
+      <symbol id="iDownload" viewBox="0 0 24 24">
+        <path d="M12 15V3"></path>
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <path d="m7 10 5 5 5-5"></path>
+      </symbol>
+      <symbol id="iUpload" viewBox="0 0 24 24">
+        <path d="M12 3v12"></path>
+        <path d="m17 8-5-5-5 5"></path>
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+      </symbol>
+      <symbol id="iSplitSquareHorizontal" viewBox="0 0 24 24">
+        <path d="M12 2v20"></path>
+        <path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"></path>
+        <path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3"></path>
+      </symbol>
+    </svg>
     <script type="module" src="client.mjs"></script>
   </body>
 </html>

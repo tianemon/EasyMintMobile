@@ -31,9 +31,9 @@ export function settings(schema) {
   function read(obj) {
     if (obj?.type === 'mint-lab-1') {
       // A first-generation export has no directional edge controls.
-      const keys = ['lines', ...schema.groups.find(g => g.id === 'lines').fields.map(([k]) => k)];
-      const extra = Object.fromEntries(keys.map(k => [k, defaults[k]]));
-      return validate(obj.profiles.map(p => ({ ...extra, ...p })));
+      const keys = ['lines', ...schema.groups.find((g) => g.id === 'lines').fields.map(([k]) => k)];
+      const extra = Object.fromEntries(keys.map((k) => [k, defaults[k]]));
+      return validate(obj.profiles.map((p) => ({ ...extra, ...p })));
     }
     if (obj?.type !== 'em-flat-1') throw Error('请选择玻璃调试台导出的 JSON 文件');
     const { cfg, inversion, profiles } = obj;
@@ -74,4 +74,78 @@ export function settings(schema) {
     return result;
   }
   return { baseline, limits, validate, wire, read };
+}
+
+// One home for each device field. The combined refraction control replaces
+// the two multipliers used by older files, without rewriting them on load.
+export function blocks(schema) {
+  const rest = (id) =>
+    schema.groups
+      .find((g) => g.id === id)
+      .fields.map((f) => f[0])
+      .filter((k) => k !== id + 'Strength');
+  return [
+    {
+      id: 'surface',
+      name: '玻璃形态',
+      icon: 'Shapes',
+      key: 'flat',
+      label: '平面占比',
+      items: ['curvature', 'angle', 'distribution'],
+    },
+    {
+      id: 'bend',
+      name: '折射',
+      icon: 'Waves',
+      key: 'refraction',
+      label: '总倍率',
+      items: ['ior', ...rest('bend')],
+    },
+    { id: 'color', name: '色散', icon: 'Blend', key: 'dispersion', label: '分色强度', items: ['colorWidth'] },
+    { id: 'shade', name: '内部明暗', icon: 'Contrast', key: 'shadeStrength', items: rest('shade') },
+    {
+      id: 'focus',
+      name: '柔光',
+      icon: 'Sun',
+      key: 'focusStrength',
+      items: ['adaptive', 'softClip', ...rest('focus')],
+    },
+    { id: 'contact', name: '接触阴影', icon: 'Layers', key: 'contactStrength', items: rest('contact') },
+    { id: 'lines', name: '边缘细线', icon: 'Scan', key: 'lineLevel', label: '边线浓度', items: rest('lines') },
+    { id: 'rim', name: '边缘反射', icon: 'Eclipse', key: 'rimStrength', items: rest('rim') },
+    { id: 'frosted', name: '磨砂', icon: 'Droplets', key: 'blur', label: '背景模糊', items: ['frost'] },
+    {
+      id: 'highlights',
+      name: '表面高光',
+      icon: 'Sparkles',
+      key: 'shine',
+      label: '反光强度',
+      items: ['box', 'boxStrength', ...rest('box'), 'spark', 'sparkStrength', ...rest('spark')],
+    },
+    { id: 'spill', name: '外部焦散', icon: 'Lightbulb', key: 'spillStrength', items: rest('spill') },
+    { id: 'dark', name: '深色材质', icon: 'Moon', key: 'nightPower', items: ['night', 'invert'], dark: true },
+  ];
+}
+export function displayValue(p, k) {
+  if (k === 'refraction') return +(p.gain * p.bendStrength).toFixed(4);
+  if (k === 'lineLevel') return Math.max(p.whiteLine, p.blackLine);
+  return p[k];
+}
+// Keep sub-control ratios stable across repeated drag events, including a trip through zero.
+const lineRatios = new WeakMap();
+export function setValue(p, k, v) {
+  if (k === 'refraction') {
+    // Keep the original factorization where possible for legacy exports.
+    if (!p.bendStrength || v > 2.2 * p.bendStrength) p.bendStrength = Math.max(1, Math.min(3, v / 2.2));
+    p.gain = Math.min(2.2, v / p.bendStrength);
+  } else if (k === 'lineLevel') {
+    const old = displayValue(p, k);
+    if (!lineRatios.has(p)) lineRatios.set(p, old ? [p.whiteLine / old, p.blackLine / old] : [1, 1]);
+    const [white, black] = lineRatios.get(p);
+    p.whiteLine = Math.round(white * v);
+    p.blackLine = Math.round(black * v);
+  } else {
+    if (k === 'whiteLine' || k === 'blackLine') lineRatios.delete(p);
+    p[k] = v;
+  }
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { settings } from '../scripts/glass-lab/settings.mjs';
+import { settings, blocks, displayValue, setValue } from '../scripts/glass-lab/settings.mjs';
 
 const assets = new URL('../modules/mint-lens/android/src/lab/assets/', import.meta.url);
 const schema = JSON.parse(readFileSync(new URL('mint-lab.json', assets), 'utf8'));
@@ -62,4 +62,34 @@ test('older live exports keep the original appearance until the edge switch is e
   Object.assign(restored[0], {lines:1,whiteLine:72,blackWidth:0.5});
   assert.deepEqual(wire(restored), restored);
   assert.equal(restored[1].lines,0);
+});
+
+test('all lab fields have one home in the card layout', () => {
+  const keys = blocks(schema).flatMap(({ id, key, items }) => [
+    ...(key === 'refraction' ? ['gain', 'bendStrength'] : key === 'lineLevel' ? [] : [key]),
+    ...items,
+    ...(Object.hasOwn(schema.switches, id) ? [id] : []),
+  ]);
+  assert.deepEqual(keys.sort(), [...limits.keys()].sort());
+});
+
+test('refraction combines both legacy gains without changing the other optics', () => {
+  const p = { ...baseline[1], gain: 2.2, bendStrength: 2.71 };
+  assert.equal(displayValue(p, 'refraction'), 5.962);
+  for (const v of [0, 1.56, 6.6, 0.12]) {
+    setValue(p, 'refraction', v);
+    assert.equal(displayValue(p, 'refraction'), v);
+    validate([baseline[0], p]);
+    assert.equal(p.bendEase, baseline[1].bendEase);
+    assert.equal(p.bendPower, baseline[1].bendPower);
+  }
+});
+
+test('edge master preserves proportions through zero and tracks subsequent fine edits', () => {
+  const p = { ...baseline[0], whiteLine: 60, blackLine: 20 };
+  for (const v of [1, 0, 45]) setValue(p, 'lineLevel', v);
+  assert.deepEqual([p.whiteLine, p.blackLine], [45, 15]);
+  setValue(p, 'blackLine', 30);
+  setValue(p, 'lineLevel', 60);
+  assert.deepEqual([p.whiteLine, p.blackLine], [60, 40]);
 });

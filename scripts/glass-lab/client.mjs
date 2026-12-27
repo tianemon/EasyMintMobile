@@ -1,27 +1,25 @@
-import { settings } from './settings.mjs';
+import { settings, blocks, displayValue, setValue } from './settings.mjs';
 const $ = (id) => document.getElementById(id);
 const initial = await (await fetch('/state')).json();
 const { schema } = initial;
-const { baseline, validate, read, limits } = settings(schema);
+const { baseline, validate, read } = settings(schema);
 const labels = ['浅色', '深色', '两者'];
-const notes = {
-  flat: '0% 整体放大，调高后中心逐渐压平',
-  gain: '控制背景的放大与边缘弯折程度',
-  dispersion: '控制彩色边缘的浓度与范围',
-  shadeStrength: '调节内侧暗部的深浅和宽度',
-  focusStrength: '调节柔光的亮度和扩散范围',
-  contactStrength: '调节玻璃外侧的贴合感',
-};
-const names = {
-  flat: '平面占比',
-  gain: '折射',
-  dispersion: '色散',
-  shadeStrength: '内部明暗',
-  focusStrength: '柔光',
-  contactStrength: '阴影',
-};
-const fields = new Map(schema.groups.flatMap((g) => g.fields.map((v) => [v[0], v])));
+const fields = new Map(schema.groups.flatMap((g) => g.fields.map((row) => [row[0], row])));
 fields.set('nightPower', ['nightPower', '深色反光', 0, 2, 0.05, 1, '×']);
+fields.set('refraction', ['refraction', '总倍率', 0, 6.6, 0.01, 2.2, '×']);
+fields.set('lineLevel', ['lineLevel', '边线浓度', 0, 100, 1, 66, '%']);
+const modes = {
+  distribution: ['光影方向', ['方向光', '四周一致', '上下与左右相反']],
+  night: ['深色光影', ['原版', '暗场柔光']],
+  invert: ['深色反转', ['关闭', '明暗', '明暗与折射', '数值镜像']],
+};
+const cards = [],
+  switches = [],
+  selectors = [];
+const isDarkOnly = (k) => ['nightPower', 'night', 'invert'].includes(k);
+const effective = (k) => (isDarkOnly(k) ? profiles[1] : current());
+const editable = (k) => (isDarkOnly(k) ? [profiles[1]] : targets());
+const icon = (k) => '<svg aria-hidden="true"><use href="#i' + k + '"></use></svg>';
 let scope = initial.theme === 'dark' ? 1 : 0,
   profiles = initial.profiles,
   version = initial.target;
@@ -34,8 +32,11 @@ let sending = false,
   conflict = false;
 const current = () => profiles[scope === 2 ? 0 : scope];
 const targets = () => (scope === 2 ? profiles : [current()]);
-const mixed = (k) => scope === 2 && profiles[0][k] !== profiles[1][k];
+const mixed = (k) =>
+  scope === 2 && !isDarkOnly(k) && displayValue(profiles[0], k) !== displayValue(profiles[1], k);
 const controls = [];
+const highlights = new WeakMap();
+const adaptiveLevels = new WeakMap();
 function notice(text) {
   $('msg').textContent = text;
   $('msg').hidden = false;
@@ -117,58 +118,50 @@ function edit(fn) {
   paint();
   sync();
 }
-function set(k, v, macro = false) {
+function assign(k, v, block) {
   edit(() => {
-    for (const t of targets()) {
-      t[k] = v;
-      if (!macro) continue;
-      if (k === 'gain') t.bend = 1;
-      if (k === 'dispersion') t.colorWidth = Math.min(1, 0.4 + 0.6 * v);
-      if (k === 'shadeStrength') {
-        t.shade = 1;
-        t.shadeWidth = Math.min(2.5, 0.7 + 0.3 * v);
-      }
-      if (k === 'focusStrength') {
-        t.focus = 1;
-        t.focusWidth = Math.min(2.5, 0.72 + 0.28 * v);
-        t.focusFade = Math.min(100, Math.round(32 + 10 * v));
-      }
-      if (k === 'contactStrength') {
-        t.contact = 1;
-        t.contactWidth = Math.min(2.5, 0.65 + 0.35 * v);
-        t.contactSoft = 0.85 + 0.15 * v;
-      }
+    const group = block.groups[k];
+    for (const t of editable(k)) {
+      setValue(t, k, v);
+      if (group) t[group] = 1;
+      if (k === 'shine' && !t.box && !t.spark) restoreHighlight(t);
+      if (k === 'nightPower') t.night = 1;
     }
   });
 }
-function slider(parent, k, macro = false) {
-  const [, name, lo, hi, step, def, unit] = fields.get(k);
-  const id = (macro ? 'basic-' : 'detail-') + k;
+function slider(parent, k, block, label) {
+  const [, name, lo, hi, step, , unit] = fields.get(k);
+  const title = label || name;
   const node = document.createElement('div');
   node.className = 'control';
+  const id = 'range-' + k;
   node.innerHTML =
     '<label for="' +
     id +
     '">' +
-    (macro ? names[k] : name) +
+    title +
     '</label><div class="value"><input type="number" aria-label="' +
-    (macro ? names[k] : name) +
+    block.name +
+    ' ' +
+    title +
     '数值"><span>' +
     unit +
     '</span></div><input type="range" id="' +
     id +
-    '">' +
-    (macro ? '<small>' + notes[k] + '</small>' : '');
-  $(parent).append(node);
+    '">';
+  parent.append(node);
   const [n, r] = node.querySelectorAll('input');
-  for (const input of [n, r]) Object.assign(input, { min: lo, max: hi, step });
-  r.oninput = () => set(k, +r.value, macro);
-  r.ondblclick = () => set(k, def, macro);
+  for (const el of [n, r]) Object.assign(el, { min: lo, max: hi, step });
+  r.oninput = () => assign(k, +r.value, block);
+  r.ondblclick = () =>
+    edit(() => {
+      for (const t of editable(k)) resetKey(t, k);
+    });
   n.onchange = () => {
     if (n.value !== '') {
       r.value = n.value;
       n.value = r.value;
-      set(k, +r.value, macro);
+      assign(k, +r.value, block);
     }
   };
   n.onkeydown = (e) => {
@@ -177,80 +170,199 @@ function slider(parent, k, macro = false) {
   n.onblur = paint;
   controls.push({ node, r, n, k, lo, hi });
 }
+function resetKey(t, k) {
+  const source = baseline[profiles.indexOf(t)];
+  const keys =
+    k === 'refraction' ? ['gain', 'bendStrength'] : k === 'lineLevel' ? ['whiteLine', 'blackLine'] : [k];
+  for (const key of keys) setValue(t, key, source[key]);
+}
+function makeSwitch(parent, k, title, withLabel = false) {
+  const el = document.createElement('button');
+  el.id = 'toggle-' + k;
+  el.setAttribute('role', 'switch');
+  el.setAttribute('aria-label', title);
+  el.innerHTML = (withLabel ? title : '') + '<i></i>';
+  el.onclick = () =>
+    edit(() => {
+      const next = mixed(k) || !current()[k] ? 1 : 0;
+      for (const t of targets()) t[k] = next;
+    });
+  parent.append(el);
+  switches.push({ el, k });
+}
+function makeSelect(parent, k) {
+  const [name, opts] = modes[k];
+  const label = document.createElement('label');
+  label.className = 'row selector';
+  label.textContent = name;
+  const select = document.createElement('select');
+  select.id = k;
+  const mixedOption = new Option('两者不同', '');
+  mixedOption.disabled = true;
+  select.add(mixedOption);
+  opts.forEach((n, i) => select.add(new Option(n, i)));
+  label.append(select);
+  parent.append(label);
+  selectors.push({ select, k });
+  select.onchange = () =>
+    edit(() => {
+      for (const t of editable(k)) t[k] = +select.value;
+    });
+}
+function restoreHighlight(t) {
+  const saved = highlights.get(t);
+  if (saved) Object.assign(t, saved);
+  else t.box = 1;
+}
+function makeCard(block) {
+  const { id, name, key, items } = block;
+  const card = $('template').content.firstElementChild.cloneNode(true);
+  block.card = card;
+  card.id = 'card-' + id;
+  card.setAttribute('aria-labelledby', 'title-' + id);
+  const title = card.querySelector('h2');
+  title.id = 'title-' + id;
+  title.innerHTML = icon(block.icon) + name;
+  const extra = card.querySelector('.extras');
+  const body = card.querySelector('.fine');
+  const toggle = Object.hasOwn(schema.switches, id);
+  block.groups = {};
+  if (toggle) {
+    makeSwitch(extra, id, name);
+    block.groups[key] = id;
+  }
+  if (id === 'focus') {
+    const btn = document.createElement('button');
+    btn.id = 'adaptive';
+    btn.textContent = '随背景调光';
+    btn.title = '暂停或恢复当前调光强度';
+    btn.onclick = () =>
+      edit(() => {
+        const enable = targets().some((t) => !t.adaptive);
+        for (const t of targets()) {
+          if (enable) {
+            t.adaptive = t.adaptive || adaptiveLevels.get(t) || 1;
+            t.focus = 1;
+          } else {
+            adaptiveLevels.set(t, t.adaptive);
+            t.adaptive = 0;
+          }
+        }
+      });
+    extra.prepend(btn);
+  }
+  if (id === 'dark') extra.textContent = '仅深色';
+  if (id === 'highlights') {
+    const btn = document.createElement('button');
+    btn.id = 'highlightSwitch';
+    btn.setAttribute('role', 'switch');
+    btn.setAttribute('aria-label', name);
+    btn.innerHTML = '<i></i>';
+    btn.onclick = () =>
+      edit(() => {
+        const enable = targets().some((t) => !t.box && !t.spark);
+        for (const t of targets()) {
+          if (enable) {
+            if (!t.box && !t.spark) restoreHighlight(t);
+          } else {
+            highlights.set(t, { box: t.box, spark: t.spark });
+            t.box = t.spark = 0;
+          }
+        }
+      });
+    extra.append(btn);
+  }
+  slider(card.querySelector('.master'), key, block, block.label);
+  const summary = card.querySelector('summary');
+  summary.setAttribute('aria-label', name + '精细调节');
+  const hint = {
+    bend: '总倍率合并了折射位移和整体强度。',
+    lines: '总调节按白边与黑边当前的比例缩放。',
+    focus: '随背景调光只作用于内侧柔光。',
+    highlights: '反光强度同时控制主反光和点光。',
+    surface: '0% 整体放大，调高后中心逐渐压平。',
+    dark: '只调整深色配置，不切换手机主题。',
+  }[id];
+  if (hint) {
+    const note = document.createElement('small');
+    note.textContent = hint;
+    body.append(note);
+  }
+  let group = toggle ? id : null;
+  for (const k of items) {
+    if (modes[k]) makeSelect(body, k);
+    else if (Object.hasOwn(schema.switches, k)) {
+      group = k;
+      makeSwitch(body, k, k === 'box' ? '主反光' : '点与弧光', true);
+    } else {
+      if (group) block.groups[k] = group;
+      slider(body, k, block, k === 'adaptive' ? '随背景调光强度' : null);
+    }
+  }
+  const reset = document.createElement('button');
+  reset.className = 'local-reset';
+  reset.innerHTML = icon('RotateCcw') + '重置本组';
+  reset.setAttribute('aria-label', '重置' + name);
+  reset.onclick = () =>
+    edit(() => {
+      for (const k of [key, ...items, ...(toggle ? [id] : [])]) for (const t of editable(k)) resetKey(t, k);
+    });
+  body.append(reset);
+  cards.push(block);
+  $('cards').append(card);
+}
 function paint() {
   document
     .querySelectorAll('#themes button')
     .forEach((b, i) => b.setAttribute('aria-pressed', String(scope === i)));
-  for (const { node, r, n, k, lo, hi } of controls) {
-    if (!node.isConnected) continue;
-    const v = k === 'nightPower' ? profiles[1][k] : current()[k];
+  for (const { r, n, k, lo, hi } of controls) {
+    const v = displayValue(effective(k), k);
     r.value = v;
     r.style.setProperty('--fill', (100 * (v - lo)) / (hi - lo) + '%');
     if (document.activeElement !== n) {
       n.placeholder = '不同';
-      n.value = mixed(k) && k !== 'nightPower' ? '' : v;
+      n.value = mixed(k) ? '' : +v.toFixed(4);
     }
   }
-  const g = $('group').value;
-  for (const [id, k] of [
-    ['adaptive', 'adaptive'],
-    ['lines', 'lines'],
-    ['layer', g],
-  ]) {
-    const b = $(id);
-    b.setAttribute('aria-checked', mixed(k) ? 'mixed' : String(!!current()[k]));
-    b.title = mixed(k) ? '两套设置不同' : '';
+  for (const { el, k } of switches) el.setAttribute('aria-checked', mixed(k) ? 'mixed' : String(!!current()[k]));
+  for (const { select, k } of selectors) select.value = mixed(k) ? '' : effective(k)[k];
+  $('adaptive').setAttribute('aria-pressed', mixed('adaptive') ? 'mixed' : String(!!current().adaptive));
+  const highlight = targets().map((t) => !!(t.box || t.spark));
+  $('highlightSwitch').setAttribute(
+    'aria-checked',
+    highlight.every(Boolean) ? 'true' : highlight.some(Boolean) ? 'mixed' : 'false',
+  );
+  for (const { card, id, dark } of cards) {
+    card.hidden = !!dark && scope === 0;
+    const off =
+      id === 'highlights'
+        ? !highlight.some(Boolean)
+        : Object.hasOwn(schema.switches, id) && targets().every((t) => !t[id]);
+    card.classList.toggle('off', off);
   }
-  $('compare').textContent = compare ? '返回调节值' : '对照基准';
+  $('compare').querySelector('span').textContent = compare ? '返回调节值' : '对照基准';
   $('compare').setAttribute('aria-pressed', String(compare));
-  $('reset').textContent = undo ? '撤销恢复' : '恢复基准';
+  $('reset').querySelector('span').textContent = undo ? '撤销恢复' : '恢复基准';
   $('hint').textContent = compare
-    ? '手机正在显示基准。再次点击可返回。'
-    : current().lines
-      ? '上下白边和左右黑边独立于柔光。展开「精细调节」可调整浓度、宽度和圆角渐隐。'
-    : current().adaptive
-      ? '内圈柔光随背景明暗变化，细线和折射保持原样。'
-      : '拖动后直接在手机查看。双击滑杆可还原这一项。';
-  for (const el of $('modes').querySelectorAll('select'))
-    el.value = (el.id === 'distribution' ? current() : profiles[1])[el.id];
+    ? '手机正在显示基准，点击「返回调节值」退出。'
+    : '拖动滑杆实时预览，双击还原单项。';
 }
-for (const k of Object.keys(notes))
-  slider(['flat', 'gain', 'dispersion'].includes(k) ? 'shape' : 'edges', k, true);
-for (const g of schema.groups) $('group').add(new Option(g.title, g.id));
-$('group').value = 'lines';
-$('lines').onclick = () => set('lines', mixed('lines') ? 1 : +!current().lines);
-$('group').onchange = () => {
-  const g = schema.groups.find((a) => a.id === $('group').value);
-  $('layer').hidden = g.id === 'surface';
-  $('fine').replaceChildren();
-  controls.splice(6);
-  for (const [k] of g.fields) slider('fine', k);
-  if (g.id === 'surface') slider('fine', 'nightPower');
-  paint();
-};
-$('layer').onclick = () => {
-  const id = $('group').value;
-  if (id !== 'surface') set(id, +!current()[id]);
-};
-$('adaptive').onclick = () => set('adaptive', current().adaptive ? 0 : 1);
-for (const [id, name, opts] of [
-  ['distribution', '光影方向', ['方向光', '四周一致', '上下与左右相反']],
-  ['night', '深色材质', ['原版', '暗场柔光']],
-  ['invert', '深色反转', ['关闭', '明暗', '明暗与折射', '数值镜像']],
-]) {
-  const label = document.createElement('label');
-  label.textContent = name;
-  const el = document.createElement('select');
-  el.id = id;
-  opts.forEach((n, i) => el.add(new Option(n, i)));
-  label.append(el);
-  $('modes').append(label);
-  el.onchange = () => {
-    if (id === 'distribution') set(id, +el.value);
-    else edit(() => (profiles[1][id] = +el.value));
-  };
-}
-$('group').onchange();
+for (const block of blocks(schema)) makeCard(block);
+// Let each column flow independently when adjacent panels are expanded.
+const resize = new ResizeObserver(() => {
+  const count = Number(getComputedStyle($('cards')).getPropertyValue('--columns'));
+  const rows = Array(count).fill(1);
+  const heights = cards.map(({ card }) => Math.ceil(card.getBoundingClientRect().height) + 16);
+  cards.forEach(({ card }, i) => {
+    if (card.hidden) return;
+    const column = i % count;
+    card.style.gridColumnStart = String(column + 1);
+    card.style.gridRow = rows[column] + ' / span ' + heights[i];
+    rows[column] += heights[i];
+  });
+});
+for (const { card } of cards) resize.observe(card);
+paint();
 document.querySelectorAll('#themes button').forEach(
   (el, i) =>
     (el.onclick = () => {
