@@ -186,7 +186,11 @@ uniform shader backdrop;
       if (castShadeOverlay > 0.5) {
         // Mirror the inset shade. Keep the exterior contact shadow independent.
         if (distance < 0.0) {
-          return castShadeColor(castShadeOpacity(distance, -abs(outward.y)) * composerSpan(v.x));
+          // Start at the silhouette. A delayed inset leaves a bright strip
+          // between the glass edge and the first shaded pixels.
+          float face = composerSpan(v.x) * pow(abs(outward.y), 4.0);
+          float falloff = 1.0 - smoothstep(0.0, 9.0 * pixelScale, -distance);
+          return castShadeColor(0.040 * face * falloff);
         }
         return castShadeColor(castShadeOpacity(distance, outward.y));
       }
@@ -306,22 +310,25 @@ uniform shader backdrop;
         half opacity = half(profile * sideFade * sideStrength);
         color = color * (1.0 - opacity) + half4(gray * opacity, opacity);
 
-        float lowerRim = tunedChatGlass && !composer ? smoothstep(0.0, 0.82, outward.y) : 0.0;
-        float innerWhiteMask = smoothstep(0.0, 0.65, -distance);
-        float topBottom = smoothstep(0.74, 1.0, abs(outward.y)) * composerRimEndFade(v.x, size.x);
-        float featherEdge = topBottom * (1.0 - smoothstep(0.0, 1.5 * pixelScale, depth));
-        float rimPower = mix(composer ? 0.0 : 0.11, 0.29, lightGlass);
-        float linePower = mix(0.0, 0.72, lightGlass) * (1.0 - bottomTab);
-        float rim = horizontalHighlight * linePower * (1.0 - lowerRim * 0.34)
-                    + featherEdge * rimPower * (1.0 - lightGlass * (1.0 - bottomTab));
-        half whiteRim = half(min(rim, 1.0) * innerWhiteMask);
-        color = color * (1.0 - whiteRim) + half4(whiteRim);
+        // Only controls get a white rim. The composer uses inset shading.
+        if (!composer) {
+          float lowerRim = tunedChatGlass ? smoothstep(0.0, 0.82, outward.y) : 0.0;
+          float innerWhiteMask = smoothstep(0.0, 0.65, -distance);
+          float topBottom = smoothstep(0.74, 1.0, abs(outward.y)) * composerRimEndFade(v.x, size.x);
+          float featherEdge = topBottom * (1.0 - smoothstep(0.0, 1.5 * pixelScale, depth));
+          float rimPower = mix(0.11, 0.29, lightGlass);
+          float linePower = mix(0.0, 0.72, lightGlass) * (1.0 - bottomTab);
+          float rim = horizontalHighlight * linePower * (1.0 - lowerRim * 0.34)
+                      + featherEdge * rimPower * (1.0 - lightGlass * (1.0 - bottomTab));
+          half whiteRim = half(min(rim, 1.0) * innerWhiteMask);
+          color = color * (1.0 - whiteRim) + half4(whiteRim);
+        }
 
         // A button has no inset lighting. Both composer themes end the
         // upper and lower bands before they can meet the lateral reflection.
         if (composer) {
           float face = composerSpan(v.x) * horizontalWeight;
-          // Light glass has only the narrow rim. No secondary white band.
+          // The dark theme retains its soft reflection without a hard rim.
           float glowRange = pixelScale * 5.5;
           float glowStrength = mix(0.115, 0.0, lightGlass);
           float innerGlowFade = (1.0 - smoothstep(0.0, glowRange, depth)) *
@@ -333,7 +340,7 @@ uniform shader backdrop;
           color = color * (1.0 - innerGlow) + half4(innerGlow);
           float ramp = clamp(depth / min(6.0 * pixelScale, localWidth), 0.0, 1.0);
           float shoulder = face * 16.0 * ramp * ramp * (1.0 - ramp) * (1.0 - ramp);
-          half shade = half(shoulder * mix(0.014, 0.031, lightGlass));
+          half shade = half(mix(0.014 * shoulder, 0.031 * face * (1.0 - smoothstep(0.0, 1.0, ramp)), lightGlass));
           color.rgb *= half(1.0 - shade);
         }
       } else {
