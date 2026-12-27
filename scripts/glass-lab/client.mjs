@@ -1,7 +1,7 @@
 import {
   sections,
   responseKeys,
-  copyOtherTheme,
+  groupValues,
   isDarkOnly,
   selectedThemes,
   lineLevelField,
@@ -46,7 +46,7 @@ const mixed = (k) =>
   scope === 2 && !isDarkOnly(k) && displayValue(profiles[0], k) !== displayValue(profiles[1], k);
 const controls = [];
 const undo = [null, null];
-const beforeCopy = [null, null];
+const copies = [new Map(), new Map()];
 const indices = () => selectedThemes(scope);
 const highlights = new WeakMap();
 const adaptiveLevels = { focus: new WeakMap(), contact: new WeakMap() };
@@ -177,21 +177,34 @@ function edit(fn) {
     compare = false;
     notice('已返回调节值');
   }
-  for (const i of indices()) undo[i] = beforeCopy[i] = null;
+  for (const i of indices()) undo[i] = null;
   fn();
+  // An edit to a different card must not discard this group's undo.
+  for (const i of indices()) {
+    for (const [id, { applied }] of copies[i]) {
+      if (Object.keys(applied).some(k => profiles[i][k] !== applied[k])) copies[i].delete(id);
+    }
+  }
   paint();
   sync();
 }
-$('copy-theme').onclick = () => {
-  if (scope === 2) return;
-  const saved = beforeCopy[scope];
+function copyGroup(block) {
+  if (scope === 2 || block.dark) return;
+  const history = copies[scope];
+  const saved = history.get(block.id);
   edit(() => {
-    const old = current();
-    profiles[scope] = saved ?? copyOtherTheme(profiles, scope);
-    beforeCopy[scope] = saved ? null : old;
+    if (saved) {
+      Object.assign(current(), saved.before);
+      history.delete(block.id);
+    } else {
+      const before = groupValues(current(), block, schema);
+      const applied = groupValues(profiles[1 - scope], block, schema);
+      history.set(block.id, { before, applied });
+      Object.assign(current(), applied);
+    }
   });
-  notice(saved ? '已撤销复制' : '已从' + labels[1 - scope] + '复制共用参数，深色专属设置保留');
-};
+  notice(block.name + (saved ? '已撤销复制' : '已从' + labels[1 - scope] + '复制'));
+}
 function assign(k, v, block) {
   edit(() => {
     const group = block.groups[k];
@@ -298,6 +311,9 @@ function makeCard(block) {
   const { id, name, key, items } = block;
   const card = $('template').content.firstElementChild.cloneNode(true);
   block.card = card;
+  const copy = card.querySelector('.copy-group');
+  if (block.dark) copy.remove();
+  else copy.onclick = () => copyGroup(block);
   card.id = 'card-' + id;
   card.setAttribute('aria-labelledby', 'title-' + id);
   const title = card.querySelector('h2');
@@ -448,6 +464,17 @@ function paint() {
   );
   for (const { card, id, dark } of cards) {
     card.hidden = !!dark && scope === 0;
+    if (!dark) {
+      const copy = card.querySelector('.copy-group');
+      copy.hidden = scope === 2;
+      if (!copy.hidden) {
+        const label = copies[scope].has(id) ? '撤销复制' : '从' + labels[1 - scope] + '复制';
+        if (copy.textContent !== label) {
+          copy.textContent = label;
+          copy.setAttribute('aria-label', label + ' · ' + card.querySelector('h2').textContent);
+        }
+      }
+    }
     const off =
       id === 'highlights'
         ? !highlight.some(Boolean)
@@ -457,12 +484,6 @@ function paint() {
   $('range-nightPower').closest('.control').hidden = profiles[1].night !== 1;
   $('compare').querySelector('span').textContent = compare ? '返回调节值' : '对照基准';
   $('compare').setAttribute('aria-pressed', String(compare));
-  $('copy-theme').hidden = scope === 2;
-  if (scope !== 2) {
-    const copy = $('copy-theme');
-    copy.textContent = beforeCopy[scope] ? '撤销复制' : '从' + labels[1 - scope] + '复制';
-    copy.title = beforeCopy[scope] ? '恢复复制前的参数' : '只复制共用参数，保留深色专属设置';
-  }
   $('reset').querySelector('span').textContent = indices().every((i) => undo[i]) ? '撤销恢复' : '恢复基准';
   $('load').title = '导入' + labels[scope] + '配置';
   $('reset').title = '仅影响当前编辑范围 · ' + labels[scope];
@@ -540,7 +561,7 @@ $('reset').onclick = () => {
   compare = false;
   const restore = indices().every((i) => undo[i]);
   for (const i of indices()) {
-    beforeCopy[i] = null;
+    copies[i].clear();
     const old = profiles[i];
     profiles[i] = restore ? undo[i] : { ...baseline[i] };
     undo[i] = restore ? null : old;
@@ -568,6 +589,7 @@ $('file').onchange = async (e) => {
     if (requested !== scope) throw Error('编辑范围已切换，请重新导入');
     edit(() => {
       for (const i of indices()) {
+        copies[i].clear();
         profiles[i] = data[i];
       }
     });

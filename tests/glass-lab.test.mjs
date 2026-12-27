@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { copyOtherTheme, sections, responseKeys, scopedProfiles, settings, blocks, displayValue, setValue } from '../scripts/glass-lab/settings.mjs';
+import { groupValues, sections, responseKeys, scopedProfiles, settings, blocks, displayValue, setValue } from '../scripts/glass-lab/settings.mjs';
 
 const assets = new URL('../modules/mint-lens/android/src/lab/assets/', import.meta.url);
 const schema = JSON.parse(readFileSync(new URL('mint-lab.json', assets), 'utf8'));
@@ -183,20 +183,21 @@ test('pinned light and dark profiles retain the original independent gains and r
   assert.deepEqual(wire(baseline).map(p=>p.whiteLine),[41,28*1.04]);
 });
 
-test('copy pulls shared controls into just the selected theme and keeps dark options', () => {
-  const pair = structuredClone(baseline);
-  Object.assign(pair[1], {darkMask:22, night:2, invert:1});
-  const before = structuredClone(pair);
-  for (const i of [0,1]) {
-    const result = copyOtherTheme(pair,i);
-    for (const k of limits.keys()) {
-      const source = ['nightPower','night','invert','darkMask'].includes(k) ? i : 1-i;
-      assert.equal(result[k],pair[source][k],k);
+test('each group copies only its own raw controls and switches in either direction', () => {
+  for (const block of blocks(schema)) {
+    if (block.dark) {
+      assert.throws(() => groupValues(baseline[0],block,schema));
+      continue;
     }
-    result.blur = 1;
-    assert.deepEqual(pair,before);
+    const keys = [...block.items, ...(block.key === 'refraction' ? ['gain','bendStrength'] : [block.key])];
+    if (block.id in schema.switches) keys.push(block.id);
+    for (const i of [0,1]) {
+      const patch = groupValues(baseline[1-i],block,schema);
+      assert.deepEqual(Object.keys(patch).sort(), [...keys].sort());
+      const result = {...baseline[i], ...patch};
+      for (const k of limits.keys()) assert.equal(result[k],baseline[keys.includes(k)?1-i:i][k],k);
+    }
   }
-  assert.throws(()=>copyOtherTheme(pair,2));
 });
 
 test('legacy exports cannot re-enable hidden convergence', () => {

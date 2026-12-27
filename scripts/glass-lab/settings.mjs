@@ -4,11 +4,13 @@ export const lineLevelField = ['lineLevel', '总强度', 0, 200, 1, 100, '%'];
 const darkOnly = ['nightPower', 'night', 'invert', 'darkMask'];
 export const isDarkOnly = (key) => darkOnly.includes(key);
 
-export function copyOtherTheme(profiles, destination) {
-  if (destination !== 0 && destination !== 1) throw Error('请选择一个目标主题');
-  const copied = { ...profiles[1 - destination] };
-  for (const key of darkOnly) copied[key] = profiles[destination][key];
-  return copied;
+// Copy raw fields so the combined multiplier keeps both underlying values.
+export function groupValues(profile, block, schema) {
+  const { key, id, items, dark } = block;
+  if (dark) throw Error('深色材质没有对应的浅色组');
+  const keys = key === 'refraction' ? ['gain', 'bendStrength'] : [key];
+  if (Object.hasOwn(schema.switches, id)) keys.push(id);
+  return Object.fromEntries([...keys, ...items].map(k => [k, profile[k]]));
 }
 
 export function selectedThemes(scope) {

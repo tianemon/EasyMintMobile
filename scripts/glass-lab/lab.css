@@ -841,10 +841,25 @@ header,
   }
 }
 
-@media (max-width: 740px) {
-  .dashboard .seg, .dashboard .actions { grid-column: 1 / -1; }
+.group-actions {
+  position: relative;
 }
-@media (max-width: 420px) {
-  .actions svg { display: none; }
-  .actions button { font-size: 12px; padding-inline: 3px; }
+.group-actions summary {
+  width: fit-content;
+  gap: 6px;
+}
+.copy-group {
+  position: absolute;
+  right: 0;
+  top: 2px;
+  padding: 6px 10px;
+  background: #f1f4f9;
+  color: #475a76;
+  font-size: 12px;
+  line-height: 16px;
+}
+.copy-group:hover,
+.copy-group:focus-visible {
+  background: #dee8fb;
+  color: #234ca1;
 }
