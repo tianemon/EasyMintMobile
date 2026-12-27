@@ -9,6 +9,7 @@ const NativePull = Platform.OS === 'android'
   : null;
 
 // 旧开发包没有新视图时保留系统反馈；iOS 使用自己的 UIScrollView 弹性。
+export const hasChatScrollChain = !!NativePull;
 export const listOverScrollMode = NativePull ? 'never' : undefined;
 
 /** 只包住滚动区域，让标题、输入框和悬浮按钮保持静止。 */

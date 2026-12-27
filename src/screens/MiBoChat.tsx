@@ -17,6 +17,7 @@ import type { GestureResponderEvent, ListRenderItemInfo } from 'react-native';
 import { Fragment } from "react";
 import { PackageButton } from "./MiBoPackageHost";
 import { QuoteMessageAction, ReactionMessageAction, type MessageMenuPoint } from '../components/MiBoMessageActions';
+import { MessageWindow } from '../components/markdown/MessageWindow';
 import { MarkdownView } from '../components/markdown/MarkdownView';
 import { MiBoChatAvatar } from '../components/MiBoChatAvatar';
 import type { MintBotStyle } from '../mibo/types';
@@ -251,11 +252,13 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
             {!!message.reaction && <View pointerEvents="none" style={[styles.reactionBadge, styles.userBubbleBadge]}>
               <Text allowFontScaling={false} accessibilityLabel={name + ' 的表情：' + message.reaction} style={styles.reactionGlyph}>{message.reaction}</Text>
             </View>}
-            {quote}
-            {!!message.text && <MarkdownView variant="mibo" text={message.text} user />}
-            {deliveries.map((file) => <Fragment key={file.id}>{delivery(file)}
-                <PackageButton compact slot="mibo.file.actions" context={{file:{id:file.id,name:deliveryLabel(file.path).name}}}/></Fragment>)}
-            {!!message.issue && <Text style={styles.issue}>{message.issue}</Text>}
+            <MessageWindow gap={4}>
+              {quote}
+              {!!message.text && <MarkdownView variant="mibo" text={message.text} user />}
+              {deliveries.map((file) => <Fragment key={file.id}>{delivery(file)}
+                  <PackageButton compact slot="mibo.file.actions" context={{file:{id:file.id,name:deliveryLabel(file.path).name}}}/></Fragment>)}
+              {!!message.issue && <Text style={styles.issue}>{message.issue}</Text>}
+            </MessageWindow>
           </Pressable>
         )}
         {read && <Text style={styles.readReceipt}>已读</Text>}
@@ -271,15 +274,17 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
       </View>
       <View style={[styles.bubble, styles.replyBubble, !!message.userReaction && [styles.hasReaction, styles.transparentBubble]]}>
         {!!message.userReaction && <BubbleNotch outgoing={false} fill={colors.miboReplyBubbleBg} />}
-        {quote}
         {!!message.userReaction && <View pointerEvents="none" style={[styles.reactionBadge, styles.assistantBubbleBadge]}>
           <Text allowFontScaling={false} accessibilityLabel={'你的表情：' + message.userReaction} style={styles.reactionGlyph}>{message.userReaction}</Text>
         </View>}
-        {!!message.text && <MarkdownView variant="mibo" text={message.text} />}
-        {!!target && !!onOpenChannel && <Button compact secondary label={target.clear ? '核对记录清除范围' : '打开连接设置'}
-          onPress={() => onOpenChannel(target)} />}
-        {deliveries.map((file) => <Fragment key={file.id}>{delivery(file)}
-                <PackageButton compact slot="mibo.file.actions" context={{file:{id:file.id,name:deliveryLabel(file.path).name}}}/></Fragment>)}
+        <MessageWindow gap={4}>
+          {quote}
+          {!!message.text && <MarkdownView variant="mibo" text={message.text} />}
+          {!!target && !!onOpenChannel && <Button compact secondary label={target.clear ? '核对记录清除范围' : '打开连接设置'}
+            onPress={() => onOpenChannel(target)} />}
+          {deliveries.map((file) => <Fragment key={file.id}>{delivery(file)}
+                  <PackageButton compact slot="mibo.file.actions" context={{file:{id:file.id,name:deliveryLabel(file.path).name}}}/></Fragment>)}
+        </MessageWindow>
       </View>
       {(!!message.text || canQuote || !!onReact) && (
         <View style={styles.replyActions}>

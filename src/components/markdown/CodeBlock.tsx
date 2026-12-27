@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Clipboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { MiBoBody, visibleLines } from './MessageWindow';
+import { memo, useContext, useCallback, useEffect, useRef, useState } from 'react';
+import { Clipboard, Platform, Pressable, ScrollView, useWindowDimensions, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import type { ThemeColors } from '../../theme/tokens';
 import { fontSize, radius, space } from '../../theme/tokens';
@@ -36,6 +37,13 @@ export const CodeBlock = memo(function CodeBlock({ language, code, last }: { lan
     timer.current = setTimeout(() => setCopied(false), COPIED_RESET_MS);
   }, [code]);
 
+  const mibo = useContext(MiBoBody);
+  const { fontScale } = useWindowDimensions();
+  const long = mibo && code.split('\n', visibleLines + 1).length > visibleLines;
+  const content = <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroll}
+    contentContainerStyle={styles.scrollContent}>
+    <Text selectable={Platform.OS !== 'android'} style={styles.code}>{code}</Text>
+  </ScrollView>;
   return <View style={[styles.block, last && styles.blockLast]}>
     <View style={styles.header}>
       <Text style={styles.language}>{language}</Text>
@@ -43,10 +51,9 @@ export const CodeBlock = memo(function CodeBlock({ language, code, last }: { lan
         <Text style={styles.copy}>{copied ? '已复制' : '复制'}</Text>
       </Pressable>
     </View>
-    {/* 横向滚动：ScrollView 宽度被气泡约束（气泡 maxWidth 兜底），内容再长也只在块内滚，不撑破气泡 */}
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-      <Text selectable={Platform.OS !== 'android'} style={styles.code}>{code}</Text>
-    </ScrollView>
+    {long ? <ScrollView persistentScrollbar nestedScrollEnabled={false} overScrollMode="never" bounces={false}
+      style={[styles.scroll, { maxHeight: Math.ceil(styles.code.lineHeight * fontScale * visibleLines) + 2 * space.s2 }]}
+      keyboardShouldPersistTaps="handled">{content}</ScrollView> : content}
   </View>;
 });
 

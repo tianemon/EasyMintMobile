@@ -53,7 +53,7 @@ internal class BottomPullGesture(private val slop: Float, private val limit: Flo
   }
 }
 
-/** 旁听触摸，不接管 ScrollView 的手势，也不修改 scrollY 或列表锚点。 */
+/** 常规列表仅观察底部拉伸。倒置会话中，从可滚动内容起手时协调内外位移。 */
 class BottomPullView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   var inverted = false
   var pullEnabled = true
@@ -63,6 +63,7 @@ class BottomPullView(context: Context, appContext: AppContext) : ExpoView(contex
   private val accessibility = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
   private var list: ScrollView? = null
   private var pulling = false
+  private val chatScroll = ChatScrollChain(this)
 
   // 下拉刷新的 FlatList 外面还有 SwipeRefreshLayout，找到第一层纵向列表就停。
   private fun outerList(parent: ViewGroup): ScrollView? {
@@ -75,6 +76,16 @@ class BottomPullView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    if (inverted && event.actionMasked == MotionEvent.ACTION_DOWN && !accessibility.isTouchExplorationEnabled) {
+      outerList(this)?.let { chatScroll.begin(it, event) }
+    }
+    if (inverted && chatScroll.dispatch(event) {
+        val cancel = MotionEvent.obtain(event)
+        cancel.action = MotionEvent.ACTION_CANCEL
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        releasePull()
+      }) return true
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         val motion = if (Build.VERSION.SDK_INT >= 26) ValueAnimator.areAnimatorsEnabled()
@@ -115,6 +126,7 @@ class BottomPullView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   override fun onDetachedFromWindow() {
+    chatScroll.clear()
     list = null
     pulling = false
     animate().cancel()

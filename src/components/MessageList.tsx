@@ -1,4 +1,4 @@
-import { BottomPull, listOverScrollMode } from './BottomPull';
+import { BottomPull, hasChatScrollChain, listOverScrollMode } from './BottomPull';
 import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
@@ -137,11 +137,8 @@ const iosAnchor = { minIndexForVisible: 0, autoscrollToTopThreshold: CHAT_AUTO_F
  * 桌面端一条回合可能跨多条 Pi 消息，按消息逐行渲染会得到「每个工具一张卡、每段话说一遍」的长条。
  *
  * inverted 让 offset=0 天然对应最新消息，避免超长、变高消息下 scrollToEnd 使用平均行高
- * 估算而停在历史中间。内层滚动容器（工具输出、diff、思考正文、长提问）不能把边界剩余位移
- * 交给这个镜像父列表：它们在整个触摸手势期间通知这里关闭父列表 scrollEnabled，并且自身关闭
- * nestedScrollEnabled。内层仍由自己的 ScrollView 正常滚动，滚到边界后剩余位移被丢弃，
- * 手势结束再恢复消息列表，等价于 PC 的 overscroll-behavior: contain。
- *
+ * 估算而停在历史中间。安卓原生容器会反向换算剩余位移并在同一次手势中交给外层。
+ * 没有原生容器时保留原有的手势隔离，避免倒置列表反向跳动。
  * 上翻后显式固定历史消息；Android 贴底时不补偿输入卡的高度变化。
  */
 export const MessageList = memo(function MessageList({ messages, running, tail, askId, statusText, statusIcon, bottomInset = 0, topInset = 0, awayFromBottom, onAwayFromBottomChange, actionsRef }: MessageListProps) {
@@ -159,7 +156,7 @@ export const MessageList = memo(function MessageList({ messages, running, tail, 
     if (askId) listRef.current?.scrollToOffset({ offset: 0, animated: true });
   }, [askId]);
   const [innerScrollGesture, setInnerScrollGesture] = useState(false);
-  const setInnerGesture = useCallback((active: boolean): void => setInnerScrollGesture(active), []);
+  const setInnerGesture = useCallback((active: boolean): void => { if (!hasChatScrollChain) setInnerScrollGesture(active); }, []);
   const renderRow = useCallback(({ item }: ListRenderItemInfo<DisplayRow>) => item.kind === 'turn'
     ? <View style={styles.row}><TurnRow turn={item.turn} onInnerScrollGesture={setInnerGesture} /></View>
     : <MessageRow message={item.message} onInnerScrollGesture={setInnerGesture} />, [setInnerGesture]);

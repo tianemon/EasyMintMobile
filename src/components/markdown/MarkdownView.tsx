@@ -6,6 +6,7 @@ import type { Token, Tokens } from 'marked';
 import type { ThemeColors } from '../../theme/tokens';
 import { chatParagraph, fontSize, miboChatParagraph, radius, space } from '../../theme/tokens';
 import { useTheme, useThemedStyles } from '../../theme/theme-context';
+import { MiBoBody, MessageWindow } from './MessageWindow';
 import { CodeBlock } from './CodeBlock';
 import { Formula, UserInk } from './Formula';
 import { InlineTokens } from './inline';
@@ -97,6 +98,10 @@ function renderBlocks(styles: MarkdownStyles, tokens: Token[], fade: boolean, qu
   return tokens.map((token, index) => renderBlock(styles, token, index, fade && index === last, quote, trim && index === last));
 }
 
+function QuoteBody({ children }: { children: ReactNode }) {
+  return useContext(MiBoBody) ? <MessageWindow>{children}</MessageWindow> : <>{children}</>;
+}
+
 function renderBlock(styles: MarkdownStyles, token: Token, key: number, fade: boolean, quote: boolean, last: boolean): ReactNode {
   // marked 的 Token 联合带 `Tokens.Generic`（type: string），switch 窄不到具体成员——
   // list/table 两处按已确认的 token.type 断言到具体类型
@@ -116,7 +121,7 @@ function renderBlock(styles: MarkdownStyles, token: Token, key: number, fade: bo
       // 围栏代码块在 parse.ts 已摘成独立 Row；这里只会遇到缩进代码块（无语言标识）
       return <CodeBlock key={key} language={languageLabel(token.lang)} code={trimCodeBody(token.text)} />;
     case 'blockquote':
-      return <View key={key} style={styles.quote}>{renderBlocks(styles, blockTokens(token).filter(isVisible), fade, true)}</View>;
+      return <View key={key} style={styles.quote}><QuoteBody>{renderBlocks(styles, blockTokens(token).filter(isVisible), fade, true)}</QuoteBody></View>;
     case 'list':
       return <View key={key} style={styles.list}>{renderListItems(styles, token as Tokens.List, fade, quote)}</View>;
     case 'table':

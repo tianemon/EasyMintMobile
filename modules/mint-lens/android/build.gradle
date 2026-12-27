@@ -11,3 +11,5 @@ android {
   sourceSets.main.java.srcDir(live ? 'src/lab/java' : 'src/standard/java')
   defaultConfig { versionName '1.0.0' }
 }
+
+dependencies { compileOnly("com.facebook.react:react-android") }
