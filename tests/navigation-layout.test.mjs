@@ -101,7 +101,7 @@ function mountBottomTabs({ defer = false } = {}) {
         addEventListener: (_, listener) => { motionChange = listener; return { remove() {} }; },
       },
     },
-    './Typography': { Text:'text' }, './NavigationBarBackdrop': { NavigationBarBackdrop:'backdrop' },
+    './Typography': { Text:'text' }, './NavigationBarBackdrop': { NavigationBarBackdrop:'backdrop',NavigationCapsule:'capsule' },
     './icons': { CloudAssetsIcon:'cloud-assets-icon', ProjectTabIcon:'project-icon' },
     './MiBoTabIcon': { MiBoTabIcon:'mibo-icon', miboTabPortrait: style => style ?? 'maid' },
     'react': {
@@ -136,7 +136,7 @@ function mountBottomTabs({ defer = false } = {}) {
         onChange: tab => { requested=tab; changes.push(tab); } });
       const [pill, slots, overlay] = tree.children[1].children;
       const badges = overlay.children;
-      return { slots, tabs: Array.from(slots, slot => slot.children), pill, badges,
+      return { capsule: tree.children[0].children[1], slots, tabs: Array.from(slots, slot => slot.children), pill, badges,
         motion:pill.style[1].transform[0].translateX.value,
         centers:Array.from(slots, slot => slot.style[1].left + slot.style[1].width / 2) };
     },
@@ -146,7 +146,13 @@ function mountBottomTabs({ defer = false } = {}) {
 test('bottom nav keeps three accessible targets and one stationary icon per tab with a moving backdrop', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   const mounted = mountBottomTabs();
-  const { tabs, slots, pill, badges, motion, centers } = mounted.render();
+  const { tabs, slots, pill, badges, motion, centers, capsule } = mounted.render();
+  assert.equal(capsule.type,'capsule');
+  assert.equal(capsule.style[0].height,layout.tabCapsuleHeight);
+  assert.equal(capsule.style[0].overflow,'hidden');
+  assert.equal(capsule.style[0].borderRadius,radius.full);
+  assert.equal(capsule.style[0].boxShadow,undefined);
+  assert.ok(capsule.style[1].left > 0 && capsule.style[1].right > 0);
   assert.deepEqual(tabs.map(tab => tab.accessibilityLabel), ['MiBo','项目','功能']);
   assert.deepEqual(tabs.map(tab => tab.children.children.type), ['mibo-icon','project-icon','cloud-assets-icon']);
   for (const [i, tab] of tabs.entries()) {

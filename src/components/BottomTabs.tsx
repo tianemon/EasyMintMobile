@@ -5,7 +5,7 @@ import { MiBoTabIcon, miboTabPortrait } from './MiBoTabIcon';
 import type { MintBotStyle } from '../mibo/types';
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { tabSlideOffset, useTabPan } from './TabPan';
-import { NavigationBarBackdrop } from './NavigationBarBackdrop';
+import { NavigationBarBackdrop, NavigationCapsule } from './NavigationBarBackdrop';
 import type { ThemeColors } from '../theme/tokens';
 import { bottomTabs as TABS, bottomTabIconSize, bottomTabPositions, miboTabRightEdge, tabBarHeight, tabBottomGap, tabCapsuleHeight, tabCapsuleInsets } from '../theme/layout';
 import { bottomTabColors, fontSize, radius, space } from '../theme/tokens';
@@ -139,7 +139,7 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
     }}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <NavigationBarBackdrop height={tabBarHeight} bottom />
-        {width > 0 && <View style={[styles.capsule, tabCapsuleInsets(width, centers)]} />}
+        {width > 0 && <NavigationCapsule style={[styles.capsule, tabCapsuleInsets(width, centers)]} />}
       </View>
       {width > 0 && <>
         <Animated.View pointerEvents="none" accessibilityElementsHidden testID="bottom-tab-selection"
@@ -185,7 +185,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: tabBarHeight,
     backgroundColor: 'transparent',
   },
-  capsule: { position: 'absolute', top: 0, height: tabCapsuleHeight, borderRadius: radius.full, backgroundColor: colors.tabSurface },
+  capsule: { position: 'absolute', top: 0, height: tabCapsuleHeight, borderRadius: radius.full, overflow: 'hidden' },
   tab: { position: 'absolute', top: 0, bottom: tabBottomGap, justifyContent: 'center', alignItems: 'center' },
   button: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
