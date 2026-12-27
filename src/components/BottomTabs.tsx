@@ -11,7 +11,7 @@ import { type RefObject, useLayoutEffect, useEffect, useMemo, useRef, useState }
 import { tabSlideOffset, useTabPan } from './TabPan';
 import { NavigationBarBackdrop, NavigationCapsule } from './NavigationBarBackdrop';
 import type { ThemeColors } from '../theme/tokens';
-import { bottomTabs as TABS, bottomTabIconSize, bottomTabPositions, miboTabRightEdge, tabBarHeight, tabBottomGap, tabCapsuleHeight, tabCapsuleInsets, tabEdgeFade } from '../theme/layout';
+import { bottomTabs as TABS, bottomTabIconSize, bottomTabPositions, miboTabRightEdge, tabBarHeight, tabBottomGap, tabCapsuleHeight, tabCapsuleInsets } from '../theme/layout';
 import { bottomTabColors, fontSize, radius, space } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 
@@ -53,7 +53,6 @@ function tabIcon(tab: TabKey, color: string, selected: boolean, miboStyle?: Mint
 export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyle, onChange, badges, onHeightChange }: BottomTabsProps) {
   const styles = useThemedStyles(makeStyles);
   const { bottom: safeBottom } = useSafeAreaInsets();
-  const fade = tabEdgeFade(safeBottom);
   const [width, setWidth] = useState(0);
   const { effectiveMode } = useTheme();
   const palette = bottomTabColors[effectiveMode];
@@ -172,7 +171,7 @@ export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyl
       setWidth(layout.width);
       onHeightChange?.(layout.height);
     }}>
-      <NavigationBarBackdrop height={fade} fade={fade} bottom />
+      <NavigationBarBackdrop bottom />
       {width > 0 && <>
         <View ref={track} collapsable={false} pointerEvents="box-none" style={[styles.opticalTarget, { bottom: safeBottom - OPTICAL_PADDING }]}>
           <View style={styles.track} pointerEvents="box-none">

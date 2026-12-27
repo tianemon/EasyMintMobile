@@ -4,10 +4,9 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { ContentEdgeMask, hasNativeContentEdge } from './ContentEdgeMask';
 import { useChromeColor } from '../theme/SettingsThemePaint';
 import { Glass } from './Glass';
-import { tabCapsuleHeight } from '../theme/layout';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { screenEdgeFade, tabCapsuleHeight } from '../theme/layout';
 import { useTheme } from '../theme/theme-context';
-
-const FADE = 22;
 
 export function NavigationCapsule({ style, blurTarget }: {
   style: StyleProp<ViewStyle>;
@@ -17,25 +16,26 @@ export function NavigationCapsule({ style, blurTarget }: {
   const token = effectiveMode === 'light' ? 'glassFill' : 'glassFillStrong';
   const tint = useChromeColor(token);
   return <View pointerEvents="none" style={style}>
-    <Glass variant="frosted" blur blurTarget={blurTarget} radius={tabCapsuleHeight / 2}
+    <Glass variant="frosted" bottomTabBase blur blurTarget={blurTarget} radius={tabCapsuleHeight / 2}
       fill={colors[token]} animatedFill={tint ?? undefined} elevated={false} sheen={false} style={StyleSheet.absoluteFill} />
   </View>;
 }
 
 /** 只遮住滚动内容。与页面同色，静止时没有一整条顶栏或底栏的色差。 */
-export function NavigationBarBackdrop({ height, bottom = false, fade = FADE }: { height: number; bottom?: boolean; fade?: number }) {
+export function NavigationBarBackdrop({ bottom = false }: { bottom?: boolean }) {
+  const height = screenEdgeFade(useSafeAreaInsets().bottom);
   const { colors } = useTheme();
   const fill = useChromeColor('content') ?? colors.content;
   const id = 'edge' + useId().replace(/[^a-z0-9]/gi, '');
   return <View pointerEvents="none" style={[styles.edge, bottom ? styles.bottom : styles.top, { height }]}>
     {hasNativeContentEdge ?
-      <ContentEdgeMask topInset={bottom ? 1 : 0} bottomInset={bottom ? 0 : 1} fadeWidth={fade - 1}>
+      <ContentEdgeMask topInset={bottom ? 1 : 0} bottomInset={bottom ? 0 : 1} fadeWidth={height - 1}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: fill }]} />
       </ContentEdgeMask> :
       <Svg width="100%" height="100%">
         <Defs>
           <LinearGradient id={id} x1="0" y1={bottom ? '100%' : '0%'} x2="0" y2={bottom ? '0%' : '100%'}>
-            <Stop offset={Math.max(0, 1 - fade / height)} stopColor={colors.content} />
+            <Stop offset="0" stopColor={colors.content} />
             <Stop offset="1" stopColor={colors.content} stopOpacity={0} />
           </LinearGradient>
         </Defs>

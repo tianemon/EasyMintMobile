@@ -15,9 +15,9 @@ export const tabBottomGap = 12;
 export const tabBarHeight = tabCapsuleHeight + tabBottomGap;
 export const composerGap = 12;
 
-// 渐隐仅在胶囊下方，安全区变高时也不铺一整块纯色。
-export function tabEdgeFade(safeBottom: number) {
-  return Math.min(24, tabBottomGap + safeBottom);
+// 上下沿使用同一距离，以底部间距和安全区计算，避免系统栏高度不同造成不对称。
+export function screenEdgeFade(safeBottom: number) {
+  return 2 * Math.min(24, tabBottomGap + safeBottom);
 }
 
 /** 按最外两个图标中心定位，滑块两端各留 3dp，窄屏和分屏不超出可用宽度。 */

@@ -100,6 +100,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
     set(value) {
       if (field == value) return
       field = value
+      if (!selection) configuredWidth = 0
       selectionX = Float.NaN
       invalidate()
     }
@@ -213,7 +214,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
       }
       if (configuredWidth != width || configuredHeight != height || configuredRadius != cornerDp) {
         Optics.applyToNode(node, width, height, cornerDp * resources.displayMetrics.density,
-          resources.displayMetrics.density, context, composerOptics, opticsTheme == "light", composerContour, chatSurface)
+          resources.displayMetrics.density, context, composerOptics, opticsTheme == "light", composerContour, chatSurface, bottomTab)
         configuredWidth = width
         configuredHeight = height
         configuredRadius = cornerDp
@@ -372,13 +373,14 @@ private object Optics {
   }
 
   fun applyToNode(node: RenderNode, width: Int, height: Int, radius: Float, dp: Float,
-    context: Context, sharedOptics: Boolean, lightTheme: Boolean, composerContour: Boolean, chatSurface: Boolean) {
+    context: Context, sharedOptics: Boolean, lightTheme: Boolean, composerContour: Boolean, chatSurface: Boolean, bottomTab: Boolean) {
     val shader = makeShader(width, height, radius, dp, context, false, sharedOptics)
+    shader.setFloatUniform("bottomTab", if (bottomTab) 1f else 0f)
     shader.setFloatUniform("chatSurface", if (chatSurface) 1f else 0f)
     shader.setFloatUniform("lightGlass", if (sharedOptics && lightTheme) 1f else 0f)
     shader.setFloatUniform("composerContour", if (sharedOptics && composerContour) 1f else 0f)
     val lens = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
-    val blurRadius = if (radius < 1f) 8 * dp else requireNotNull(preset).getDouble("blur").toFloat() * dp
+    val blurRadius = if (radius < 1f || bottomTab) 8 * dp else requireNotNull(preset).getDouble("blur").toFloat() * dp
     val blur = RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
     node.setRenderEffect(RenderEffect.createChainEffect(lens, blur))
   }

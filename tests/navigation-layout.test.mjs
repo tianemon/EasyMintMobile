@@ -145,8 +145,7 @@ function mountBottomTabs({ defer = false } = {}) {
       const [capsule, rest, slots] = target.children.children;
       assert.equal(target.collapsable, false);
       assert.equal(tree.style[1].height, tabBarHeight + 18);
-      assert.equal(tree.children[0].height, 24);
-      assert.equal(tree.children[0].fade, 24);
+      assert.equal(tree.children[0].bottom, true);
       assert.equal(overlay.style[1].bottom, 18 + layout.tabBottomGap);
       if (pill.children) assert.equal(pill.children.target, target.ref);
       const badges = overlay.children;
@@ -340,11 +339,10 @@ test('tap during settling exits the drag layout immediately and ignores the old 
   assert.equal(mounted.widths.at(-1), 390);
 });
 
-test('only the screen edge below the frosted capsule fades across gesture and button insets', () => {
+test('screen fade doubles the previous distance across gesture and button insets', () => {
   for (const inset of [0, 8, 18, 32, 48]) {
-    const fade = layout.tabEdgeFade(inset);
-    assert.ok(fade > 0 && fade <= 24);
-    assert.ok(tabBarHeight + inset - fade >= layout.tabCapsuleHeight);
+    const fade = layout.screenEdgeFade(inset);
+    assert.equal(fade, 2 * Math.min(24, 12 + inset));
   }
   for (const screen of ['MiBoScreen', 'ChatScreen']) {
     const source = readFileSync(new URL(`../src/screens/${screen}.tsx`, import.meta.url), 'utf8');

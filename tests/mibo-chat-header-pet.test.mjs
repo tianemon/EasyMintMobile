@@ -20,7 +20,16 @@ function load(file, modules) {
   return main.exports;
 }
 
-test('only the status inset fades, independently of button height and title', () => {
+test('top and bottom fades mirror each other independently of button height and title', () => {
+  const { NavigationBarBackdrop } = load('NavigationBarBackdrop', {
+    'react': { useId: () => 'edge' },
+    'react-native': { StyleSheet: { create: x => x }, View: 'view', Animated: { View: 'solid' } },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 27, bottom: 18 }) },
+    '../theme/layout': { screenEdgeFade: bottom => bottom === 18 ? 48 : 0 },
+    './ContentEdgeMask': { hasNativeContentEdge: true, ContentEdgeMask: 'mask' },
+    '../theme/SettingsThemePaint': { useChromeColor: () => null },
+    '../theme/theme-context': { useTheme: () => ({colors:{}}) },
+  });
   const { Header, FloatingHeader } = load('Header', {
     'react-native': { StyleSheet: { create: x => x }, View: 'view', Animated: { View: 'solid' } },
     './Typography': { Text: 'text' },
@@ -32,8 +41,14 @@ test('only the status inset fades, independently of button height and title', ()
   for (const height of [undefined, 68]) {
     const row = FloatingHeader({ topInset: 27, contentHeight: height, title: pet });
     const [glass, header] = row.children;
-    assert.equal(glass.height, 27);
-    assert.equal(glass.fade, 27);
+    const top = NavigationBarBackdrop(glass);
+    const bottom = NavigationBarBackdrop({bottom:true});
+    assert.equal(top.style.at(-1).height, 48);
+    assert.equal(bottom.style.at(-1).height, 48);
+    assert.equal(top.children.fadeWidth, 47);
+    assert.equal(top.children.fadeWidth, bottom.children.fadeWidth);
+    assert.equal(top.children.topInset, bottom.children.bottomInset);
+    assert.equal(top.children.bottomInset, bottom.children.topInset);
     const rendered = Header(header);
     assert.equal(rendered.style.at(-1).height, height ?? 44);
     assert.equal(descendants(rendered).filter(n => n.type === 'pet').length, 1);

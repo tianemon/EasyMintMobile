@@ -24,6 +24,8 @@ type GlassProps = {
   intensity?: number;
   /** Match the settings thumb’s optical profile while retaining blur. Android only. */
   composerOptics?: boolean;
+  /** 底栏保留磨砂与半透明填色，边缘使用滑块的折射和色散。 */
+  bottomTabBase?: boolean;
   /** The appearance thumb’s soft shadow, for light Android chat input cards only. */
   composerCastShade?: boolean;
   chatSurface?: boolean;
@@ -42,7 +44,7 @@ type GlassProps = {
 
 // 原生透镜自行处理光学边缘。磨砂面与低版本回退均不叠加描边。
 export function Glass({
-  children, style, variant = 'frosted', blur = false, freezeBackdrop, intensity = 44, composerOptics = false, composerCastShade = false, chatSurface = false, radius = 20,
+  children, style, variant = 'frosted', blur = false, freezeBackdrop, intensity = 44, composerOptics = false, bottomTabBase = false, composerCastShade = false, chatSurface = false, radius = 20,
   fill, animatedFill, blurTarget, elevated = true, contentStyle, sheen = true,
 }: GlassProps) {
   const { colors, effectiveMode } = useTheme();
@@ -73,7 +75,11 @@ export function Glass({
     <View style={[styles.clip, { borderRadius: radius }]}>
       {/* 材质层都不接触摸 */}
       {nativeGlass && <SystemGlassBackdrop radius={radius} colorScheme={effectiveMode} />}
-      {blur && !nativeGlass && systemGlass !== 'opaque' && <LensBackdrop chatSurface={chatSurface || composerCastShade} radius={liquidDecorations ? radius : 0} target={blurTarget} freezeSampling={freezeBackdrop} composerOptics={sharedOptics} composerContour={composerCastShade} opticsTheme={sharedOptics ? effectiveMode : undefined}>
+      {blur && !nativeGlass && systemGlass !== 'opaque' && <LensBackdrop
+        bottomTab={bottomTabBase} chatSurface={chatSurface || composerCastShade}
+        radius={liquidDecorations || bottomTabBase ? radius : 0} target={blurTarget} freezeSampling={freezeBackdrop}
+        composerOptics={sharedOptics || bottomTabBase} composerContour={composerCastShade}
+        opticsTheme={sharedOptics || bottomTabBase ? effectiveMode : undefined}>
         <BlurView pointerEvents="none" tint={tint} intensity={liquidFallback ? 44 : intensity} blurTarget={blurTarget}
           blurMethod="dimezisBlurViewSdk31Plus" style={StyleSheet.absoluteFill} />
       </LensBackdrop>}

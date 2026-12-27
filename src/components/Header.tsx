@@ -110,10 +110,8 @@ export function FloatingHeader({ topInset, blurTarget, below, freezeBackdrop, ..
   topInset: number;
   below?: ReactNode;
 }) {
-  // 通知栏以内才渐隐。横屏或隐藏系统栏时只保留一小段边缘过渡。
-  const fade = topInset > 0 ? topInset : 16;
   return <View pointerEvents="box-none" style={[actionStyles.floating, { paddingTop: topInset }]}>
-    <NavigationBarBackdrop height={fade} fade={fade} />
+    <NavigationBarBackdrop />
     <Header {...header} blurTarget={blurTarget} freezeBackdrop={freezeBackdrop} />
     {below}
   </View>;

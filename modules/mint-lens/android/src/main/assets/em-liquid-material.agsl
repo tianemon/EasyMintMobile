@@ -175,7 +175,7 @@ uniform shader backdrop;
       float dispersionWidth = sharedOptics > 0.5 ? baseEdgeWidth(p) * 1.50 : localWidth;
       // Narrow only the RGB fringe. Keep the full neutral refraction footprint.
       if (bottomTab > 0.5) dispersionWidth *= 0.5;
-      bool tunedChatGlass = composerContour > 0.5 || selection > 0.5;
+      bool tunedChatGlass = composerContour > 0.5 || selection > 0.5 || bottomTab > 0.5;
       bool softEdges = sharedOptics > 0.5 && (lightGlass < 0.5 || bottomTab > 0.5);
       bool tunedLightRim = lightGlass > 0.5 && tunedChatGlass && !softEdges;
       float castShade = selection > 0.5 && tunedLightRim ? castShadeOpacity(distance, outward.y) : 0.0;
@@ -254,6 +254,10 @@ uniform shader backdrop;
       color.rgb += half(shoulder) * mix(half3(1.0), environment, half(0.55)) * color.a;
 
       }
+
+      // The frosted base shares the thumb's ray paths. Its rounded clip
+      // supplies the silhouette, without painted rims or press animation.
+      if (bottomTab > 0.5 && selection < 0.5) return color;
 
       // Sub-pixel dark contour on the two lateral edges, fading around the corners.
       color = tintLightGlass(color);
