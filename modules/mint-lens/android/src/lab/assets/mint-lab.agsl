@@ -37,7 +37,7 @@ float2 exterior(float r,float2 uv,float along,float px,float night){
 }
 
 // Return a transfer function A * sampledRGB + B and a cool tint coefficient.
-float3 optics(float2 rc,float2 uv,float px,float night,float softGain){
+float3 optics(float2 rc,float2 uv,float px,float night,float softGain,float horizontal){
   float r=rc.x;
   float2 v=r*uv;
   float shadeK=@shade*@shadeStrength*envelope(rc,@shadeFade,@shadeFall,@shadeEnds);
@@ -55,8 +55,11 @@ float3 optics(float2 rc,float2 uv,float px,float night,float softGain){
   float xx=f.x*f.x;
   float lower=@focusBody*g(f.x,.78)*g(f.y-.60,.42);
   float broad=@focusBroad*eg(f.y-.655+.35*xx,.205,px)*g(f.x,.68)*smoothstep(.02,.4,f.y);
-  float beam=@focusBeam*eg(f.y-.795+.48*xx+.17*xx*xx,.064,px)*g(f.x,.53)*smoothstep(.12,.52,f.y);
-  float fine=@focusFine*eg(f.y-.871+.51*xx,.018,px)*g(f.x-.045,.38)*smoothstep(.28,.75,f.y);
+  // Spread the two narrow caustics over the horizontal bevel, conserving
+  // their integrated energy. At the sides the footprint stays unchanged.
+  float focusPx=sqrt(px*px+.145*.145*horizontal);
+  float beam=@focusBeam*eg(f.y-.795+.48*xx+.17*xx*xx,.064,focusPx)*g(f.x,.53)*smoothstep(.12,.52,f.y);
+  float fine=@focusFine*eg(f.y-.871+.51*xx,.018,focusPx)*g(f.x-.045,.38)*smoothstep(.28,.75,f.y);
   float rr=r+@rimShift*.01;
   float q=sat(rr);
   float fresnel=@rimFresnel*(.0204+.9796*pow(1.0-sqrt(max(0.0,1.0-q*q)),@rimPower));
@@ -180,30 +183,42 @@ half4 main(float2 coord){
   }
   if(flags.y<.5||lens){
     float2 rc=float2(r,along);
+    float horizontal=n.y*n.y;
+    float topFace=smoothstep(.0,1.,horizontal);
     float softGain=localGlow(p,n,r,band);
-    float3 ab=optics(rc,weight>=1.0?-axis:axis,px,night,softGain);
-    if(weight>0.0&&weight<1.0)ab=mix(ab,optics(rc,-axis,px,night,softGain),weight);
+    float3 ab=optics(rc,weight>=1.0?-axis:axis,px,night,softGain,topFace);
+    if(weight>0.0&&weight<1.0)ab=mix(ab,optics(rc,-axis,px,night,softGain,topFace),weight);
     float3 add=float3(ab.y)+float3(0.0,.76,1.65)/255.0*ab.z;
     if(flip)add=float3(1.0-ab.x)-add;
     float3 base=float3(col.rgb);
     float3 delta=base*(ab.x-1.0)+add;
     float3 lift=max(float3(0.0),delta);
     float3 room=max(float3(.0001),1.0-base);
-    float3 rgb=base+delta-@softClip*lift*lift/(room+lift);
+    // Compress only the positive horizontal contribution before it can
+    // clip into a white plateau. Taper it into the flat face with zero slope.
+    float3 manual=lift-@softClip*lift*lift/(room+lift);
+    float3 soft=lift*room/(room+lift*(1.0+@softClip));
+    float tail=1.0-smoothstep(.06,.94,depth);
+    float3 rgb=base+min(delta,float3(0.0))+mix(manual,soft*tail,topFace);
     // A fixed face finish replaces the old lip, rather than stacking white
     // on top of a dark Fresnel rim. The unfaded normal chooses the two axes.
     float edgeAlpha=0.0;
     if(@lines>.5){
-      float horizontal=n.y*n.y;
-      float widthPx=mix(@blackWidth,@whiteWidth,horizontal)*density;
-      float coverage=1.0-smoothstep(max(0.0,widthPx-.65),widthPx+.65,-dist);
-      float taperEdge=@lineFade*.01;
-      float pair=smoothstep(.0,.5,abs(horizontal-.5));
-      float fade=mix(1.0,pair,taperEdge);
+      // Use a common *fraction* of the face's own contrast. Mixing black
+      // into white before fading made the two faces cancel at different angles.
       float white=horizontal*@whiteLine*.01;
       float black=(1.0-horizontal)*@blackLine*.01;
-      edgeAlpha=fade*(white+black);
-      float3 line=base*(1.0-edgeAlpha)+float3(fade*white);
+      float widthPx=mix(@blackWidth,@whiteWidth,horizontal)*density;
+      if(@lineFade>0.0){
+        float axis=2.0*horizontal-1.0;
+        float fade=smoothstep(0.0,max(.06,@lineFade*.01),abs(axis));
+        white=axis>0.0?fade*@whiteLine*.01:0.0;
+        black=axis<0.0?fade*@blackLine*.01:0.0;
+        widthPx=mix(widthPx,(axis>0.0?@whiteWidth:@blackWidth)*density,fade);
+      }
+      float coverage=1.0-smoothstep(max(0.0,widthPx-.65),widthPx+.65,-dist);
+      edgeAlpha=white+black;
+      float3 line=base*(1.0-edgeAlpha)+float3(white);
       rgb=mix(rgb,line,coverage);
       edgeAlpha*=coverage;
     }
