@@ -34,6 +34,7 @@ class LensModule : Module() {
       OnDestroy { LensLab.probeListener = null }
     }
     View(LensView::class) {
+      if (LensLab.enabled) Prop("railHeight") { view: LensView, value: Float -> view.railHeightDp = value }
       if (LensLab.enabled) Prop("labOutset") { view: LensView, outset: Float -> view.labOutset = outset }
       Prop("freezeSampling") { view: LensView, freeze: Boolean -> view.freezeSampling = freeze }
       Prop("targetTag") { view: LensView, tag: Int? -> view.targetTag = tag }
@@ -92,6 +93,8 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
   private val targetLocation = IntArray(2)
   private val ownLocation = IntArray(2)
   private var sourceNode: RenderNode? = null
+  var railHeightDp = 0f
+    set(value) { field = value; selectionX = Float.NaN; invalidate() }
   var labOutset = 0f
     set(value) {
       if (field == value) return

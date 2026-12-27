@@ -71,10 +71,16 @@ internal object LensLab {
       fields.add(Field(r.getString(0),r.getDouble(1).toFloat(),r.getDouble(2).toFloat(),r.getDouble(3).toFloat()))
     }
     val reference = schema.getJSONArray("reference")
-    profiles = Array(2) { theme -> FloatArray(fields.size) { i ->
-      val f = fields[i]
-      reference.getJSONObject(theme).optDouble(f.name, f.initial.toDouble()).toFloat()
-    } }
+    profiles = Array(2) { theme ->
+      val saved = reference.getJSONObject(theme)
+      val level = saved.optDouble("lineLevel", 100.0) / 100.0
+      FloatArray(fields.size) { i ->
+        val f = fields[i]
+        val value = saved.optDouble(f.name, f.initial.toDouble())
+        // Match the controller's wire format on cold start without a PC.
+        (if (f.name == "whiteLine" || f.name == "blackLine") minOf(100.0, value * level) else value).toFloat()
+      }
+    }
     // Resolve fixed offsets from the packaged schema, never from the connection.
     val slots = fields.mapIndexed { i, f -> f.name to i }.toMap()
     source = "uniform float knobs[" + fields.size + "];\n" +
@@ -192,6 +198,8 @@ internal object LensLab {
         else -> 0f
       }
       shader.setFloatUniform("flags",if (light) 0f else 1f,if (base) 1f else 0f,if (selection) 1f else 0f,pass)
+      val rail = if (selection && view is LensView) view.railHeightDp else 0f
+      shader.setFloatUniform("railHalf",rail * view.resources.displayMetrics.density * .5f)
       shader.setFloatUniform("density",view.resources.displayMetrics.density)
       if (!shade) {
         themes[view] = light

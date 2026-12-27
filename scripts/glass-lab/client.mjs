@@ -1,6 +1,7 @@
 import {
   sections,
   responseKeys,
+  maskedDark,
   selectedThemes,
   lineLevelField,
   applyExample,
@@ -21,13 +22,13 @@ fields.set('lineLevel', lineLevelField);
 const modes = {
   gatherRound: ['作用范围', ['全部玻璃', '仅圆形']],
   distribution: ['光影方向', ['方向光', '四周一致', '上下与左右相反']],
-  night: ['深色光影', ['原版', '暗场柔光']],
+  night: ['深色光影', ['原版', '暗场柔光', '浅色光路']],
   invert: ['深色反转', ['关闭', '明暗', '明暗与折射', '数值镜像']],
 };
 const cards = [],
   switches = [],
   selectors = [];
-const isDarkOnly = (k) => ['nightPower', 'night', 'invert'].includes(k);
+const isDarkOnly = (k) => ['nightPower', 'night', 'invert', 'darkMask'].includes(k);
 const effective = (k) => (isDarkOnly(k) ? profiles[1] : current());
 const editable = (k) => (isDarkOnly(k) ? [profiles[1]] : targets());
 const icon = (k) => '<svg aria-hidden="true"><use href="#i' + k + '"></use></svg>';
@@ -202,6 +203,15 @@ function useExample(name) {
   );
 }
 for (const name of ['fan', 'gather', 'split', 'faces']) $('try-' + name).onclick = () => useExample(name);
+$('try-mask').onclick = () => {
+  if (scope !== 1) return;
+  previousExample[1] ??= { profile: { ...profiles[1] }, probe: { ...probe } };
+  edit(() => {
+    profiles[1] = maskedDark(profiles[0], profiles[1].darkMask || 18);
+  });
+  showCategory('finish');
+  notice('已复制当前浅色参数，深色蒙版可单独调节');
+};
 $('returnExample').onclick = () => {
   edit(() => {
     for (const i of indices()) {
@@ -219,7 +229,7 @@ function assign(k, v, block) {
     const group = block.groups[k];
     for (const t of editable(k)) {
       setValue(t, k, v);
-      if (group) t[group] = 1;
+      if (group && k !== 'railPull') t[group] = 1;
       if (block.id === 'classic' && k !== 'classicMix' && t.classicMix === 0) t.classicMix = 100;
       if (block.id === 'gather' && k !== 'convergence' && t.convergence === 0) t.convergence = 55;
       if (block.id === 'faces' && k !== 'faceMix' && t.faceMix === 0) t.faceMix = 100;
@@ -386,7 +396,7 @@ function makeCard(block) {
   const summary = card.querySelector('summary');
   summary.setAttribute('aria-label', name + '精细调节');
   const hint = {
-    bend: '总倍率合并了折射位移和整体强度，范围 0–19.8。第一版占比为 100% 时，用倒角光路调弯折。',
+    bend: '总倍率合并了折射位移和整体强度，范围 0–19.8。底栏按压内收只作用于超出底座的滑块，0% 保留原折射。',
     geometry: '厚度和中心放大以原效果为 1 倍。倒角宽度、曲面高度沿用第一版的比例单位。',
     classic: '0% 使用连续凸透镜，100% 使用第一版倒角光路。改下方参数会开启倒角光路。',
     gather: '通过向外取样把有限色块压向内部。取样范围内完全同色时，折射不会凭空产生其他颜色。',
@@ -399,7 +409,7 @@ function makeCard(block) {
     rim: '曲面上的环境反射，与固定的黑白细线分开。',
     highlights: '反光强度同时控制主反光和点光。',
     surface: '0% 整体放大，调高后中心逐渐压平。',
-    dark: '只调整深色配置，不切换手机主题。',
+    dark: '蒙版只压暗玻璃下的画面。浅色光路沿用浅色的计算方式，暗场柔光可另调反光强度。',
   }[id];
   if (hint) {
     const note = document.createElement('small');
@@ -479,6 +489,8 @@ function paint() {
         : Object.hasOwn(schema.switches, id) && targets().every((t) => !t[id]);
     card.classList.toggle('off', off);
   }
+  $('try-mask').hidden = scope !== 1;
+  $('range-nightPower').closest('.control').hidden = profiles[1].night !== 1;
   $('gatherHint').textContent = current().gatherRound ? '仅圆形' : '全部玻璃';
   $('compare').querySelector('span').textContent = compare ? '返回调节值' : '对照基准';
   $('compare').setAttribute('aria-pressed', String(compare));

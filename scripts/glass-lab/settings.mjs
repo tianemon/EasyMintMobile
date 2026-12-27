@@ -1,6 +1,11 @@
 // A controller-only gain. Phone profiles receive the two effective opacities.
 export const lineLevelField = ['lineLevel', '总强度', 0, 200, 1, 100, '%'];
 
+// Take a snapshot, so subsequent edits stay scoped to one theme.
+export function maskedDark(light, opacity = 18) {
+  return { ...light, night: 2, invert: 0, darkMask: opacity };
+}
+
 export function selectedThemes(scope) {
   if (scope === 2) return [0, 1];
   if (scope === 0 || scope === 1) return [scope];
@@ -52,6 +57,8 @@ export function settings(schema) {
         'lines',
         'lineLevel',
         'shadowAdaptive',
+        'darkMask',
+        'railPull',
         ...schema.groups
           .filter((g) => ['lines', 'geometry', 'gather', 'classic', 'faces', 'chroma'].includes(g.id))
           .flatMap((g) => g.fields.map(([k]) => k)),
@@ -216,7 +223,7 @@ export function blocks(schema) {
       items: ['box', 'boxStrength', ...rest('box'), 'spark', 'sparkStrength', ...rest('spark')],
     },
     { id: 'spill', name: '外部焦散', icon: 'Lightbulb', key: 'spillStrength', items: rest('spill') },
-    { id: 'dark', name: '深色材质', icon: 'Moon', key: 'nightPower', items: ['night', 'invert'], dark: true },
+    { id: 'dark', name: '深色材质', icon: 'Moon', key: 'darkMask', items: ['night', 'nightPower', 'invert'], dark: true },
   ];
 }
 export function displayValue(p, k) {

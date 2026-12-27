@@ -2,6 +2,7 @@
 uniform shader backdrop;
 uniform float2 size, origin;
 uniform float radius, density;
+uniform float railHalf;
 uniform float4 flags; // dark, navigation, selection, shadow pass
 
 float sat(float x) { return clamp(x,0.0,1.0); }
@@ -16,6 +17,7 @@ float envelope(float2 coord,float fade,float fall,float ends) {
   return pow(smoothstep(0.0,range,coord.x),fall)*taper(coord.y,ends);
 }
 float region(float r,float w,float shift) {return max(0.0,1.0-(1.0-r-shift*.01)/w);}
+float legacyDark(){return @night>1.5?0.0:flags.x;}
 half4 sampleAt(float2 p){return backdrop.eval(p+origin);}
 
 // Rotate the normal of a raised surface, without moving either end of its span.
@@ -124,8 +126,8 @@ float2 exterior(float r,float2 uv,float along,float px,float night){
   float shadow=@contactCast*(.115*exp(-pow(sd/1.018,9.0)*@contactFall)+.042*g(v.x,.78)*g(v.y-.55,.66/sqrt(@contactFall)));
   float closeShade=@contactNear*.067*eg(cd-.012,.025*@contactNearWidth/sqrt(@contactFall),px)*sat(.38+.54*v.y);
   float2 s=uv*(1.0+(r-1.0-@spillGap*.01)/(@spillWidth*@spillSoft));
-  float pool=@spillPool*g(s.x,.49)*eg(s.y-1.049,.105/sqrt(@spillFall),px)*(21.0+flags.x*10.0);
-  float spill=@spillFar*g(s.x,.62)*eg(s.y-1.11,.21/sqrt(@spillFall),px)*(5.0+flags.x*4.0);
+  float pool=@spillPool*g(s.x,.49)*eg(s.y-1.049,.105/sqrt(@spillFall),px)*(21.0+legacyDark()*10.0);
+  float spill=@spillFar*g(s.x,.62)*eg(s.y-1.11,.21/sqrt(@spillFall),px)*(5.0+legacyDark()*4.0);
   return float2(sat(gain*(mix(1.0,.72,night)*shadow+mix(1.0,.58,night)*closeShade)),
     @spill*@spillStrength*taper(along,@spillEnds)*(pool*mix(1.0,.27,night)+spill*mix(1.0,.18,night))/255.0);
 }
@@ -203,8 +205,8 @@ float3 optics(float2 rc,float2 uv,float px,float night,float softGain,float hori
   float reflection=sat(.58*fresnel*rimK);
   float env=sat(.47-.36*v.y-.16*v.x);
   float tr=1.0-sat(shadeK*(1.0-(1.0-.145*upper-.041*mid)*(1.0-.13*lip)));
-  float light=focusK*(lower*(9.0+flags.x*15.0)+broad*(12.0+flags.x*21.0)+beam*(20.0+flags.x*38.0)+fine*(17.0+flags.x*31.0));
-  light=mix(light,env*155.0+78.0,reflection)+rimK*(rim*(8.0+flags.x*18.0)+side*(8.0+flags.x*12.0)+lowRim*(13.0+flags.x*22.0));
+  float light=focusK*(lower*(9.0+legacyDark()*15.0)+broad*(12.0+legacyDark()*21.0)+beam*(20.0+legacyDark()*38.0)+fine*(17.0+legacyDark()*31.0));
+  light=mix(light,env*155.0+78.0,reflection)+rimK*(rim*(8.0+legacyDark()*18.0)+side*(8.0+legacyDark()*12.0)+lowRim*(13.0+legacyDark()*22.0));
   return float3(tr*(1.0-reflection)*(1.0-sat(spec)),mix(light/255.0,1.0,sat(spec)),rimK*@rimTint);
 }
 
@@ -248,7 +250,7 @@ half4 main(float2 coord){
   float along=1.0-min(1.0,min(abs(v.x),size.x*.5-radius)/(size.x*.5)*n.y*n.y+
       min(1.0,2.0*abs(n.x*n.y))*(1.0-(1.0-2.0*radius/size.x)*n.y*n.y));
   float px=.49/band;
-  float night=flags.x*@night;
+  float night=legacyDark()*@night;
   float angle=radians(@angle+(@distribution>.5?127.9:0.0));
   float2 axis=float2(sin(angle),cos(angle));
   float weight=@distribution>1.5?smoothstep(0.0,1.0,n.x*n.x):0.0;
@@ -318,7 +320,23 @@ half4 main(float2 coord){
     neutral=mix(neutral,hit+zoom,classic);
   }
   float2 greenUV=converge(neutral,p,radial,rho,@ior);
-  half4 col=sampleAt(limitSample(greenUV));
+  // Inverse map the real rail edge. Anchor both the icon core and lens contour.
+  // Sample farther out so both edges appear closer to the thumb centre.
+  float railMix=0.0;
+  float2 railUV=p;
+  if(lens && railHalf>0.0 && @railPull>0.0){
+    float span=size.y*.5-radius+sqrt(max(0.0,radius*radius-c.x*c.x));
+    float over=max(0.0,span-railHalf);
+    float y=abs(v.y);
+    float fall=1.0-smoothstep(0.0,size.x*.5,abs(v.x));
+    float pull=min(railHalf*.40,over*1.25)*fall*@railPull*.01;
+    float peak=railHalf-pull;
+    float ramp=smoothstep(.38*railHalf,peak,y)*(1.0-smoothstep(peak,max(peak+.01,span),y));
+    railUV.y+=sign(v.y)*pull*ramp;
+    railMix=smoothstep(0.0,10.0,@railPull)*smoothstep(.34*railHalf,.60*railHalf,y)
+      *smoothstep(-.28*railHalf,0.0,span-railHalf);
+  }
+  half4 col=sampleAt(limitSample(mix(greenUV,railUV,railMix)));
   float range=mix(band,span*sideScale,classic)*@colorWidth;
   float u=sat(-dist/max(range,.001));
   float fall=smoothstep(0.0,.14,@colorWidth+dist/band);
@@ -345,10 +363,13 @@ half4 main(float2 coord){
     }
     // Additional channel separation in dp, tapered before the centreline.
     float2 split=n*density*@chromaGap*min(2.0,fringe/.046)*smoothstep(0.0,.16,rho);
-    half4 red=sampleAt(limitSample(converge(redUV,p,radial,rho,ir)+split));
-    half4 blue=sampleAt(limitSample(converge(blueUV,p,radial,rho,ib)-split));
+    half4 red=sampleAt(limitSample(mix(converge(redUV,p,radial,rho,ir)+split,railUV,railMix)));
+    half4 blue=sampleAt(limitSample(mix(converge(blueUV,p,radial,rho,ib)-split,railUV,railMix)));
     col=half4(red.r,col.g,blue.b,max(col.a,max(red.a,blue.a)));
   }
+  // Tint the sampled material once, beneath highlights. A selector samples
+  // an already composited track and must not darken its icons a second time.
+  if(!lens)col.rgb*=half(1.0-flags.x*@darkMask*.01);
   if(dist<=-band){
     if(lens)return mix(sampleAt(p),col,half(amount));
     return col;

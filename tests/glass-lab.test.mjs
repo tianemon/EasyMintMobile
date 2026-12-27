@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sections, responseKeys, scopedProfiles, settings, blocks, displayValue, setValue, applyExample } from '../scripts/glass-lab/settings.mjs';
+import { maskedDark, sections, responseKeys, scopedProfiles, settings, blocks, displayValue, setValue, applyExample } from '../scripts/glass-lab/settings.mjs';
 
 const assets = new URL('../modules/mint-lens/android/src/lab/assets/', import.meta.url);
 const schema = JSON.parse(readFileSync(new URL('mint-lab.json', assets), 'utf8'));
@@ -10,9 +10,9 @@ test('every lab control binds to the shader or native blur', () => {
   const s = readFileSync(new URL('mint-lab.agsl', assets), 'utf8');
   const refs = new Set([...s.matchAll(/@([A-Za-z0-9]+)/g)].map((m) => m[1]));
   assert.deepEqual(new Set([...refs, 'blur', 'frost', 'lineLevel']), new Set(limits.keys()));
-  assert.equal(schema.groups.flatMap((g) => g.fields).length, 115);
+  assert.equal(schema.groups.flatMap((g) => g.fields).length, 117);
   assert.deepEqual(validate(baseline), baseline);
-  assert.equal(baseline[0].flat, 65);
+  assert.equal(baseline[0].flat, 70);
   assert.equal(baseline[0].angle, -159.8);
   assert.equal(baseline[1].rim, 0);
 });
@@ -62,7 +62,7 @@ test('mirror is dark-only, non-destructive, and never sends unsafe values', () =
 
 test('older live exports keep the original appearance until the edge switch is enabled', () => {
   const profiles = structuredClone(baseline);
-  for (const p of profiles) Object.assign(p,{lines:0,whiteLine:66,blackLine:22,whiteWidth:.45,blackWidth:.35,lineFade:60});
+  for (const p of profiles) Object.assign(p,{lines:0,lineLevel:100,whiteLine:66,blackLine:22,whiteWidth:.45,blackWidth:.35,lineFade:60});
   const original=structuredClone(profiles);
   const keys = ['lines', ...schema.groups.find(g => g.id === 'lines').fields.map(([k]) => k)];
   for (const p of profiles) for (const k of keys) delete p[k];
@@ -127,7 +127,8 @@ test('profiles predating hybrid optics get neutral new fields and retain all edi
   const old=structuredClone(baseline);
   const fields=schema.groups.filter(g=>['geometry','gather','classic','faces','chroma'].includes(g.id)).flatMap(g=>g.fields);
   for(const p of old) for(const [key] of fields) delete p[key];
-  assert.deepEqual(read({type:'mint-lab-1',profiles:old}),baseline);
+  const defaults = Object.fromEntries(fields.map(r=>[r[0],r[5]]));
+  assert.deepEqual(read({type:'mint-lab-1',profiles:old}),old.map(p=>({...p,...defaults})));
   const p=read({type:'mint-lab-1',profiles:old})[0];
   assert.deepEqual([p.classicMix,p.convergence,p.faceMix,p.glassDepth,p.centerZoom,p.chromaGap],[0,0,0,1,1,0]);
 });
@@ -183,9 +184,28 @@ test('outer response is independent from inner glow and defaults off on old impo
   assert.deepEqual(read({type:'mint-lab-1',profiles:loaded}),loaded);
   assert.equal(wire(loaded)[1].shadowAdaptive,.75);
   assert.equal(wire(loaded)[1].adaptive,.25);
-  assert.deepEqual(loaded[0],baseline[0]);
+  assert.deepEqual(loaded[0],{...baseline[0],shadowAdaptive:0});
   applyExample(loaded[0],'faces');
   assert.equal(loaded[0].shadowAdaptive,1);
   assert.equal(loaded[0].adaptive,1);
   assert.equal(loaded[1].adaptive,.25);
+});
+
+test('pinned light and dark profiles retain the original independent gains and response', () => {
+  assert.deepEqual(baseline.map(p=>[p.blur,p.frost]),[[15,20],[15,20]]);
+  const old = baseline.map(({railPull, darkMask, ...saved}) => saved);
+  assert.deepEqual(read({type:'mint-lab-1', profiles:old}), baseline);
+  assert.deepEqual(baseline.map(p => [p.lineLevel,p.whiteLine,p.blackLine,p.shadowAdaptive,p.shade]),
+    [[100,41,33,1,1],[104,28,51,1,0]]);
+  assert.deepEqual(wire(baseline).map(p=>p.whiteLine),[41,28*1.04]);
+});
+
+test('masked dark is an independent copy with neutral light transport', () => {
+  const light = {...baseline[0], railPull:65, shadowAdaptive:0.65};
+  const dark = maskedDark(light);
+  assert.deepEqual(dark, {...light, night:2, invert:0, darkMask:18});
+  const [a,b] = wire([light,dark]);
+  assert.deepEqual(b, {...a, night:2, invert:0, darkMask:18});
+  dark.shadowAdaptive = 0;
+  assert.equal(light.shadowAdaptive,0.65);
 });

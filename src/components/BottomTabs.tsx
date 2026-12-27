@@ -183,7 +183,7 @@ export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyl
         </View>
         <Animated.View pointerEvents="none" collapsable={false} accessibilityElementsHidden testID="bottom-tab-selection"
           style={[styles.pill, { transform: [{ translateX }, { scaleX }, { scaleY }] }]}>
-          {lensVisible && <LensBackdrop selection bottomTab opticsTheme={effectiveMode} target={track} radius={PILL_HEIGHT / 2}>
+          {lensVisible && <LensBackdrop selection bottomTab railHeight={tabCapsuleHeight} opticsTheme={effectiveMode} target={track} radius={PILL_HEIGHT / 2}>
             <View style={styles.thumbFallback} />
           </LensBackdrop>}
         </Animated.View>
