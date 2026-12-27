@@ -163,12 +163,11 @@ export function MiBoComposer({
                 : <MicIcon size={18} color={colors.textSecondary} />}
             </Pressable>
           )}
-          <Pressable accessibilityLabel={stopping ? '停止' : '发送'} accessibilityState={{ disabled: inert }}
-            disabled={inert}
-            style={({ pressed }) => [styles.send, stopping && styles.stop, (pressed || inert) && commonStyles.dim]}
+          <PressableScale accessibilityLabel={stopping ? '停止' : '发送'} disabled={inert} hitSlop={8}
+            style={[styles.sendTarget, inert && commonStyles.dim]} innerStyle={[styles.send, stopping && styles.stop]}
             onPress={stopping ? onStop : onSend}>
             <SendIcon stop={stopping} />
-          </Pressable>
+          </PressableScale>
         </View>
       </View>
     </View>
@@ -269,7 +268,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
   },
   menuText: { color: colors.textPrimary, fontSize: fontSize.sm },
-  card: { minHeight: 44, flexDirection: 'row', alignItems: 'flex-end', gap: 5, paddingHorizontal: space.s1, paddingVertical: 6, borderRadius: COMPOSER_RADIUS, marginBottom: 20 },
+  card: { minHeight: MIN_INPUT_HEIGHT + space.s2 * 2, flexDirection: 'row', alignItems: 'flex-end', gap: 5, paddingHorizontal: space.s1, paddingVertical: space.s2, borderRadius: COMPOSER_RADIUS, marginBottom: 20 },
   add: { width: 26, height: 26, marginBottom: 3, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
   // 单行时与发送键同高；更多行增长到上限后由输入区内部滚动。
   input: {
@@ -281,9 +280,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   voice: { width: 32, height: 32, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   voiceActive: { backgroundColor: dictationRecording.background, borderRadius: radius.lg },
   // 桌面 `.send-btn` 是 32×32 + 8px 圆角；这里按你的要求做成正圆
-  send: {
-    marginLeft: 2, marginRight: 6, width: 32, height: 32, borderRadius: radius.full,
-    backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center',
-  },
+  sendTarget: { marginLeft: 2, marginRight: 6, width: 32, height: 32 },
+  send: { borderRadius: radius.full, backgroundColor: colors.accent },
   stop: { backgroundColor: colors.dangerBg },
 });

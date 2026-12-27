@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import * as layout from '../src/theme/layout.ts';
 import ts from 'typescript';
 
 const code = (path) => ts.transpileModule(readFileSync(new URL('../src/' + path, import.meta.url), 'utf8'), {
@@ -39,11 +40,12 @@ function mount(hook, os = 'ios') {
         slots[slot] = { deps, cleanup: fn() };
       },
     },
+    '../theme/layout': layout,
     'react-native': {
       Platform: { OS: os }, Keyboard: { dismiss() {} },
       Easing: { cubic: 'cubic', quad: 'quad', out: x => 'out-' + x, in: x => 'in-' + x },
       useAnimatedValue: value => slots[index++] ??= new Value(value),
-      Animated: { Value, timing: (value, options) => ({
+      Animated: { Value, add: (page, tab) => ({ page, tab }), timing: (value, options) => ({
         value,
         options, from: value.value,
         start(fn) { this.notify = fn; runs.push(this); },
@@ -162,9 +164,19 @@ test('settings and task corners share fades, scale, easing and duration; only th
 
 test('Android page motion keeps native translation without a full-scene alpha layer', () => {
   const { render, runs } = mount('useAppMotion', 'android');
-  render('home', 'mibo');
-  const { style } = render('home', 'project');
+  const start = render('home', 'mibo');
+  start.tabPosition.setValue(0.6);
+  const before = start.style.transform[0].translateX.tab;
+  assert.equal(before.value, 0.6);
+  assert.equal(before.inputRange[1], 0);
+  assert.ok(before.outputRange[2] < 0);
+  const { style, tabPosition } = render('home', 'project');
+  assert.equal(start.tabPosition, tabPosition);
   assert.equal(style.opacity, 1);
+  assert.equal(style.transform[0].translateX.tab.inputRange[1], 1);
+  assert.equal(runs.length, 0, 'the shared tab spring must not start a second entrance animation');
+  tabPosition.setValue(1);
+  const detail = render('sessions', 'project');
   assert.equal(runs.at(-1).options.useNativeDriver, true);
-  assert.equal(style.transform[0].translateX.value, 1);
+  assert.equal(detail.style.transform[0].translateX.page.value, 1);
 });

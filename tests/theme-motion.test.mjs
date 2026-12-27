@@ -215,30 +215,37 @@ test('auto follows system changes; reduced motion snaps immediately without savi
   assert.deepEqual(saved, []);
 });
 
-test('Android ambient rasterizes at one third size without scaling the safe-area extension', async () => {
-  const style = { bottom: -22 };
-  const { render, idleAmbient, ambient, setMode } = mount();
-  render(); await Promise.resolve(); render();
-  const idle = idleAmbient(style);
-  assert.equal(idle.type, 'view');
-  assert.equal(idle.style[2], style);
-  assert.equal(idle.children.style.width, '33.33333%');
-  assert.equal(idle.children.style.height, '33.33333%');
-  assert.equal(idle.children.style.transformOrigin, 'top left');
-  assert.equal(idle.children.style.transform[0].scale, 3);
-  assert.equal(idle.children.children.type, 'svg');
-  assert.equal(idle.children.children.children[1].fill, idle.style[1].backgroundColor);
-
-  setMode('dark');
-  render();
-  const blend = ambient();
-  for (const layer of [blend.children[0], blend.children[1].children]) {
-    assert.equal(layer.type(layer).children.style, idle.children.style);
+test('solid backdrop covers safe areas and only blends the two theme endpoints', async () => {
+  for (const osName of ['android', 'ios']) {
+    const style = { bottom: -22 };
+    const { render, idleAmbient, ambient, setMode, lightColors, darkColors } = mount({ osName });
+    render(); await Promise.resolve(); render();
+    const idle = idleAmbient(style);
+    assert.equal(idle.type, 'view');
+    assert.equal(idle.style[2], style);
+    assert.equal(idle.style[1].backgroundColor, lightColors.content);
+    assert.equal(idle.children, undefined);
+    assert.equal(idle.pointerEvents, 'none');
+    setMode('dark');
+    render();
+    const blend = ambient();
+    const layers = [blend.children[0], blend.children[1].children].map(layer => layer.type(layer));
+    assert.deepEqual(layers.map(layer => layer.style[1].backgroundColor), ['#fafafa', '#141415']);
+    assert.equal(layers[1].style[1].backgroundColor, darkColors.content);
+    assert.ok(layers.every(layer => !layer.children));
   }
+});
 
-  const ios = mount({ osName: 'ios' });
-  ios.render(); await Promise.resolve(); ios.render();
-  const original = ios.idleAmbient(style);
-  assert.equal(original.type, 'svg');
-  assert.equal(original.style[1], style);
+test('neutral controls, online status, and MiBo message colours stay distinct', () => {
+  const { lightColors, darkColors } = mount();
+  for (const [palette, blue] of [[lightColors, '#E3F1FB'], [darkColors, '#02253B']]) {
+    assert.equal(palette.miboUserBubbleBg, blue);
+    for (const key of ['accent', 'textPrimary', 'content', 'switchOff', 'miboReplyBubbleBg', 'settingsActionFill']) {
+      const channels = palette[key].slice(1).match(/../g).map(pair => parseInt(pair, 16));
+      assert.ok(Math.max(...channels) - Math.min(...channels) <= 6, key);
+    }
+    assert.notEqual(palette.settingsConnected, palette.accent);
+    assert.notEqual(palette.content, palette.miboReplyBubbleBg);
+    assert.notEqual(palette.accent, palette.textInverse);
+  }
 });

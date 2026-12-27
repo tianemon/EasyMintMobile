@@ -17,6 +17,7 @@ import type { Command, PaperClient, PaperView } from '../mibo/paper/client';
 import type { Section } from '../mibo/paper/model';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { type ThemeColors } from '../theme/tokens';
+import { withMobilePalette } from '../theme/paper';
 
 const editorOrigin = 'https://mibo-paper.invalid/';
 // All three surfaces use the same device preference. Keep writes ordered
@@ -34,7 +35,7 @@ function remember(value: PaperAppearance) {
 async function readEditor() {
   const local = await Asset.fromModule(require('../../assets/mibo-pages.html')).downloadAsync();
   if (!local.localUri) throw new Error('无法读取本机编辑器');
-  return FileSystem.readAsStringAsync(local.localUri);
+  return withMobilePalette(await FileSystem.readAsStringAsync(local.localUri));
 }
 
 export function MiBoPaperModal({ mibo, section, close, onChat, jump }: {

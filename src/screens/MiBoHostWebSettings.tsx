@@ -125,5 +125,5 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   field: { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: space.s3, backgroundColor: colors.settingsKeyBg, borderRadius: radius.lg, color: colors.textPrimary },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 },
   option: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.divider, paddingHorizontal: space.s3, borderRadius: radius.lg },
-  selected: { borderColor: colors.accent },
+  selected: { backgroundColor: colors.selectedRowBg },
 });

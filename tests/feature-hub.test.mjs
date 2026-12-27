@@ -26,7 +26,8 @@ function mount(){
       const k=slot++;if(!(k in state)) state[k]=v;return [state[k],value=>state[k]=value];
     }},
     'react/jsx-runtime':{jsx,jsxs:jsx},
-    'react-native':{Pressable:'tile',Modal:'modal',Switch:'switch',ScrollView:'scroll',StyleSheet:{create:x=>x}, View:'view'},
+    '../components/NeutralSwitch': { NeutralSwitch: 'switch' },
+    'react-native':{Pressable:'tile',Modal:'modal',ScrollView:'scroll',StyleSheet:{create:x=>x}, View:'view'},
     'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:25,bottom:12})},
     'lucide-react-native':{BookHeart:'book',NotebookPen:'note',Wallet:'wallet',FolderOpen:'folder',SlidersHorizontal:'manage'},
     '../components/Header':{Header:'header',HeaderAction:'action'},

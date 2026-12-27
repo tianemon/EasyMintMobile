@@ -6,7 +6,7 @@ import { ImageDots } from '../components/GeneratedImages';
 import Svg, { ClipPath, Defs, Path } from 'react-native-svg';
 import { connectionTarget, type ConnectionTarget } from '../mibo/host-connections';
 import { Button } from '../components/Button';
-import { memo, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { memo, useId, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { Animated, Easing } from 'react-native';
 import type { ReactNode, Ref } from 'react';
@@ -128,6 +128,8 @@ const CopyAction = memo(function CopyAction({ text }: { text: string }) {
  * 用户消息靠右成气泡，附件与引用话题在气泡上方；MiBo 的回复靠左、正文走 markdown。
  * 交付文件可点：短按只读预览，长按保存。
  */
+// 单行的四角由气泡高度限制在半圆。多行与带表情的消息共用同一上限。
+const MIBO_BUBBLE_RADIUS = 24;
 const REACTION_SIZE = 25;
 const REACTION_OFFSET = -REACTION_SIZE / 2;
 const REACTION_GAP = 1;
@@ -135,9 +137,10 @@ const REACTION_GAP = 1;
 function BubbleNotch({ outgoing, fill }: { outgoing: boolean; fill: string }) {
   const [size, setSize] = useState({width:0,height:0});
   const { width:w, height:h } = size;
-  const r = Math.min(radius.lg, w / 2, h / 2);
-  const br = outgoing ? Math.min(4,r) : r;
-  const shape = `M${r} 0H${w-r}Q${w} 0 ${w} ${r}V${h-br}Q${w} ${h} ${w-br} ${h}H${r}Q0 ${h} 0 ${h-r}V${r}Q0 0 ${r} 0Z`;
+  const outline = 'bubble-' + useId().replace(/[^a-z0-9_-]/gi,'');
+  const r = Math.min(MIBO_BUBBLE_RADIUS, w / 2, h / 2);
+  const arc = `A${r} ${r} 0 0 1`;
+  const shape = `M${r} 0H${w-r}${arc} ${w} ${r}V${h-r}${arc} ${w-r} ${h}H${r}${arc} 0 ${h-r}V${r}${arc} ${r} 0Z`;
   const cut = REACTION_SIZE / 2 + REACTION_GAP;
   const x = outgoing ? REACTION_SIZE / 2 + REACTION_OFFSET : w - REACTION_SIZE / 2 - REACTION_OFFSET;
   const y = REACTION_SIZE / 2 + REACTION_OFFSET;
@@ -147,8 +150,8 @@ function BubbleNotch({ outgoing, fill }: { outgoing: boolean; fill: string }) {
     setSize(current => current.width === width && current.height === height ? current : {width,height});
   }}>
     {w > 0 && h > 0 && <Svg width={w} height={h}>
-      <Defs><ClipPath id="bubble-outline"><Path d={shape} /></ClipPath></Defs>
-      <Path d={shape + hole} fill={fill} fillRule="evenodd" clipPath="url(#bubble-outline)" />
+      <Defs><ClipPath id={outline}><Path d={shape} /></ClipPath></Defs>
+      <Path d={shape + hole} fill={fill} fillRule="evenodd" clipPath={`url(#${outline})`} />
     </Svg>}
   </View>;
 }
@@ -412,16 +415,12 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   sentImage: { width: 120, height: 120, borderRadius: radius.lg, backgroundColor: colors.surfaceAlt },
   previewBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', alignItems: 'center', justifyContent: 'center' },
   previewImage: { width: '100%', height: '80%' },
-  // 桌面 ChatLine：`rounded-[8] rounded-br-[4] px-[14] py-1.5 leading-[1.55]`
-  bubble: { flexGrow: 0, flexShrink: 0, maxWidth: '88%', borderRadius: radius.lg, gap: 4 },
-  userBubble: {
-    alignSelf: 'flex-end', backgroundColor: colors.miboUserBubbleBg,
-    padding: 10,
-    // 右下角收成 4：桌面用户气泡就是这个形状，四角全圆看着像"胶囊"
-    borderBottomRightRadius: 4,
+  bubble: {
+    flexGrow: 0, flexShrink: 0, maxWidth: '88%', gap: 4,
+    borderRadius: MIBO_BUBBLE_RADIUS, paddingVertical: 10, paddingHorizontal: 16,
   },
-  // 助手气泡与输入卡同色（--color-card-agent）：正文多行，纵向留 10
-  replyBubble: { alignSelf: 'flex-start', backgroundColor: colors.miboReplyBubbleBg, paddingHorizontal: 14, paddingVertical: 10 },
+  userBubble: { alignSelf: 'flex-end', backgroundColor: colors.miboUserBubbleBg },
+  replyBubble: { alignSelf: 'flex-start', backgroundColor: colors.miboReplyBubbleBg },
   deliveryCard: { alignSelf: 'flex-start', maxWidth: '100%', minWidth: 96, paddingHorizontal: space.s3, paddingVertical: space.s2, borderRadius: radius.lg, backgroundColor: colors.surfaceAlt },
   delivery: { textAlign:'left', color: colors.textPrimary, fontSize: fontSize.body, fontWeight:'600' },
   deliveryMeta: { textAlign:'left', color: colors.textMuted, fontSize: fontSize.caption },

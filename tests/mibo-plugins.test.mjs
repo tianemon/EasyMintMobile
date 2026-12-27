@@ -41,12 +41,12 @@ test("MiBo plugin panel uses the selected host, hides built-ins and edits indivi
     "../theme/tokens": { space: { s4: 16 } },
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     react: hooks,
+    "../components/NeutralSwitch": { NeutralSwitch: "switch" },
     "react-native": {
       Modal: "modal",
       View: "view",
       ScrollView: "scroll",
       Pressable: "button",
-      Switch: "switch",
       StyleSheet: { create: (v) => v },
     },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },

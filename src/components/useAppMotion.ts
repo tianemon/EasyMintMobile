@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Keyboard, Platform, useAnimatedValue } from 'react-native';
 import type { Page } from '../types';
+import { bottomTabs } from '../theme/layout';
 import type { TabKey } from './BottomTabs';
 import { animatePanel, panelMotionStyles } from './panelMotion';
 import { useReduceMotion } from './useReduceMotion';
@@ -25,13 +26,20 @@ export function useAppMotion(page: Page, tab: TabKey, pairing: boolean, busy: bo
     }
   }, [busy, held, route]);
   const loading = busy && held !== route && route !== 'scanner';
+  // 仅移动当前场景。拖过相邻页时不挂载它，避免未读、录音等副作用。
+  const index = bottomTabs.findIndex(item => item.key === tab);
+  const tabPosition = useAnimatedValue(index);
+  const linked = Platform.OS === 'android' && !pairing && page !== 'scanner' && !loading;
+  const lastTab = useRef(tab);
   const last = useRef(route);
   const offset = useAnimatedValue(0);
   useLayoutEffect(() => {
     // 等待页不是导航节点。慢请求完成后，方向仍由出发页决定。
     const from = last.current;
+    const changedTab = lastTab.current !== tab;
+    lastTab.current = tab;
     if (!loading) last.current = route;
-    if (reduced || (!loading && from === route)) {
+    if (reduced || (linked && changedTab) || (!loading && from === route)) {
       offset.setValue(0);
       return;
     }
@@ -43,14 +51,20 @@ export function useAppMotion(page: Page, tab: TabKey, pairing: boolean, busy: bo
     });
     anim.start();
     return () => anim.stop();
-  }, [loading, offset, reduced, route]);
+  }, [loading, offset, reduced, route, tab, linked]);
 
-  const style = useMemo(() => ({
-    // Android 保留位移，不给整页（含实时玻璃和列表）建立额外的透明度混合层。
-    opacity: Platform.OS === 'android' ? 1 : offset.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.82, 1, 0.82] }),
-    transform: [{ translateX: offset.interpolate({ inputRange: [-1, 1], outputRange: [-22, 22] }) }],
-  }), [offset]);
-  return { loading, style };
+  const style = useMemo(() => {
+    const pageShift = offset.interpolate({ inputRange: [-1, 1], outputRange: [-22, 22] });
+    // 滑块与当前页共用同一原生动画。跨两档时限制位移，避免露出大片空白。
+    const translateX = linked && !reduced ? Animated.add(pageShift, tabPosition.interpolate({
+      inputRange: [index - 1.25, index, index + 1.25], outputRange: [35, 0, -35], extrapolate: 'clamp',
+    })) : pageShift;
+    return {
+      opacity: Platform.OS === 'android' ? 1 : offset.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.82, 1, 0.82] }),
+      transform: [{ translateX }],
+    };
+  }, [offset, linked, reduced, tabPosition, index]);
+  return { loading, style, tabPosition };
 }
 
 // 设置是覆盖层。仅明确返回时保留到退场结束；切到扫码或配对时直接卸载。

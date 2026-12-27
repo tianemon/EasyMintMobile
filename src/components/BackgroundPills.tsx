@@ -36,7 +36,7 @@ export function BackgroundPills({ shells, agents, onOpenShellOutput, onStopShell
   return <View style={styles.backgroundWrap}>
     <View style={styles.backgroundBar}>
       {!!agents.length && <Pressable style={styles.backgroundPill} onPress={() => setExpanded((value) => value === 'agent' ? null : 'agent')}><ToolIcon name="subAgent" color={colors.textSecondary} /><Text style={styles.backgroundPillText}>Agent · {agents.length}</Text></Pressable>}
-      {!!shells.length && <Pressable style={[styles.backgroundPill, styles.shellPill]} onPress={() => setExpanded((value) => value === 'shell' ? null : 'shell')}><ToolIcon name="bash" color={colors.success} /><Text style={[styles.backgroundPillText, styles.shellPillText]}>Shell · {shells.length}</Text></Pressable>}
+      {!!shells.length && <Pressable style={[styles.backgroundPill, styles.shellPill]} onPress={() => setExpanded((value) => value === 'shell' ? null : 'shell')}><ToolIcon name="bash" color={colors.textPrimary} /><Text style={[styles.backgroundPillText, styles.shellPillText]}>Shell · {shells.length}</Text></Pressable>}
     </View>
     {expanded === 'agent' && <View style={styles.backgroundPanel}>
       {/* 措辞与桌面端 ui.AgentBar.runningAgents（'执行中的 Agent('）逐字一致 */}
@@ -85,7 +85,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   shellCommandButton: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   shellCommand: { color: colors.textPrimary, fontFamily: monoFont, fontSize: fontSize.caption },
   // 停止按钮/停止中文案：Shell 行与 Agent 行共用（两行的停止语义与交互完全一致）
-  stopButton: { flexShrink: 0, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.danger, backgroundColor: colors.dangerBg },
+  stopButton: { flexShrink: 0, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.lg, backgroundColor: colors.dangerBg },
   stopText: { color: colors.danger, fontSize: fontSize.ui11, fontWeight: '600' },
   stoppingText: { flexShrink: 0, color: colors.textSecondary, fontSize: fontSize.ui11 },
   backgroundText: { flexGrow: 1, flexShrink: 1, color: colors.textSecondary, fontSize: fontSize.caption, lineHeight: 17 },

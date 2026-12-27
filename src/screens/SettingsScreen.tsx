@@ -1,9 +1,10 @@
+import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
 import { CredentialInput, CredentialEye } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import { PickerBlurTarget } from '../components/PickerSurface';
 import appConfig from '../../app.json';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, View, type ViewInstance, type LayoutRectangle } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, type ViewInstance, type LayoutRectangle } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { ChevronIcon } from '../components/icons';
 import { nativeApplicationVersion, nativeBuildVersion } from 'expo-application';
@@ -465,7 +466,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   deviceName: { fontSize: fontSize.body, color: colors.settingsDeviceName },
   statusLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
   dot: { width: 8, height: 8, borderRadius: radius.full },
-  dotOn: { backgroundColor: colors.success },
+  dotOn: { backgroundColor: colors.settingsConnected },
   dotPending: { backgroundColor: colors.warning },
   dotOff: { backgroundColor: colors.dotGray },
   statusText: { fontSize: fontSize.xs, color: colors.textSecondary },

@@ -1,6 +1,7 @@
 import { createContext, forwardRef, useContext, type ReactNode } from 'react';
-import { StyleSheet, Text as NativeText, TextInput as NativeTextInput, type TextInstance, type TextInputInstance, type TextInputProps, type TextProps, type TextStyle } from 'react-native';
+import { Platform, StyleSheet, Text as NativeText, TextInput as NativeTextInput, type TextInstance, type TextInputInstance, type TextInputProps, type TextProps, type TextStyle } from 'react-native';
 import { useFonts } from 'expo-font';
+import { useTheme } from '../theme/theme-context';
 
 const regular = 'EasyMintRound-Regular';
 const bold = 'EasyMintRound-Bold';
@@ -39,5 +40,12 @@ export const TextInput = forwardRef<TextInputInstance, TextInputProps>(function 
   const loaded = useContext(FontAvailable);
   const flat = StyleSheet.flatten(style);
   const face = loaded && !flat?.fontFamily && !props.secureTextEntry ? faceFor(flat?.fontWeight) : undefined;
-  return <NativeTextInput {...props} ref={ref} style={face ? [style, face] : style} />;
+  const { colors } = useTheme();
+  // Android 默认用同一强调色绘制选区和光标，分开指定才能让文字和插入点都清楚。
+  const selection = Platform.OS === 'android' ? {
+    selectionColor: colors.textSelection,
+    cursorColor: colors.textPrimary,
+    selectionHandleColor: colors.textSecondary,
+  } : undefined;
+  return <NativeTextInput {...selection} {...props} ref={ref} style={face ? [style, face] : style} />;
 });

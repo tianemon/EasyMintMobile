@@ -574,7 +574,7 @@ function AppContent() {
   const { close: closeSettings, closing, style: settingsStyle, underlay: settingsUnderlay } = useSettingsMotion(
     showsSettings && page !== 'scanner', dismissSettings,
   );
-  const { loading, style: pageStyle } = useAppMotion(page, tab, !!pairCode, busy);
+  const { loading, style: pageStyle, tabPosition } = useAppMotion(page, tab, !!pairCode, busy);
 
   const goBack = useCallback(() => {
     if (pairCode) return true;
@@ -607,7 +607,6 @@ function AppContent() {
     return () => subscription.remove();
   }, [goBack]);
 
-  const statusLabel = useMemo(() => connection === 'connected' ? '已连接' : connection === 'connecting' ? '连接中' : '已断开', [connection]);
   const activeModelProvider = useMemo(() => models?.providers.find((item) => item.id === models.currentProvider) ?? null, [models]);
   const activeModelCapabilities = useMemo(() => {
     const selectedModel = model || activeModelProvider?.currentModel;
@@ -709,7 +708,7 @@ function AppContent() {
     onOpenDevice={(device) => void openDevice(device)}
     onAddDevice={openScanner}
     onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} />;
-  else if (page === 'projects') projectTab = <ProjectsScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} projects={projects} statusLabel={statusLabel}
+  else if (page === 'projects') projectTab = <ProjectsScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} projects={projects} connection={connection}
     onBack={() => setPage('home')} onOpenProject={(item) => void refreshSessions(item)} />;
   else if (page === 'sessions') projectTab = <SessionsScreen activity={sessionActivity} onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} blurTarget={sessionBackdrop} project={project} connection={connection} sessions={sessions}
     refreshing={reloading}
@@ -747,7 +746,7 @@ function AppContent() {
               : pairCode ? projectTab : null}
           </Animated.View>
         </BlurTargetView>
-        {!pairCode && <BottomTabs onHeightChange={setBottomNavHeight} active={tab} onChange={setTab} badges={{ mibo: mibo.unread }} blurTarget={shellBlur} />}
+        {!pairCode && <BottomTabs position={tabPosition} onHeightChange={setBottomNavHeight} active={tab} onChange={setTab} badges={{ mibo: mibo.unread }} blurTarget={shellBlur} />}
       </Animated.View>
     </SafeAreaView>
     {showsSettings && settingsSection !== null && (

@@ -1,5 +1,6 @@
+import { NeutralSwitch as Switch } from './NeutralSwitch';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { Text } from './Typography';
 import { mobilePetKey } from '../mibo/mobile-pet';

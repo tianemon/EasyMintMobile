@@ -276,7 +276,8 @@ test('mobile retains its motion permission without a character picker', () => {
   const {MiBoMotionSetting} = load('components/MiBoAppearance.tsx',{
     react:{useState: v => [v,()=>{}],useEffect(){}},
     'react/jsx-runtime':{jsx,jsxs:jsx},
-    'react-native':{StyleSheet:{},Switch:'switch'},
+    './NeutralSwitch': { NeutralSwitch: 'switch' },
+    'react-native':{StyleSheet:{}},
     '../theme/theme-context':{useThemedStyles:()=>({})},
   });
   const tree=MiBoMotionSetting({deviceId:uuid(8)});

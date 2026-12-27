@@ -42,12 +42,14 @@ test('bottom icons close one third of the visible gaps while preserving centered
   }
 });
 
-test('light selection is pure white and dark selection is soft white, with black ink in both', () => {
-  assert.equal(bottomTabColors.light.selectedFill.toLowerCase(), '#ffffff');
-  assert.equal(bottomTabColors.dark.selectedFill.toLowerCase(), '#e5e5e5');
-  for (const palette of Object.values(bottomTabColors)) assert.equal(palette.selectedInk.toLowerCase(), '#000000');
-  assert.equal(bottomTabColors.light.idleInk, darkColors.textInverse);
-  assert.equal(bottomTabColors.dark.idleInk, lightColors.textInverse);
+test('tab selection contrasts with each solid canvas and keeps the portrait on a light surface', () => {
+  for (const [mode, colors] of [['light',lightColors],['dark',darkColors]]) {
+    const tab = bottomTabColors[mode];
+    assert.equal(tab.selectedInk, colors.black);
+    assert.notEqual(tab.selectedFill, colors.content);
+    assert.equal(tab.idleInk, colors.textSecondary);
+    assert.ok(parseInt(tab.selectedFill.slice(1,3),16) > 215);
+  }
 });
 
 function mountBottomTabs() {
@@ -58,7 +60,7 @@ function mountBottomTabs() {
   const anims = [];
   const changes = [];
   let effectiveMode = 'light';
-  let cursor = 0;
+  let cursor = 0, position;
   let motionChange;
   let requested;
   function memo(fn, deps) {
@@ -80,7 +82,7 @@ function mountBottomTabs() {
           removeListener() { this.listener=undefined; }
           interpolate(config) { return { value:this, ...config }; }
         },
-        timing:(value, config) => ({ start() { anims.push(config); value.setValue(config.toValue); } }),
+        spring:(value, config) => ({ start() { anims.push(config); value.setValue(config.toValue); } }),
       },
       Easing:{cubic:'cubic', out: x => x},
       PanResponder:{create: panHandlers => ({panHandlers})},
@@ -117,7 +119,8 @@ function mountBottomTabs() {
     anims, changes, reduce: () => motionChange(true),
     render(active = requested ?? 'mibo', mode = 'light') {
       cursor=0; effectiveMode=mode;
-      const tree = exports.BottomTabs({ active, badges:{mibo:103},
+      position ??= new mocks['react-native'].Animated.Value(layout.bottomTabs.findIndex(item => item.key === active));
+      const tree = exports.BottomTabs({ active, position, badges:{mibo:103},
         onChange: tab => { requested=tab; changes.push(tab); } });
       const [pill, slots, overlay] = tree.children[1].children;
       const badges = overlay.children;
@@ -156,6 +159,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(dark.tabs[2].accessibilityState.selected, true);
   assert.equal(dark.tabs[2].children.color, bottomTabColors.dark.selectedInk);
   assert.equal(mounted.anims.at(-1).toValue, 2);
+  assert.ok(mounted.anims.at(-1).damping > 0 && mounted.anims.at(-1).stiffness > 0);
   assert.equal(mounted.anims.at(-1).useNativeDriver, true);
   assert.doesNotMatch(app, /<BottomTabs[^>]*miboStyle=/);
   assert.match(app, /const cloudTab = <FeatureHubScreen[^>]*bottomInset=\{bottomNavHeight\}\s+mibo=\{mibo\}/);

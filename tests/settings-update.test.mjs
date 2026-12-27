@@ -51,6 +51,7 @@ function mount(os = 'android', arch = 'arm64-v8a') {
     'expo-application': { nativeApplicationVersion: '0.3.0', nativeBuildVersion: '5' },
     'expo-device': { supportedCpuArchitectures: [arch] },
     'expo-secure-store': { setItemAsync: async () => {} },
+    '../components/NeutralSwitch': { NeutralSwitch: 'switch' },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 24, bottom: 0 }) },
     '../components/PickerSurface': { PickerBlurTarget: { Provider: 'provider' } },
     '../components/Header': { HEADER_HEIGHT: 44, FloatingHeader: 'header' },

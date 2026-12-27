@@ -125,7 +125,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   deviceName: { fontSize: 15, fontWeight: '600', lineHeight: 20, color: colors.textPrimary },
   statusLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5 },
   dot: { width: 8, height: 8, borderRadius: radius.full },
-  dotOn: { backgroundColor: colors.accent },
+  dotOn: { backgroundColor: colors.settingsConnected },
   dotPending: { backgroundColor: colors.warning },
   dotOff: { backgroundColor: colors.dotGray },
   statusText: { fontSize: fontSize.xs },

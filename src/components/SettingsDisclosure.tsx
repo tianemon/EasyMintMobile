@@ -1,5 +1,6 @@
+import { NeutralSwitch as Switch } from './NeutralSwitch';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, Keyboard, Pressable, StyleSheet, Switch, useAnimatedValue, View } from 'react-native';
+import { Animated, Easing, Keyboard, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { useReduceMotion } from './useReduceMotion';
 import { Text } from './Typography';
 import { ChevronIcon } from './icons';

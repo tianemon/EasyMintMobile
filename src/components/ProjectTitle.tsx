@@ -38,7 +38,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   pressed: { opacity: 0.64 },
   connectionIndicator: { minWidth: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   connectionLight: { width: 9, height: 9, borderRadius: radius.full },
-  connectionLightOn: { backgroundColor: colors.accent },
+  connectionLightOn: { backgroundColor: colors.settingsConnected },
   connectionLightPending: { backgroundColor: colors.warning },
   connectionLightOff: { backgroundColor: colors.dotGray },
 });

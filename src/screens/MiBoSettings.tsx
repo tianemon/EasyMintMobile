@@ -1,9 +1,10 @@
+import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
 import {MiBoPlugins} from "./MiBoPlugins";
 import { CredentialInput } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import type { MiBoStatus, MiBoHostRecovery } from "../mibo/types";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Keyboard, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, AppState, Keyboard, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { Glass } from '../components/Glass';
 import { SettingsDisclosure } from '../components/SettingsDisclosure';
@@ -599,7 +600,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.surfaceAlt, color: colors.textPrimary, fontSize: fontSize.body, lineHeight: 22 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 },
   choice: { alignItems: 'center', padding: 5, borderRadius: radius.lg, borderWidth: 1, borderColor: 'transparent' },
-  selected: { borderColor: colors.accent },
+  selected: { backgroundColor: colors.selectedRowBg },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: space.s2, paddingVertical: space.s2 },
   content: { paddingHorizontal: chatInset, paddingTop: 2, paddingBottom: 32 },
   groupLabel: {

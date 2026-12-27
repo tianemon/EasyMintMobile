@@ -7,6 +7,7 @@ import { FlatList, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from '../components/Typography';
 import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
 import { ProjectRow } from '../components/SessionRow';
+import type { ConnectionStatus } from '../types';
 import type { OpenProject } from '../protocol/types';
 import { makeCommonStyles } from '../theme/commonStyles';
 import type { ThemeColors } from '../theme/tokens';
@@ -16,7 +17,7 @@ import { MistNeutralScope, useThemedStyles } from '../theme/theme-context';
 
 type ProjectsScreenProps = {
   projects: OpenProject[];
-  statusLabel: string;
+  connection: ConnectionStatus;
   bottomInset?: number;
   onOpenSettings?: () => void;
   onBack: () => void;
@@ -28,8 +29,9 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
   return <MistNeutralScope><ProjectsScreenBody {...props} /></MistNeutralScope>;
 }
 
-function ProjectsScreenBody({ projects, statusLabel, onBack, onOpenProject, onOpenSettings, bottomInset = tabBarHeight }: ProjectsScreenProps) {
+function ProjectsScreenBody({ projects, connection, onBack, onOpenProject, onOpenSettings, bottomInset = tabBarHeight }: ProjectsScreenProps) {
   const styles = useThemedStyles(makeStyles);
+  const statusLabel = connection === 'connected' ? '已连接' : connection === 'connecting' ? '连接中' : '已断开';
   const insets = useSafeAreaInsets();
   const blurTarget = useRef<ViewInstance>(null);
   const commonStyles = useThemedStyles(makeCommonStyles);
@@ -48,7 +50,7 @@ function ProjectsScreenBody({ projects, statusLabel, onBack, onOpenProject, onOp
         />
       </BottomPull>
     </BlurTargetView>
-    <FloatingHeader topInset={insets.top} blurTarget={blurTarget} title={<><Text style={styles.title}>项目</Text><Text numberOfLines={1} style={styles.onlineDot}>{statusLabel}</Text></>}
+    <FloatingHeader topInset={insets.top} blurTarget={blurTarget} title={<><Text style={styles.title}>项目</Text><Text numberOfLines={1} style={[styles.status, connection === 'connected' && styles.online]}>{statusLabel}</Text></>}
       onBack={onBack} onOpenSettings={onOpenSettings} />
   </View>;
 }
@@ -56,5 +58,6 @@ function ProjectsScreenBody({ projects, statusLabel, onBack, onOpenProject, onOp
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   listFlex: { flex: 1 },
   title: { color: colors.textPrimary, fontSize: fontSize.base, fontWeight: '600' },
-  onlineDot: { color: colors.accent, fontSize: fontSize.caption },
+  status: { color: colors.textSecondary, fontSize: fontSize.caption },
+  online: { color: colors.settingsConnected },
 });

@@ -1,5 +1,6 @@
+import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { BookHeart, Wallet, NotebookPen, FolderOpen, SlidersHorizontal } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Header, HeaderAction, HEADER_ACTION_ICON_SIZE } from '../components/Header';
@@ -60,7 +61,7 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
         return <View key={item.id} style={styles.cell}>
           <Pressable accessibilityRole="button" accessibilityLabel={item.title} onPress={() => open(item.id)}
             style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
-            <Icon size={34} color={colors[item.tone]} strokeWidth={1.7} />
+            <Icon size={34} color={colors.chatHeaderIcon} strokeWidth={1.7} />
             <Text style={styles.title}>{item.title}</Text>
           </Pressable>
         </View>;
@@ -85,7 +86,7 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
           {miBoFeatures.map(item => {
             const Icon = icons[item.icon];
             return <View key={item.id} style={styles.row}>
-              <Icon size={23} color={colors[item.tone]} />
+              <Icon size={23} color={colors.chatHeaderIcon} />
               <Text style={[styles.title, styles.grow]}>{item.title}</Text>
               <Switch accessibilityLabel={item.title} value={state[item.id]} disabled={!canManage || busy}
                 onValueChange={value => void toggle(item.id, value)} />

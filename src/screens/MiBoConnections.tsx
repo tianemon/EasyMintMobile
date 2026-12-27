@@ -1,6 +1,7 @@
+import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
 import { CredentialInput } from '../components/CredentialInput';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Keyboard, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, AppState, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { ConnectionScreenshot } from './ConnectionScreenshot';
 import { Button } from '../components/Button';
@@ -244,7 +245,7 @@ function GeneralGroups({ snapshot, defaults, busy, run }: {
         <Text style={styles.note}>{privacy}</Text>
         <GroupFields value={current} general locked={busy || stale} onChange={patch => { edit({ ...current, ...patch }); setSaved(undefined); }} />
         {!!error && <Text style={styles.error}>{error}</Text>}
-        {saved === defaults.revision && <Text style={styles.online}>已保存</Text>}
+        {saved === defaults.revision && <Text style={styles.confirmed}>已保存</Text>}
         <View style={styles.actions}>
           {!!draft && <Button compact secondary label={stale ? '重新载入通用设置' : '放弃修改'} disabled={busy} onPress={() => edit(undefined)} />}
           <Button compact label="保存通用设置" disabled={busy || !draft || !!error} onPress={() => void save()} />
@@ -272,7 +273,7 @@ function ClearGroup({ target, label, run, locked }: {
     </View>
   </> : <>
     <Button compact secondary danger label="重置本群会话" disabled={locked} onPress={() => setStep('confirm')} />
-    {step === 'done' && <Text style={styles.online}>已重置本群会话</Text>}
+    {step === 'done' && <Text style={styles.confirmed}>已重置本群会话</Text>}
   </>;
 }
 
@@ -295,7 +296,7 @@ function QqOwnerStatus({ channel, foreground, refresh, busy }: {
     const timer = setTimeout(() => setExpiredAt(pairing.expiresAt), delay);
     return () => clearTimeout(timer);
   }, [pairing?.expiresAt, foreground]);
-  if (channel.ownerSenderId) return <Text style={styles.online}>已绑定本人 QQ</Text>;
+  if (channel.ownerSenderId) return <Text style={styles.confirmed}>已绑定本人 QQ</Text>;
   if (!channel.enabled || channel.status !== 'connected' || !foreground) return null;
   if (!pairing || pairing.expiresAt === expiredAt || pairing.expiresAt <= Date.now())
     return <View style={styles.row}>
@@ -469,7 +470,7 @@ function ChannelEditor({ channel, defaults, reviewClear, instanceId, run, busy, 
         {showGroups && <ScrollView nestedScrollEnabled style={styles.groupList}>
           {options.map(value => <Pressable key={value} disabled={locked} accessibilityRole="button" accessibilityLabel={groupLabel(value)}
             accessibilityState={{ selected: value === groupId }} onPress={() => { select(value); setShowGroups(false); }}>
-            <Text style={[styles.groupOption, value === groupId && styles.online]}>{groupLabel(value)}</Text>
+            <Text style={[styles.groupOption, value === groupId && styles.confirmed]}>{groupLabel(value)}</Text>
           </Pressable>)}
         </ScrollView>}
         <SettingsDisclosure key={groupId} label="本群单独设置" adjacentChevron summary={defaults && !hasGroupProfile(group) ? '沿用通用设置' : undefined}>
@@ -520,7 +521,7 @@ function ChannelEditor({ channel, defaults, reviewClear, instanceId, run, busy, 
     {!!channel.lastReplyAt && <Text style={styles.note}>最近回复：{new Date(channel.lastReplyAt).toLocaleString('zh-CN')}</Text>}
     {!!requestError && <Text style={styles.error}>{requestError}</Text>}
     {'error' in result && <Text style={styles.error}>{result.error}</Text>}
-    {saved === channel.revision && !edit && <Text accessibilityLiveRegion="polite" style={styles.online}>已保存</Text>}
+    {saved === channel.revision && !edit && <Text accessibilityLiveRegion="polite" style={styles.confirmed}>已保存</Text>}
     <View style={styles.actions}>
       {!!edit && <Button compact secondary label={stale ? '重新载入' : '取消'} disabled={busy} onPress={() => setEdit(undefined)} />}
       <Button compact tone="mist" label="保存" disabled={busy || locked || !changed} onPress={() => void save()} />
@@ -620,6 +621,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   title: { color: colors.textPrimary, fontSize: fontSize.title, fontWeight: '600' },
   label: { color: colors.textPrimary, fontSize: fontSize.body },
   note: { color: colors.textSecondary, fontSize: fontSize.sm, lineHeight: 20 },
+  confirmed: { color: colors.textPrimary, fontSize: fontSize.sm, fontWeight: '600' },
   online: { color: colors.settingsConnected, fontSize: fontSize.sm },
   error: { color: colors.danger, fontSize: fontSize.sm, lineHeight: 20 },
   editor: { marginHorizontal: space.s2, marginBottom: space.s2, padding: space.s3, gap: space.s3,

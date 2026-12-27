@@ -61,7 +61,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   pick: { flexGrow: 1, flexShrink: 1, gap: 2 },
   host: { color: colors.textPrimary, fontSize: fontSize.body },
   state: { color: colors.textMuted, fontSize: fontSize.xs },
-  stateActive: { color: colors.success },
+  stateActive: { color: colors.textPrimary, fontWeight: '600' },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.settingsDivider, marginHorizontal: space.s4 },
   remove: { color: colors.danger, fontSize: fontSize.sm },
   addRow: { minHeight: 52, justifyContent: 'center', gap: 4, paddingHorizontal: space.s4, paddingVertical: space.s3 },

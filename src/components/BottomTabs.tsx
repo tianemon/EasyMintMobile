@@ -1,4 +1,4 @@
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from './Typography';
 import { CloudAssetsIcon, ProjectTabIcon } from './icons';
 import { MiBoTabIcon, miboTabPortrait } from './MiBoTabIcon';
@@ -7,24 +7,19 @@ import { useLayoutEffect, useEffect, useMemo, useRef, useState, type RefObject }
 import { tabSlideOffset, useTabPan } from './TabPan';
 import { NavigationBarBackdrop } from './NavigationBarBackdrop';
 import type { ThemeColors } from '../theme/tokens';
-import { bottomTabIconSize, bottomTabPositions, miboTabRightEdge, tabBarHeight } from '../theme/layout';
+import { bottomTabs as TABS, bottomTabIconSize, bottomTabPositions, miboTabRightEdge, tabBarHeight } from '../theme/layout';
 import { bottomTabColors, fontSize, radius, space } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 
-export type TabKey = 'project' | 'mibo' | 'cloud-assets';
+export type TabKey = (typeof TABS)[number]['key'];
 
 const PILL_WIDTH = 58;
 const PILL_HEIGHT = 44;
 const TAB_INDICES = [0, 1, 2];
 
-const TABS: Array<{ key: TabKey; label: string }> = [
-  { key: 'mibo', label: 'MiBo' },
-  { key: 'project', label: '项目' },
-  { key: 'cloud-assets', label: '功能' },
-];
-
 type BottomTabsProps = {
   active: TabKey;
+  position: Animated.Value;
   miboStyle?: MintBotStyle;
   onHeightChange?: (height: number) => void;
   onChange: (tab: TabKey) => void;
@@ -47,16 +42,15 @@ function tabIcon(tab: TabKey, color: string, selected: boolean, miboStyle?: Mint
       : <CloudAssetsIcon size={size} color={color} />;
 }
 
-export function BottomTabs({ active, miboStyle, onChange, badges, blurTarget, onHeightChange }: BottomTabsProps) {
+export function BottomTabs({ active, position, miboStyle, onChange, badges, blurTarget, onHeightChange }: BottomTabsProps) {
   const styles = useThemedStyles(makeStyles);
   const [width, setWidth] = useState(0);
   const { effectiveMode } = useTheme();
   const palette = bottomTabColors[effectiveMode];
   const { centers, touchWidth } = bottomTabPositions(width, space.s4, space.s2, miboTabRightEdge[miboTabPortrait(miboStyle)]);
   const currentIndex = TABS.findIndex(tab => tab.key === active);
-  const position = useMemo(() => new Animated.Value(currentIndex), []);
   const translateX = useMemo(() => position.interpolate({
-    inputRange: TAB_INDICES, outputRange: centers, extrapolate: 'clamp',
+    inputRange: TAB_INDICES, outputRange: centers, extrapolate: 'extend',
   }), [position, centers[0], centers[1], centers[2]]);
   const [inkIndex, setInkIndex] = useState(currentIndex);
   const inkRef = useRef(currentIndex);
@@ -67,8 +61,8 @@ export function BottomTabs({ active, miboStyle, onChange, badges, blurTarget, on
 
   const settle = useMemo(() => (index: number) => {
     if (reducedMotion.current) { position.setValue(index); return; }
-    Animated.timing(position, {
-      toValue: index, duration: 235, easing: Easing.out(Easing.cubic), useNativeDriver: true, isInteraction: false,
+    Animated.spring(position, {
+      toValue: index, stiffness: 360, damping: 29, mass: 0.92, useNativeDriver: true, isInteraction: false,
     }).start();
   }, [position]);
 

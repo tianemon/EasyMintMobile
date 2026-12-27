@@ -171,8 +171,7 @@ export const AskCard = memo(function AskCard({ ask, onSubmit }: AskCardProps) {
 });
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  // PC 用毛玻璃（backdrop-blur）；RN 没有等价物，用卡片面 + 描边 + 阴影近似（层次靠色差，同设计语言）
-  card: { marginTop: space.s1, marginBottom: space.s2, paddingHorizontal: space.s3, paddingBottom: space.s3, backgroundColor: colors.frostedSheetFill, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.chatDivider },
+  card: { marginTop: space.s1, marginBottom: space.s2, paddingHorizontal: space.s3, paddingBottom: space.s3, backgroundColor: colors.frostedSheetFill, borderRadius: radius.lg },
   navRow: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingTop: 6 },
   navButton: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg },
   navDisabled: { opacity: 0.3 },
@@ -182,8 +181,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   options: { paddingTop: space.s2, gap: 2 },
   option: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingHorizontal: space.s3, paddingVertical: 7, borderRadius: radius.lg },
   optionActive: { backgroundColor: colors.successSoft },
-  checkbox: { width: 14, height: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  checkboxActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  checkbox: { width: 14, height: 14, borderRadius: radius.lg, backgroundColor: colors.switchOff, alignItems: 'center', justifyContent: 'center' },
+  checkboxActive: { backgroundColor: colors.accent },
   optionText: { flexGrow: 1, flexShrink: 1, color: colors.textPrimary, fontSize: fontSize.caption, lineHeight: 18 },
   recommended: { flexShrink: 0, paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.lg, backgroundColor: colors.successSoft, color: colors.accent, fontSize: fontSize.xxs, fontWeight: '600' },
   recommendedActive: { backgroundColor: colors.accent, color: colors.textInverse },

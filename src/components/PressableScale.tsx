@@ -1,3 +1,4 @@
+import { useReduceMotion } from './useReduceMotion';
 import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet } from 'react-native';
@@ -27,12 +28,14 @@ const SPRING = { speed: 42, bounciness: 0, useNativeDriver: true } as const;
 export function PressableScale({
   children, onPress, style, innerStyle, scaleTo = 0.96, disabled, accessibilityLabel, hitSlop,
 }: PressableScaleProps) {
+  const reduced = useReduceMotion();
   const scale = useRef(new Animated.Value(1)).current;
   const animate = (to: number): void => {
-    Animated.spring(scale, { toValue: to, ...SPRING }).start();
+    if (reduced) { scale.setValue(1); return; }
+    Animated.spring(scale, { toValue: to, ...SPRING, isInteraction: false }).start();
   };
   return <Pressable disabled={disabled} onPress={onPress} hitSlop={hitSlop}
-    accessibilityRole="button" accessibilityLabel={accessibilityLabel}
+    accessibilityRole="button" accessibilityState={{ disabled }} accessibilityLabel={accessibilityLabel}
     onPressIn={() => animate(scaleTo)} onPressOut={() => animate(1)} style={style}>
     {({ pressed }) => <Animated.View style={[styles.inner, innerStyle, { transform: [{ scale }] }]}>
       {typeof children === 'function' ? children(pressed) : children}

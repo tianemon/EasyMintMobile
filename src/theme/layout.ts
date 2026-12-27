@@ -1,3 +1,9 @@
+export const bottomTabs = [
+  { key: 'mibo', label: 'MiBo' },
+  { key: 'project', label: '项目' },
+  { key: 'cloud-assets', label: '功能' },
+] as const;
+
 /**
  * 底部切换栏的内容高度（不含安全区：SafeAreaView 已经留过）。
  *
