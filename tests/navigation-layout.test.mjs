@@ -139,23 +139,29 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   const mounted = mountBottomTabs();
   const { tabs, slots, pill, badges, motion, centers } = mounted.render();
   assert.deepEqual(tabs.map(tab => tab.accessibilityLabel), ['MiBo','项目','功能']);
-  assert.deepEqual(tabs.map(tab => tab.children.type), ['mibo-icon','project-icon','cloud-assets-icon']);
-  assert.equal(tabs[0].children.style, undefined);
+  assert.deepEqual(tabs.map(tab => tab.children.children.type), ['mibo-icon','project-icon','cloud-assets-icon']);
+  for (const [i, tab] of tabs.entries()) {
+    const scale = tab.children.style.transform[0].scale;
+    assert.equal(scale.value, motion);
+    assert.equal(scale.inputRange[1], i);
+    assert.deepEqual(Array.from(scale.outputRange), [1, 0.9, 1]);
+  }
+  assert.equal(pill.style[0].overflow, 'hidden');
   assert.equal(badges[0].children.children, '99+');
   assert.equal(tabs[0].accessibilityState.selected, true);
   assert.equal(pill.style[0].borderRadius, radius.full);
   assert.equal(pill.style[0].width, 58);
   assert.equal(pill.style[0].height, 44);
   assert.equal(pill.children.type, 'image');
-  assert.equal(pill.children.style.width, 64);
-  assert.equal(pill.children.style.height, 50);
+  assert.equal(pill.children.style.width, 58);
+  assert.equal(pill.children.style.height, 44);
   assert.equal(pill.style[1].backgroundColor, '#ffffff');
   assert.equal(pill.children.fadeDuration, 0);
   assert.ok(slots.every(slot => !slot.style[0].boxShadow));
-  assert.equal(tabs[0].children.size, 35);
+  assert.equal(tabs[0].children.children.size, 35);
   assert.equal(pill.style[1].backgroundColor, bottomTabColors.light.selectedFill);
-  assert.equal(tabs[0].children.selected, true);
-  assert.equal(tabs[1].children.color, bottomTabColors.light.idleInk);
+  assert.equal(tabs[0].children.children.selected, true);
+  assert.equal(tabs[1].children.children.color, bottomTabColors.light.idleInk);
   assert.equal(motion.x, 0);
   tabs[2].onPress();
   assert.deepEqual(mounted.changes, ['cloud-assets']);

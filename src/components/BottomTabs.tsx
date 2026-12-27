@@ -53,6 +53,12 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
   const translateX = useMemo(() => position.interpolate({
     inputRange: TAB_INDICES, outputRange: centers, extrapolate: 'extend',
   }), [position, centers[0], centers[1], centers[2]]);
+  // 仅缩放图案，命中区域和未读角标不随凹槽变化。
+  const iconStyles = useMemo(() => TAB_INDICES.map(i => ({
+    transform: [{ scale: position.interpolate({
+      inputRange: [i - 0.4, i, i + 0.4], outputRange: [1, 0.9, 1], extrapolate: 'clamp',
+    }) }],
+  })), [position]);
   const [inkIndex, setInkIndex] = useState(currentIndex);
   const inkRef = useRef(currentIndex);
   const displayedPosition = useRef(currentIndex);
@@ -142,12 +148,13 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
         </Animated.View>
         {TABS.map((tab, index) => {
           const selected = tab.key === active;
+          const icon = tabIcon(tab.key, index === inkIndex ? palette.selectedInk : palette.idleInk, selected, miboStyle);
           return <View key={tab.key} style={[styles.tab, { left: centers[index] - touchWidth / 2, width: touchWidth }]}
             {...(selected ? panHandlers : {})}>
             <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
               style={({ pressed }) => [styles.button, pressed && styles.pressed]}
               onPress={() => { if (!selected && !drag.current) onChange(tab.key); }}>
-              {tabIcon(tab.key, index === inkIndex ? palette.selectedInk : palette.idleInk, selected, miboStyle)}
+              {effectiveMode === 'light' ? <Animated.View pointerEvents="none" style={iconStyles[index]}>{icon}</Animated.View> : icon}
             </Pressable>
           </View>;
         })}
@@ -176,9 +183,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   button: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
   overlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
-  pill: { position: 'absolute', top: '50%', marginTop: -PILL_HEIGHT / 2, left: -PILL_WIDTH / 2, width: PILL_WIDTH, height: PILL_HEIGHT, borderRadius: radius.full },
-  // 外沿留出 3dp 给弧面反光。图标在同级独立绘制，不参与材质混合。
-  recess: { position: 'absolute', top: -3, left: -3, width: PILL_WIDTH + 6, height: PILL_HEIGHT + 6 },
+  pill: { overflow: 'hidden', position: 'absolute', top: '50%', marginTop: -PILL_HEIGHT / 2, left: -PILL_WIDTH / 2, width: PILL_WIDTH, height: PILL_HEIGHT, borderRadius: radius.full },
+  recess: { position: 'absolute', top: 0, left: 0, width: PILL_WIDTH, height: PILL_HEIGHT },
   badge: { position: 'absolute', top: '50%', transform: [{ translateY: -17 }], minWidth: 18, paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.accent, alignItems: 'center' },
   badgeText: { color: colors.textInverse, fontSize: fontSize.xxs, fontWeight: '700' },
 });
