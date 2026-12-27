@@ -16,6 +16,7 @@ import { LoadingView } from './src/components/LoadingView';
 import { MobileTypography } from './src/components/Typography';
 import type { ComposerProps } from './src/components/Composer';
 import { parseAccountUsage } from './src/session/account-usage';
+import { projectPromptOptimizer } from './src/session/prompt-optimization';
 import { parsePairingUri } from './src/connection/pairing-uri';
 import { pairWithPc, RemoteClient } from './src/connection/remote-client';
 import { randomId } from './src/security/crypto';
@@ -629,23 +630,12 @@ function AppContent() {
       projectId, data: { providerId },
     }));
   }, [connection, client, project, models?.features?.accountUsage, activeModelProvider]);
-  const optimizePrompt = useMemo(() => {
-    if (connection !== 'connected' || !client || !project?.id || !models?.features?.promptOptimization || !activeModelProvider) return undefined;
-    const scope = { projectId: project.id, sessionId: session?.sessionId };
-    const selectedModel = model || activeModelProvider.currentModel || undefined;
-    return async (prompt: string, signal: AbortSignal) => {
-      if (signal.aborted) return '';
-      const requestId = randomId();
-      const cancel = () => { void client.command('prompt.optimize.cancel', { ...scope, data: { requestId }, timeoutMs: 4_000 }).catch(() => {}); };
-      signal.addEventListener('abort', cancel, { once: true });
-      try {
-        const result = await client.command<{ text: string }>('prompt.optimize', {
-          ...scope, data: { requestId, prompt, model: selectedModel, thinkingLevel: thinking },
-        });
-        return !signal.aborted && typeof result.text === 'string' ? result.text.trim() : '';
-      } finally { signal.removeEventListener('abort', cancel); }
-    };
-  }, [connection, client, project?.id, session?.sessionId, models?.features?.promptOptimization, activeModelProvider, model, thinking]);
+  const optimizePrompt = useMemo(() => projectPromptOptimizer({
+    client: connection === 'connected' ? client : null,
+    projectId: project?.id, sessionId: session?.sessionId,
+    enabled: models?.features?.promptOptimization, provider: activeModelProvider,
+    model, thinking, randomId,
+  }), [connection, client, project?.id, session?.sessionId, models?.features?.promptOptimization, activeModelProvider, model, thinking]);
   const permissionLabel = permission === 'readonly' ? '只读' : permission === 'full' ? '完全访问' : '标准';
 
   // 输入卡的 props 保持引用稳定：流式期间 App 每帧重渲染，props 不变时 memo(Composer) 直接跳过整块输入卡。

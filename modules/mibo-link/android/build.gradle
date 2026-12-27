@@ -17,4 +17,5 @@ android {
 dependencies {
   // 与 react-android 暴露的版本对齐（RN 0.88 gradle/libs.versions.toml 的 okhttp = 4.9.2），避免解析出两份。
   implementation "com.squareup.okhttp3:okhttp:4.9.2"
+  testImplementation "junit:junit:4.13.2"
 }

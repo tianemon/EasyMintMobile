@@ -57,7 +57,7 @@ class MiBoLinkModule : Module() {
     else context.startService(intent)
   }
 
-  private var savePending:Pair<java.io.File,Promise>? = null
+  private val savePending = PendingSave<Pair<java.io.File, Promise>>()
 
   private fun cachedDelivery(context: android.content.Context, uri: String): java.io.File {
     val parsed = android.net.Uri.parse(uri)
@@ -197,8 +197,8 @@ class MiBoLinkModule : Module() {
     }
 
     AsyncFunction("saveDownloadedFile") { uri:String,name:String,promise:Promise ->
-      if(savePending!=null) {
-        promise.reject("E_MIBO_SAVE","请先完成当前保存操作",null)
+      if (savePending.busy) {
+        promise.reject("E_MIBO_SAVE", "请先完成当前保存操作", null)
         return@AsyncFunction
       }
       try {
@@ -225,18 +225,19 @@ class MiBoLinkModule : Module() {
           return@AsyncFunction
         }
         val activity=requireNotNull(appContext.currentActivity)
-        savePending=Pair(source,promise)
-        activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-          addCategory(Intent.CATEGORY_OPENABLE)
-          type="application/octet-stream"
-          putExtra(Intent.EXTRA_TITLE,java.io.File(name).name)
-        }, 7419)
-      } catch(e:Exception) {savePending=null;promise.reject("E_MIBO_SAVE",e.message,e)}
+        val opened = savePending.launch(Pair(source, promise)) {
+          activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type="application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE,java.io.File(name).name)
+          }, 7419)
+        }
+        check(opened) { "请先完成当前保存操作" }
+      } catch(e:Exception) {promise.reject("E_MIBO_SAVE",e.message,e)}
     }
     OnActivityResult { _, (requestCode,resultCode,data) ->
       if(requestCode==7419) {
-        val pending=savePending
-        savePending=null
+        val pending = savePending.take()
         if(pending!=null) {
           val destination=data?.data
           if(resultCode!=android.app.Activity.RESULT_OK || destination==null) pending.second.resolve(false)
@@ -259,34 +260,14 @@ class MiBoLinkModule : Module() {
       val builder = Request.Builder().url(url).get()
       headers.forEach { (key,value) -> builder.header(key,value) }
       // Time out stalled reads, not a large download that keeps making progress.
-      val call = clientFor(fingerprint).newBuilder()
-        .followRedirects(false).followSslRedirects(false)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .build().newCall(builder.build())
+      val call = downloadClient(fingerprint, ::clientFor).newCall(builder.build())
       call.enqueue(object:Callback {
         override fun onFailure(call:Call,e:IOException) { file.delete();promise.reject("E_MIBO_DOWNLOAD",e.message,e) }
         override fun onResponse(call:Call,response:Response) {
           try {
             response.use {
               if(!it.isSuccessful) throw IOException("文件下载失败（${it.code}）")
-              if(!size.isFinite() || size < 0 || size > 9_007_199_254_740_991.0 || size % 1.0 != 0.0 || !sha256.matches(Regex("[0-9a-f]{64}"))) throw IOException("文件回执无效")
-              val digest=MessageDigest.getInstance("SHA-256")
-              var total=0L
-              requireNotNull(it.body).byteStream().use { input ->
-                file.outputStream().use { output ->
-                  val buffer=ByteArray(65536)
-                  while(true) {
-                    val count=input.read(buffer)
-                    if(count<0) break
-                    total+=count
-                    if(total > size.toLong()) throw IOException("下载内容超过文件回执声明的大小")
-                    digest.update(buffer,0,count);output.write(buffer,0,count)
-                  }
-                  output.fd.sync()
-                }
-              }
-              val hash=digest.digest().joinToString("") { byte -> "%02x".format(byte) }
-              if(total!=size.toLong() || hash!=sha256) throw IOException("文件下载不完整，请重试")
+              requireNotNull(it.body).byteStream().use { input -> storeDownload(input, file, size, sha256) }
               promise.resolve(android.net.Uri.fromFile(file).toString())
             }
           } catch(e:Exception) {file.delete();promise.reject("E_MIBO_DOWNLOAD",e.message,e)}

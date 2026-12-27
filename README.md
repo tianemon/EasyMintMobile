@@ -59,7 +59,8 @@ EasyMint 的手机客户端。可以在局域网接续电脑上的项目会话�
 
 ```bash
 npm install
-npm run check          # tsc --noEmit + expo-doctor
+npm run typecheck      # TypeScript
+npm run check          # 依赖或 Expo 升级时附带 expo-doctor
 
 npm run apk            # 打正式签名 Android APK → apk/EasyMint-<时间戳>.apk（只编 arm64-v8a，自动清理旧包）
 APK_SIGNING=debug npm run apk # 无发布凭据的开发者可生成调试签名包
@@ -68,6 +69,8 @@ npm run ipa            # 出已签名 IPA；`npm run ipa -- --unsigned` 出未�
 ```
 
 首次原生构建后，可用 `npm start` 启动 Metro。开发期要 debug + Metro 时用 `npx expo run:ios` / `npx expo run:android`。
+
+Android 更新器和文件保存的 JVM 测试由 [Android native tests](.github/workflows/android-native.yml) 按相关变更运行。在已有的 Android 工程中可单独运行 `cd android && ./gradlew :android-updater:testReleaseUnitTest :mibo-link:testReleaseUnitTest --no-daemon`，无需生成 APK 或安装到设备。
 
 推 `v*` tag 时，CI 校验版本号和更新日志（`.github/workflows/release.yml`）；分支 push 与 PR 跑类型检查和单元测试（`.github/workflows/ci.yml`）。维护者的 `npm run apk` 默认使用现有正式发布密钥签名并核对证书，生成的正式版 APK 可上传至 Releases。签名凭据默认从本机 `~/.android/easymint-release-signing/` 读取，也可通过 `EASYMINT_ANDROID_KEYSTORE` 和 `EASYMINT_ANDROID_KEYSTORE_PASSWORD_FILE` 指定。调试签名包仅供开发测试，与正式签名包之间无法直接覆盖安装。
 

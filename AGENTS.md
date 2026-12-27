@@ -6,7 +6,7 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
 
 - 对话与说明用中文。先核实目标、对象和范围，已授权的工作直接推进；只要求分析时交付分析。关键意图仍缺失时再询问，明确范围内的技术选择自行查证。
 - 为降低LLM上下文压力，只做推进当前任务所需的文件读写。优先复用仍适用的证据，定向读取相关段落和日志；证据过时、矛盾或不足时扩大调查范围，保留必要的验证与恢复信息。
-- 重要设计与架构分三轮推敲：核对需求、证据和约束，检查接口、状态与失败恢复，再用反例和实际验收路径复核。迁移或替换前先分析旧方案的有效部分、局限与失败原因，比较局部改进和重做的成本，必要时以代表性样本验证。
+- 重要设计结合需求、接口与实际证据检查状态和失败恢复，优先核实最能影响判断的反例。迁移或替换前先分析旧方案的有效部分、局限与失败原因，比较局部改进和重做的成本，必要时以代表性样本验证。
 - 改动前明确可观察的验收标准，按影响选择必要检查，确认测试用例实际执行及改动实际生效。复用仍覆盖当前改动的验证结果，说明关键未验证环节。收到“没变化/还是不对”时先重查原始现象、最近差异和生效路径。
 - 涉及框架、SDK或工具行为时，从当前配置和锁文件核实版本，版本相关疑点查对应文档或实现。用户要求的运行和打包按范围执行，日常修改完成必要检查，启动应用、安装、打包按任务需要和用户授权处理。
 - 用户要求保存，或后续决策、跨会话执行、复现和恢复需要时，优先更新已有文档，同一事实只维护一处。普通问答和重复进度默认不落盘；长任务交接保留任务标识、最后观察状态、查询与恢复入口。
@@ -16,14 +16,14 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
 
 本仓库是 EasyMint 手机端（局域网终端 App），2026-09-18 从 EasyMint 桌面端主仓库迁出为独立仓库。桌面端在 `~/dev/project/EasyMint`，两端通过加密 WebSocket 通信，改动远程协议时需两边同步。
 
-- **检查**：`npm run check`（`tsc --noEmit` + `expo-doctor`）
-- **测试**：`npm test`（= `node --experimental-strip-types --test "tests/**/*.test.mjs"`，直接跑 `.ts` 源码、无需编译）。用例放 `tests/`，**文件名必须以 `.test.mjs` 结尾**——`node --test` 只按这个命名发现文件；换个名字（如 `buffered-events.mjs`）会**静默跑不到**，且 `node --test tests/` 会把目录当模块路径解析、直接报 `MODULE_NOT_FOUND`，不会去扫目录。CI 的 quality-gate 里有一道 `Unit tests`
+- **检查按影响选择**。常规类型检查用 `npm run typecheck`。依赖或 SDK 改动用 `npm run check`，已包含类型检查和 Expo Doctor。功能变化优先验证用户操作、回执与最终状态，避免只匹配源码拼写。修后只补受影响的用例，重点关注配对、授权、数据和升级，不为统计重复 review。
+- **验证入口**。运行指定文件可用 `node --experimental-strip-types --test tests/prompt-optimization.test.mjs`。JS 全量入口为 `npm test`，自动发现 `tests/**/*.test.mjs`。Android 相关变更由 `.github/workflows/android-native.yml` 覆盖更新器及 MiBo 文件 JVM 测试。实机体验、安装兼容和签名另凭实际包确认，普通验证不启动设备或打包。
 - **打包**：`npm run apk` → 输出 `apk/EasyMint-{yyyyMMddHHmmss}.apk`（脚本 `scripts/build-apk.mjs`）。构建成功后**自动清理旧包，默认只保留最新一个**（新包落盘后才清，构建失败不动已有产物）；要留上一版做对比时传参覆盖：`node scripts/prune-apks.mjs 3`
 - **Android 签名**：普通 APK 和本机 dev/rc 验收包默认使用同一正式发布证书，导出前用 `apksigner` 验证证书指纹。沿用维护者本机签名凭据，缺少凭据时报错；无正式凭据的开发者可显式使用 `APK_SIGNING=debug npm run apk`。正式密钥和密码文件仅保存在仓库外。
 - **只构建 arm64-v8a**（默认）：手机都是 arm64；x86/x86_64 只给模拟器、armeabi-v7a 是 32 位老设备——一起编会让原生编译量翻四倍、包体多出 66MB。需要全架构包时 `APK_ARCH=armeabi-v7a,arm64-v8a,x86,x86_64 npm run apk`
-- **`app.json`/`package.json` 未变时跳过 `expo prebuild`**（脚本自动判断，存在 `android/.prebuild-inputs` 哈希标记）：prebuild 会重建整个 android/ 使 Gradle 增量失效，是重复构建慢的主因；改配置或依赖后会自动重建
-- **`android/` 与 `ios/` 是 `expo prebuild` 的产物**（打包脚本每次重建），不入库、不要手改；原生配置写 `app.json`
-- **批量打包后停掉构建守护进程**：Gradle/Kotlin 守护进程会常驻到 3 小时才自动退出。`ps` 里它的 RSS 只有几十 MB，但实际压着 JVM 堆与压缩/换出页——实测连打 5 个包后系统仅剩 74MB 空闲内存，跑 `cd android && ./gradlew --stop` 后回升到 1751MB。长时间不再打包时执行一次
+- **复用原生工程**。构建脚本按配置、依赖声明、图标素材和相关插件等输入检查 prebuild 标记。输入未变时复用原生工程，避免为普通 JS 改动清空 Gradle 增量缓存。
+- **原生目录**。根目录 `android/` 与 `ios/` 由 Expo 按需生成，不入库、不直接改动。原生配置维护在 `app.json`、配置插件和 `modules/`。
+- **构建资源**。Gradle 和 Kotlin 守护进程可能在任务结束后长时间占用内存。单次检查可用 `--no-daemon`，批量构建尽量复用。只回收本次启动且已不再需要的进程，不影响其他项目或会话。
 - **设计 token 单一来源**：`src/theme/tokens.ts`，亮/深两套配色都镜像桌面端 `app/renderer/src/index.css`（亮色段取自 `:root`，深色段取自 `[data-theme="dark"]`）。`App.tsx` 与 `src/` 下除 tokens.ts 外不得出现裸色值（hex）
 - **圆角只有两档**：`radius.lg`(8) 与 `radius.full`（全站统一，不要再引入中间档）
 - **原生控件默认色**：`TextInput` 必须显式给 `placeholderTextColor`（用主题的 `textMuted`）与文字 `color`——不给会落到系统主题色，深色系统下是白字白底（见 `Composer`、`commonStyles.answerInput`）

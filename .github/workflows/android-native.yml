@@ -1,0 +1,38 @@
+name: Android native tests
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    paths: &native
+      - 'modules/android-updater/**'
+      - 'modules/mibo-link/**'
+      - 'app.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/with-launcher-night-icon.cjs'
+      - '.github/workflows/android-native.yml'
+  pull_request:
+    paths: *native
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npx --no-install expo prebuild --platform android --no-install
+      - name: Run JVM tests without assembling or signing the app
+        working-directory: android
+        run: ./gradlew :android-updater:testReleaseUnitTest :mibo-link:testReleaseUnitTest --no-daemon

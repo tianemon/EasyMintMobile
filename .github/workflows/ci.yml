@@ -1,11 +1,6 @@
 name: CI
 
-# 质量门禁：分支 push / pull_request 时跑类型检查。
-# 限定 branches（不含 tag）：发版时 tag 与 main 指向同一个 commit，裸 on: push 会让同一次提交重复跑两遍。
-# paths-ignore：纯文档提交（README / CHANGELOG）没有可查的东西，跳过；提交里只要有一个非 .md 文件即照常触发。
-#
-# CI 运行类型检查和单测。升级 SDK 时另用 npm run check 核对 Expo Doctor 的依赖建议。
-
+# The Android native checks have their own path-filtered workflow.
 on:
   push:
     branches: ['**']
@@ -30,8 +25,7 @@ jobs:
         run: npm ci
 
       - name: Typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
-      # 会话消息合并/补帧这类纯逻辑有单测（tests/*.test.mjs，node:test + --experimental-strip-types 直接跑 .ts）
       - name: Unit tests
         run: npm test
