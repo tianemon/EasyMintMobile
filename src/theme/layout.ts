@@ -5,7 +5,7 @@ export const bottomTabs = [
 ] as const;
 
 /**
- * 底部切换栏的内容高度（不含安全区：SafeAreaView 已经留过）。
+ * 底部切换栏的内容高度（不含安全区，由 BottomTabs 实测时加上）。
  *
  * 栏本身是绝对定位、盖在页面内容上的——这样列表能滚到它下面，玻璃才有东西可模糊。
  * 因此各页的底部浮层与列表内边距要让开这段高度。
@@ -15,9 +15,9 @@ export const tabBottomGap = 12;
 export const tabBarHeight = tabCapsuleHeight + tabBottomGap;
 export const composerGap = 12;
 
-// 玻璃覆盖的范围保留完整的消息，只有输入框与导航胶囊之间的间隙参与渐隐。
-export function chatFade(bottom: number) {
-  return { height: bottom + composerGap, fade: composerGap };
+// 渐隐仅在胶囊下方，安全区变高时也不铺一整块纯色。
+export function tabEdgeFade(safeBottom: number) {
+  return Math.min(24, tabBottomGap + safeBottom);
 }
 
 /** 按最外两个图标中心定位，滑块两端各留 3dp，窄屏和分屏不超出可用宽度。 */

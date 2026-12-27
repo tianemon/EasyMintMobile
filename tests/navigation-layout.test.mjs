@@ -80,6 +80,7 @@ function mountBottomTabs({ defer = false } = {}) {
   }
   const mocks = {
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment:'fragment' },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 18 }) },
     'react-native': {
       Pressable:'pressable', Image:'image', View:'view', StyleSheet:{create: styles => styles},
       Animated:{
@@ -143,6 +144,10 @@ function mountBottomTabs({ defer = false } = {}) {
       const [target, pill, overlay] = tree.children[1].children;
       const [capsule, rest, slots] = target.children.children;
       assert.equal(target.collapsable, false);
+      assert.equal(tree.style[1].height, tabBarHeight + 18);
+      assert.equal(tree.children[0].height, 24);
+      assert.equal(tree.children[0].fade, 24);
+      assert.equal(overlay.style[1].bottom, 18 + layout.tabBottomGap);
       if (pill.children) assert.equal(pill.children.target, target.ref);
       const badges = overlay.children;
       return { capsule, rest, slots, tabs: Array.from(slots, slot => slot.children), pill, badges,
@@ -170,7 +175,8 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(badges[0].children.children, '99+');
   assert.equal(tabs[0].accessibilityState.selected, true);
   assert.equal(pill.style[0].borderRadius, radius.full);
-  assert.equal(rest.style[0].width, 44);
+  assert.equal(rest.style[0].width / rest.style[0].height, pill.style[0].width / pill.style[0].height);
+  assert.equal(pill.style[1].transform[1].scaleX.lift, pill.style[1].transform[2].scaleY.lift);
   assert.equal(rest.style[0].height, 44);
   assert.equal(rest.style[1].transform[0].translateX.value, motion);
   assert.equal(pill.children, false);
@@ -334,11 +340,15 @@ test('tap during settling exits the drag layout immediately and ignores the old 
   assert.equal(mounted.widths.at(-1), 390);
 });
 
-test('messages remain visible under the glass and fade only in the gap before navigation or keyboard', () => {
-  for (const inset of [0, 32, tabBarHeight]) {
-    const { height, fade } = layout.chatFade(inset);
-    assert.equal(height, inset + layout.composerGap);
-    assert.equal(height - fade, inset);
-    assert.equal(fade, 12);
+test('only the screen edge below the frosted capsule fades across gesture and button insets', () => {
+  for (const inset of [0, 8, 18, 32, 48]) {
+    const fade = layout.tabEdgeFade(inset);
+    assert.ok(fade > 0 && fade <= 24);
+    assert.ok(tabBarHeight + inset - fade >= layout.tabCapsuleHeight);
+  }
+  for (const screen of ['MiBoScreen', 'ChatScreen']) {
+    const source = readFileSync(new URL(`../src/screens/${screen}.tsx`, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /ChatBottomFade/);
+    assert.match(source, /bottomInset=\{floatingHeight \+ floaterBottom\}/);
   }
 });

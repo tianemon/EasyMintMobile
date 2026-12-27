@@ -722,7 +722,7 @@ function AppContent() {
   return <SafeAreaProvider>
     <MiBoPackageHost mibo={mibo}>
     <AmbientBackground />
-    <SafeAreaView style={commonStyles.safe} edges={safeEdges}>
+    <SafeAreaView style={commonStyles.safe} edges={pairCode ? safeEdges : ['left', 'right']}>
       <StatusBar style={effectiveMode === 'dark' ? 'light' : 'dark'} />
       {/* 内容铺满整页、底栏绝对定位浮在它上面：列表能滚到栏下面，栏的玻璃才有东西可模糊 */}
       <Animated.View style={[commonStyles.fill, settingsUnderlay]} pointerEvents={showsSettings ? 'none' : 'auto'}

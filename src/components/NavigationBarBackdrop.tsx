@@ -4,7 +4,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { ContentEdgeMask, hasNativeContentEdge } from './ContentEdgeMask';
 import { useChromeColor } from '../theme/SettingsThemePaint';
 import { Glass } from './Glass';
-import { chatFade, tabCapsuleHeight } from '../theme/layout';
+import { tabCapsuleHeight } from '../theme/layout';
 import { useTheme } from '../theme/theme-context';
 
 const FADE = 22;
@@ -13,10 +13,12 @@ export function NavigationCapsule({ style, blurTarget }: {
   style: StyleProp<ViewStyle>;
   blurTarget?: RefObject<ViewInstance | null>;
 }) {
-  const tint = useChromeColor('glassFillStrong');
+  const { colors, effectiveMode } = useTheme();
+  const token = effectiveMode === 'light' ? 'glassFill' : 'glassFillStrong';
+  const tint = useChromeColor(token);
   return <View pointerEvents="none" style={style}>
     <Glass variant="frosted" blur blurTarget={blurTarget} radius={tabCapsuleHeight / 2}
-      animatedFill={tint ?? undefined} elevated={false} sheen={false} style={StyleSheet.absoluteFill} />
+      fill={colors[token]} animatedFill={tint ?? undefined} elevated={false} sheen={false} style={StyleSheet.absoluteFill} />
   </View>;
 }
 
@@ -40,12 +42,6 @@ export function NavigationBarBackdrop({ height, bottom = false, fade = FADE }: {
         <Rect width="100%" height="100%" fill={`url(#${id})`} />
       </Svg>}
   </View>;
-}
-
-/** 放在消息所在的键盘平面内，渐隐起点和玻璃下沿随键盘一起移动。 */
-export function ChatBottomFade({ bottom }: { bottom: number }) {
-  const { height, fade } = chatFade(bottom);
-  return <NavigationBarBackdrop height={height} fade={fade} bottom />;
 }
 
 const styles = StyleSheet.create({

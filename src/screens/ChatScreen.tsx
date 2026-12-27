@@ -1,4 +1,3 @@
-import { ChatBottomFade } from '../components/NavigationBarBackdrop';
 import { useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
@@ -76,14 +75,13 @@ function ChatScreenBody(props: ChatScreenProps) {
       <BlurTargetView ref={blurTarget} style={[StyleSheet.absoluteFill, styles.blurTarget]}>
         {/* iOS captures the real backdrop itself: keep only the full-window background in App.
             The input lens on Android needs a solid backdrop inside its sampling target. */}
-        {Platform.OS === 'android' && <AmbientBackground style={{ bottom: -insets.bottom }} />}
+        {Platform.OS === 'android' && <AmbientBackground />}
         {chatImePlane('transcript', <>
           <ErrorBoundary label="消息区渲染出错"><MessageList messages={props.messages} running={props.running}
             actionsRef={chatActions} awayFromBottom={awayFromBottom} onAwayFromBottomChange={setAwayFromBottom}
             askId={props.pendingAsk?.requestId} tail={tail} bottomInset={floatingHeight + floaterBottom} topInset={HEADER_HEIGHT + insets.top}
             // 状态文案只在运行中给；具体渲不渲染由 MessageList 判断（有 live 过程时由回合行承担）
             statusText={props.running ? props.mintStatus : ''} statusIcon={props.mintIcon} /></ErrorBoundary>
-          <ChatBottomFade bottom={floaterBottom} />
         </>)}
       </BlurTargetView>
       <FloatingHeader solidSettings chatTint topInset={insets.top} blurTarget={blurTarget} title={props.title}

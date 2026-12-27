@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LensBackdrop } from './LensBackdrop';
 import { useLiquidThumb } from './useLiquidThumb';
 import { JELLY_OVERHANG } from '../theme/appearance-jelly';
@@ -10,15 +11,17 @@ import { type RefObject, useLayoutEffect, useEffect, useMemo, useRef, useState }
 import { tabSlideOffset, useTabPan } from './TabPan';
 import { NavigationBarBackdrop, NavigationCapsule } from './NavigationBarBackdrop';
 import type { ThemeColors } from '../theme/tokens';
-import { bottomTabs as TABS, bottomTabIconSize, bottomTabPositions, miboTabRightEdge, tabBarHeight, tabBottomGap, tabCapsuleHeight, tabCapsuleInsets } from '../theme/layout';
+import { bottomTabs as TABS, bottomTabIconSize, bottomTabPositions, miboTabRightEdge, tabBarHeight, tabBottomGap, tabCapsuleHeight, tabCapsuleInsets, tabEdgeFade } from '../theme/layout';
 import { bottomTabColors, fontSize, radius, space } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 
 export type TabKey = (typeof TABS)[number]['key'];
 
-const REST_SIZE = 44;
 const PILL_WIDTH = 82;
 const PILL_HEIGHT = 64;
+const REST_HEIGHT = 44;
+const REST_SCALE = REST_HEIGHT / PILL_HEIGHT;
+const REST_WIDTH = PILL_WIDTH * REST_SCALE;
 const OPTICAL_PADDING = JELLY_OVERHANG + 2; // 留出按压弹簧的过冲空间
 const TAB_INDICES = [0, 1, 2];
 
@@ -49,6 +52,8 @@ function tabIcon(tab: TabKey, color: string, selected: boolean, miboStyle?: Mint
 
 export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyle, onChange, badges, onHeightChange }: BottomTabsProps) {
   const styles = useThemedStyles(makeStyles);
+  const { bottom: safeBottom } = useSafeAreaInsets();
+  const fade = tabEdgeFade(safeBottom);
   const [width, setWidth] = useState(0);
   const { effectiveMode } = useTheme();
   const palette = bottomTabColors[effectiveMode];
@@ -84,8 +89,9 @@ export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyl
     });
   }, [lift]);
   const restOpacity = lift.interpolate({ inputRange: [0, 0.7], outputRange: [1, 0], extrapolate: 'clamp' });
-  const scaleX = Animated.multiply(thumb.scaleX, lift.interpolate({ inputRange: [0, 1], outputRange: [REST_SIZE / PILL_WIDTH, 1] }));
-  const scaleY = Animated.multiply(thumb.scaleY, lift.interpolate({ inputRange: [0, 1], outputRange: [REST_SIZE / PILL_HEIGHT, 1] }));
+  const scale = lift.interpolate({ inputRange: [0, 1], outputRange: [REST_SCALE, 1] });
+  const scaleX = Animated.multiply(thumb.scaleX, scale);
+  const scaleY = Animated.multiply(thumb.scaleY, scale);
   const latest = useRef({ centers, currentIndex });
   latest.current = { centers, currentIndex };
 
@@ -162,13 +168,13 @@ export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyl
   }, [width, currentIndex, position, settle, drag, onDragWidth, setHeld]);
 
   return (
-    <View style={styles.bar} onLayout={({ nativeEvent: { layout } }) => {
+    <View style={[styles.bar, { height: tabBarHeight + safeBottom }]} onLayout={({ nativeEvent: { layout } }) => {
       setWidth(layout.width);
       onHeightChange?.(layout.height);
     }}>
-      <NavigationBarBackdrop height={tabBarHeight} bottom />
+      <NavigationBarBackdrop height={fade} fade={fade} bottom />
       {width > 0 && <>
-        <View ref={track} collapsable={false} pointerEvents="box-none" style={styles.opticalTarget}>
+        <View ref={track} collapsable={false} pointerEvents="box-none" style={[styles.opticalTarget, { bottom: safeBottom - OPTICAL_PADDING }]}>
           <View style={styles.track} pointerEvents="box-none">
             <NavigationCapsule blurTarget={blurTarget} style={[styles.capsule, tabCapsuleInsets(width, centers)]} />
             <Animated.View pointerEvents="none" testID="bottom-tab-rest"
@@ -201,7 +207,7 @@ export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyl
             <View style={styles.thumbFallback} />
           </LensBackdrop>}
         </Animated.View>
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.overlay}>
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.overlay, { bottom: safeBottom + tabBottomGap }]}>
           {TABS.map((tab, index) => {
             const unread = badges?.[tab.key] ?? 0;
             return unread > 0 && <View key={tab.key} style={[styles.badge, { left: centers[index] + 8 }]}>
@@ -218,18 +224,18 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   // 底部间距计入实际高度，胶囊与点击区只占上方的可见部分。
   // 页面的避让取实际布局高度，tabBarHeight 只作为初次测量前的值。
   bar: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: tabBarHeight,
+    position: 'absolute', left: 0, right: 0, bottom: 0,
     backgroundColor: 'transparent',
   },
-  opticalTarget: { ...StyleSheet.absoluteFill, top: -OPTICAL_PADDING, bottom: -OPTICAL_PADDING },
+  opticalTarget: { ...StyleSheet.absoluteFill, top: -OPTICAL_PADDING },
   track: { ...StyleSheet.absoluteFill, top: OPTICAL_PADDING, bottom: OPTICAL_PADDING },
   capsule: { position: 'absolute', top: 0, height: tabCapsuleHeight, borderRadius: radius.full, overflow: 'hidden' },
   tab: { position: 'absolute', top: 0, bottom: tabBottomGap, justifyContent: 'center', alignItems: 'center' },
   button: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
-  overlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: tabBottomGap },
-  rest: { position: 'absolute', top: (tabCapsuleHeight - REST_SIZE) / 2, left: -REST_SIZE / 2,
-    width: REST_SIZE, height: REST_SIZE, borderRadius: radius.full, backgroundColor: colors.composerActive },
+  overlay: { position: 'absolute', left: 0, right: 0, top: 0 },
+  rest: { position: 'absolute', top: (tabCapsuleHeight - REST_HEIGHT) / 2, left: -REST_WIDTH / 2,
+    width: REST_WIDTH, height: REST_HEIGHT, borderRadius: radius.full, backgroundColor: colors.composerActive },
   pill: { position: 'absolute', top: (tabCapsuleHeight - PILL_HEIGHT) / 2, left: -PILL_WIDTH / 2, width: PILL_WIDTH, height: PILL_HEIGHT, borderRadius: radius.full },
   thumbFallback: { ...StyleSheet.absoluteFill, borderRadius: radius.full, backgroundColor: colors.composerActive },
   badge: { position: 'absolute', top: '50%', transform: [{ translateY: -17 }], minWidth: 18, paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.accent, alignItems: 'center' },

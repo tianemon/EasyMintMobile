@@ -5,7 +5,6 @@ import * as Clipboard from 'expo-clipboard';
 import type { ConnectionTarget } from '../mibo/host-connections';
 import type { MintBotChatMessage, MintBotQuote } from '../mibo/types';
 import { useTransientNotice } from '../components/useTransientNotice';
-import { ChatBottomFade } from '../components/NavigationBarBackdrop';
 import { dictationComposer } from '../voice/dictation-send';
 import { useDictationSelection } from '../voice/use-dictation-selection';
 import { singleFlight } from '../mibo/delivery-card';
@@ -386,7 +385,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
     <View style={commonStyles.fill}>
       <BlurTargetView ref={blurTarget} style={[StyleSheet.absoluteFill, styles.blurTarget]}>
         {/* Android 的模糊目标要自带一份环境底（玻璃模糊的是这层内容，不是 App 根那层） */}
-        {Platform.OS === 'android' && <AmbientBackground style={{ bottom: -insets.bottom }} />}
+        {Platform.OS === 'android' && <AmbientBackground />}
         <Animated.View style={[commonStyles.fill, page.underlay]} pointerEvents={chatActive ? 'auto' : 'none'}
           accessibilityElementsHidden={!chatActive} importantForAccessibility={chatActive ? 'auto' : 'no-hide-descendants'}>
           {chatImePlane('transcript', <>
@@ -413,7 +412,6 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
                 </View>
               )}
             </Transcript>
-            <ChatBottomFade bottom={floaterBottom} />
           </>)}
         </Animated.View>
         {page.displayed && (
