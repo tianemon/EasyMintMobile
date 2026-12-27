@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { Animated, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from './Typography';
 import type { ThemeColors } from '../theme/tokens';
 import { chatInset, fontSize, miboNeutral } from '../theme/tokens';
@@ -46,6 +46,15 @@ function ActionSurface({ slots, end, blurTarget, freezeBackdrop }: {
   </View>;
 }
 
+// 仅在标题文字下留出阅读区域。空标题不遮挡滑过的聊天内容。
+function TitleBacking({ children }: { children: ReactNode }) {
+  const { colors } = useTheme();
+  const backgroundColor = useChromeColor('content') ?? colors.content;
+  return <Animated.View pointerEvents="box-none" style={[actionStyles.titleBacking, { backgroundColor }]}>
+    {children}
+  </Animated.View>;
+}
+
 /** 统一页头：左右固定留位，标题不会因一侧多一个操作而偏移。 */
 export function Header({ title, onBack, left, right, leftSlots = 1, rightSlots, blurTarget, freezeBackdrop, onOpenSettings, chatTint, contentHeight = HEADER_HEIGHT }: HeaderProps) {
   const { colors } = useTheme();
@@ -63,9 +72,11 @@ export function Header({ title, onBack, left, right, leftSlots = 1, rightSlots, 
           {!chatTint && backIcon(colors.textPrimary)}
         </HeaderAction> : left}
       </View>
-      {typeof title === 'string'
-        ? <Text accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>{title}</Text>
-        : <View style={styles.titleSlot} pointerEvents="box-none">{title}</View>}
+      <View style={styles.titleSlot} pointerEvents="box-none">
+        {!!title && <TitleBacking>{typeof title === 'string'
+          ? <Text accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>{title}</Text>
+          : title}</TitleBacking>}
+      </View>
       <View style={[side, styles.headerRight]} pointerEvents="box-none">
         {rightCount > 0 && !!(right || onOpenSettings) && <ActionSurface end slots={rightCount}
           blurTarget={blurTarget} freezeBackdrop={freezeBackdrop} />}
@@ -97,14 +108,17 @@ export function FloatingHeader({ topInset, blurTarget, below, freezeBackdrop, ..
   topInset: number;
   below?: ReactNode;
 }) {
+  // 通知栏以内才渐隐。横屏或隐藏系统栏时只保留一小段边缘过渡。
+  const fade = topInset > 0 ? topInset : 16;
   return <View pointerEvents="box-none" style={[actionStyles.floating, { paddingTop: topInset }]}>
-    <NavigationBarBackdrop height={topInset + (header.contentHeight ?? HEADER_HEIGHT)} fade={header.title ? 22 : HEADER_HEIGHT} />
+    <NavigationBarBackdrop height={fade} fade={fade} />
     <Header {...header} blurTarget={blurTarget} freezeBackdrop={freezeBackdrop} />
     {below}
   </View>;
 }
 
 const actionStyles = StyleSheet.create({
+  titleBacking: { maxWidth: '100%', minHeight: 32, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8, borderRadius: 19 },
   surface: { position: 'absolute', top: 3, height: 38, borderRadius: 19, overflow: 'hidden' },
   button: { width: 38, height: HEADER_HEIGHT },
   floating: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
@@ -116,5 +130,5 @@ const makeHeaderStyles = (colors: ThemeColors) => StyleSheet.create({
   headerSide: { width: 48, height: HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center' },
   headerRight: { justifyContent: 'flex-end' },
   titleSlot: { flex: 1, minWidth: 0, alignItems: 'center' },
-  headerTitle: { flex: 1, minWidth: 0, textAlign: 'center', fontWeight: '600', fontSize: fontSize.base, color: colors.textPrimary },
+  headerTitle: { maxWidth: '100%', minWidth: 0, textAlign: 'center', fontWeight: '600', fontSize: fontSize.base, color: colors.textPrimary },
 });

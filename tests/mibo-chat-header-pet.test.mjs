@@ -20,7 +20,7 @@ function load(file, modules) {
   return main.exports;
 }
 
-test('the floating header reserves matching safe-area and backdrop height only when requested', () => {
+test('only the status inset fades, independently of button height and title', () => {
   const { Header, FloatingHeader } = load('Header', {
     'react-native': { StyleSheet: { create: x => x }, View: 'view' },
     './Typography': { Text: 'text' },
@@ -32,7 +32,8 @@ test('the floating header reserves matching safe-area and backdrop height only w
   for (const height of [undefined, 68]) {
     const row = FloatingHeader({ topInset: 27, contentHeight: height, title: pet });
     const [glass, header] = row.children;
-    assert.equal(glass.height, 27 + (height ?? 44));
+    assert.equal(glass.height, 27);
+    assert.equal(glass.fade, 27);
     const rendered = Header(header);
     assert.equal(rendered.style.at(-1).height, height ?? 44);
     assert.equal(descendants(rendered).filter(n => n.type === 'pet').length, 1);
