@@ -184,10 +184,15 @@ half4 main(float2 coord){
   if(flags.y<.5||lens){
     float2 rc=float2(r,along);
     float horizontal=n.y*n.y;
-    float topFace=smoothstep(.0,1.,horizontal);
+    // In paired mode each face owns a 90-degree sector. Fade its final
+    // contribution into the unlit sample at the diagonal. Crossfading two
+    // optical profiles before tone mapping lets the brighter one spill over.
+    bool paired=@distribution>1.5;
+    float balance=horizontal-n.x*n.x;
+    float topFace=paired?step(0.0,balance):smoothstep(0.0,1.0,horizontal);
+    float faceGain=paired?smoothstep(0.0,0.85,abs(balance)):1.0;
     float softGain=localGlow(p,n,r,band);
-    float3 ab=optics(rc,weight>=1.0?-axis:axis,px,night,softGain,topFace);
-    if(weight>0.0&&weight<1.0)ab=mix(ab,optics(rc,-axis,px,night,softGain,topFace),weight);
+    float3 ab=optics(rc,paired&&balance<0.0?-axis:axis,px,night,softGain,topFace);
     float3 add=float3(ab.y)+float3(0.0,.76,1.65)/255.0*ab.z;
     if(flip)add=float3(1.0-ab.x)-add;
     float3 base=float3(col.rgb);
@@ -200,6 +205,7 @@ half4 main(float2 coord){
     float3 soft=lift*room/(room+lift*(1.0+@softClip));
     float tail=1.0-smoothstep(.06,.94,depth);
     float3 rgb=base+min(delta,float3(0.0))+mix(manual,soft*tail,topFace);
+    rgb=mix(base,rgb,faceGain);
     // A fixed face finish replaces the old lip, rather than stacking white
     // on top of a dark Fresnel rim. The unfaded normal chooses the two axes.
     float edgeAlpha=0.0;
