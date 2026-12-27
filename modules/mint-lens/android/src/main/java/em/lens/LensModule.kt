@@ -38,6 +38,7 @@ class LensModule : Module() {
     }
     View(CastShadeView::class) {
       Name("CastShade")
+      Prop("lightGlass") { view: CastShadeView, light: Boolean -> view.lightGlass = light }
       Prop("radius") { view: CastShadeView, radius: Float -> view.radiusDp = radius }
       Prop("bottomOutset") { view: CastShadeView, outset: Float -> view.bottomOutsetDp = outset }
       Prop("topOutset") { view: CastShadeView, outset: Float -> view.topOutsetDp = outset }
@@ -259,6 +260,8 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
 // extend past the edge without affecting layout, blur, or the light rim.
 class CastShadeView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   private val paint = Paint()
+  var lightGlass = false
+    set(value) { if (field != value) { field = value; resetShade() } }
   var radiusDp = 0f
     set(value) { if (field != value) { field = value; resetShade() } }
   var topOutsetDp = 0f
@@ -289,7 +292,7 @@ class CastShadeView(context: Context, appContext: AppContext) : ExpoView(context
     val glassLeft = if (glass != null && left <= 0) -left.toFloat() else 0f
     if (glassHeight <= 0f) return
     if (paint.shader == null) {
-      paint.shader = Optics.makeCastShade(glassWidth, glassHeight, radiusDp * dp, dp, glassLeft, glassTop, context)
+      paint.shader = Optics.makeCastShade(glassWidth, glassHeight, radiusDp * dp, dp, glassLeft, glassTop, context, lightGlass)
     }
     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
   }
@@ -353,10 +356,11 @@ private object Optics {
     return shader
   }
 
-  fun makeCastShade(width: Float, height: Float, radius: Float, dp: Float, left: Float, top: Float, context: Context): RuntimeShader {
+  fun makeCastShade(width: Float, height: Float, radius: Float, dp: Float, left: Float, top: Float, context: Context, lightGlass: Boolean): RuntimeShader {
     val shader = makeShader(width.toInt().coerceAtLeast(1), height.toInt().coerceAtLeast(1), radius, dp, context, false, sharedOptics = true)
     applyShape(shader, width, height, radius)
     shader.setFloatUniform("castShadeOverlay", 1f)
+    shader.setFloatUniform("lightGlass", if (lightGlass) 1f else 0f)
     shader.setFloatUniform("origin", left, top)
     // Satisfy the shared material's child shader without capturing a backdrop.
     shader.setInputShader("backdrop", LinearGradient(0f, 0f, 1f, 0f, Color.TRANSPARENT, Color.TRANSPARENT, Shader.TileMode.CLAMP))
@@ -380,6 +384,11 @@ private object Optics {
     shader.setFloatUniform("lightGlass", if (sharedOptics && lightTheme) 1f else 0f)
     shader.setFloatUniform("composerContour", if (sharedOptics && composerContour) 1f else 0f)
     val lens = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
+    // The light flat face samples the actual scene. Only the navigation base stays frosted.
+    if (sharedOptics && lightTheme && !bottomTab && radius > 0f) {
+      node.setRenderEffect(lens)
+      return
+    }
     val blurRadius = if (radius < 1f || bottomTab) 8 * dp else requireNotNull(preset).getDouble("blur").toFloat() * dp
     val blur = RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
     node.setRenderEffect(RenderEffect.createChainEffect(lens, blur))

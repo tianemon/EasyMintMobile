@@ -39,7 +39,7 @@ function ActionSurface({ slots, end, blurTarget, freezeBackdrop, solid, chatTint
   const extra = slots > 1 ? 4 : 0;
   return <View pointerEvents="none" style={[actionStyles.surface, { width: slots * 38 + extra * 2 },
     end ? { right: -extra } : { left: -extra }]}>
-    {solid ? <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: animatedFill ?? colors.card }]} />
+    {solid ? <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: 19, backgroundColor: animatedFill ?? colors.card }]} />
       : <Glass chatSurface={chatTint} variant={blurTarget ? 'liquid' : 'frosted'} radius={19} elevated={false}
       blur={!!blurTarget} composerOptics={!!blurTarget} blurTarget={blurTarget} intensity={8}
       sheen={false} freezeBackdrop={freezeBackdrop} style={StyleSheet.absoluteFill}
@@ -119,7 +119,7 @@ export function FloatingHeader({ topInset, blurTarget, below, freezeBackdrop, ..
 
 const actionStyles = StyleSheet.create({
   titleBacking: { maxWidth: '100%', minHeight: 32, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8, borderRadius: 19 },
-  surface: { position: 'absolute', top: 3, height: 38, borderRadius: 19, overflow: 'hidden' },
+  surface: { position: 'absolute', top: 3, height: 38, borderRadius: 19 },
   button: { width: 38, height: HEADER_HEIGHT },
   floating: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
 });

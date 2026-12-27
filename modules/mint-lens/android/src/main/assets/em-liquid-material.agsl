@@ -169,6 +169,114 @@ uniform shader backdrop;
       return smoothstep(0.0, max(1.0, span * 0.45), span - abs(x));
     }
 
+    // em-flat-1 light preset: flat 69%, gain 2.20, curvature .988,
+    // IOR 1.655, axes mode. No box, glints or exterior caustic.
+    // The two profile samples are antipodal; the ray still follows the actual normal.
+    float flatG(float x, float w) {
+      float v = x / w;
+      return exp(-v * v);
+    }
+
+    float flatPixelG(float x, float w, float footprint) {
+      float s = sqrt(w*w + footprint*footprint);
+      return flatG(x, s) * w / s;
+    }
+
+    float2 flatAxis(float rho) {
+      // sin/cos of -128.2 degrees relative to the -127.9 degree reference.
+      return rho * float2(-0.005235964, 0.999986292);
+    }
+
+    float flatContact(float rho, float2 light, float footprint) {
+      float x = light.x;
+      float y = light.y;
+      float sd = length(float2(x, (y - 0.14) / sqrt(1.025)));
+      float shadow = 0.115 * exp(-pow(sd / 1.018, 9.0)) +
+                     0.042 * flatG(x, 0.78) * flatG(y - 0.55, 0.66);
+      return shadow + 0.067 * flatPixelG(rho - 1.012, 0.025, footprint)
+                       * clamp(0.38 + 0.54 * y, 0.0, 1.0);
+    }
+
+    // Return attenuation and reflected light, just like the canvas transfer A*c+B.
+    float2 flatProfile(float rho, float2 light, float footprint) {
+      float x = light.x;
+      float y = light.y;
+      float xx = x*x;
+      float z = sqrt(max(0.0, 1.0 - rho*rho));
+      float reflection = (0.0204 + 0.9796 * pow(1.0-z, 5.0)) * 0.58;
+      float upper = flatG(x, 0.93) * flatG(y+0.73, 0.30);
+      float mid = flatG(x, 1.1) * flatG(y+0.38, 0.46);
+      float lip = flatPixelG(rho-0.933, 0.064, footprint) * clamp(0.46-0.45*y+0.12*x, 0.0, 1.0);
+      float attenuation = (1.0-0.145*upper-0.041*mid) * (1.0-0.13*lip) * (1.0-reflection);
+      float focusY = 0.795-0.48*xx-0.17*xx*xx;
+      float lower = flatG(x,0.78)*flatG(y-0.60,0.42);
+      float broad = flatPixelG(y-0.655+0.35*xx,0.205,footprint)*flatG(x,0.68)*smoothstep(0.02,0.4,y);
+      float focus = flatPixelG(y-focusY,0.064,footprint)*flatG(x,0.53)*smoothstep(0.12,0.52,y);
+      float fine = flatPixelG(y-0.871+0.51*xx,0.018,footprint)*flatG(x-0.045,0.38)*smoothstep(0.28,0.75,y);
+      float env = clamp(0.47-0.36*y-0.16*x,0.0,1.0);
+      float energy = (9.0*lower+12.0*broad+20.0*focus+17.0*fine)*(1.0-reflection)
+                   + reflection*(env*155.0+78.0)
+                   + 8.0*flatPixelG(rho-0.993,0.007,footprint)
+                   + 8.0*flatPixelG(rho-0.952,0.026,footprint)*flatG(y+0.22,0.54)
+                   + 13.0*flatPixelG(rho-0.943,0.027,footprint)*smoothstep(0.2,0.85,y);
+      return float2(attenuation, energy/255.0);
+    }
+
+    // tan(theta - asin(sin(theta)/ior)), without inverse trigonometry.
+    float flatBend(float sine, float cosine, float ior) {
+      float c = sqrt(ior*ior - sine*sine);
+      return sine * (c-cosine) / (cosine*c+sine*sine);
+    }
+
+    half4 flatGlass(float2 p, float distance, float2 outward) {
+      float band = max(0.5, radius*0.31);
+      if (distance <= -band || distance >= band*0.49) {
+        if (castShadeOverlay > 0.5) return half4(0.0);
+        return sampleBackground(p);
+      }
+      float footprint = 0.49/band;
+      float side = smoothstep(0.0,1.0,outward.x*outward.x);
+      float amount = selection > 0.5 ? smoothstep(44.0,62.0,size.y/pixelScale) : 1.0;
+      if (castShadeOverlay > 0.5 || distance >= 0.0) {
+        if (castShadeOverlay > 0.5 && distance < 0.0) return half4(0.0);
+        if (castShadeOverlay < 0.5 && selection < 0.5) return sampleBackground(p);
+        float r = 1.0+distance/band;
+        float2 axis = flatAxis(r);
+        half shade = half(amount*mix(flatContact(r,axis,footprint),flatContact(r,-axis,footprint),side));
+        if (castShadeOverlay > 0.5) return half4(0.0,0.0,0.0,shade);
+        return mix(sampleBackground(p),half4(0.0,0.0,0.0,1.0),shade);
+      }
+      float t = 1.0 + distance/band;
+      float rho = min(t*(1.0-0.69*(1.0-t)*(1.0-t)),0.99999);
+      float sine = rho*0.988;
+      float cosine = sqrt(1.0-sine*sine);
+      float travel = 2.20*band*(cosine-sqrt(1.0-0.988*0.988))/0.988;
+      float2 ray = outward*travel;
+      float2 neutral = p-ray*flatBend(sine,cosine,1.655);
+      half4 col = sampleBackground(neutral);
+      // Optical RGB separation vanishes at both the flat centre and the silhouette.
+      float fringe = (u_dispersion+u_rimDispersion*smoothstep(0.55,1.0,rho))*1.50;
+      if (bottomTab > 0.5) fringe *= 0.8*smoothstep(0.50,0.80,t);
+      if (fringe > 0.0) {
+        half4 red = sampleBackground(p-ray*flatBend(sine,cosine,1.655-fringe));
+        half4 blue = sampleBackground(p-ray*flatBend(sine,cosine,1.655+fringe));
+        col = half4(red.r,col.g,blue.b,max(col.a,max(red.a,blue.a)));
+      }
+      // The frosted navigation base keeps its borderless optical treatment.
+      if (bottomTab < 0.5 || selection > 0.5) {
+        float2 axis = flatAxis(rho);
+        float2 ab = mix(flatProfile(rho,axis,footprint),flatProfile(rho,-axis,footprint),side);
+        float blend = smoothstep(0.0,0.42,rho);
+        float3 reflected = (float3(ab.y)+float3(0.0,0.76,1.65)/255.0)*blend;
+        half a = half(max(reflected.r,max(reflected.g,reflected.b)));
+        col.rgb = col.rgb*half(mix(1.0,ab.x,blend))+half3(reflected);
+        col.a += (1.0-col.a)*a;
+        col.rgb = min(col.rgb,half3(col.a));
+      }
+      if (selection > 0.5) return mix(sampleBackground(p),col,half(amount));
+      return col;
+    }
+
     half4 main(float2 sourcePoint) {
       float2 p = castShadeOverlay > 0.5 ? sourcePoint - origin :
                  sourcePoint - (selection > 0.5 ? origin : float2(padding));
@@ -181,6 +289,7 @@ uniform shader backdrop;
       float distance = cornerLength + min(max(q.x, q.y), 0.0) - radius;
       float2 axis = q.x > q.y ? float2(1, 0) : float2(0, 1);
       float2 outward = sign(v) * (cornerLength > 0.001 ? corner / max(cornerLength, 0.001) : axis);
+      if (sharedOptics > 0.5 && lightGlass > 0.5) return flatGlass(p, distance, outward);
       // The standalone composer layer only adds the same shadow pixels; it
       // never samples or blurs anything outside the glass.
       if (castShadeOverlay > 0.5) {

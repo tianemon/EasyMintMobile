@@ -11,18 +11,15 @@ const Lens = Platform.OS === 'android' && Number(Platform.Version) >= 33 && requ
 export const hasNativeLens = Lens !== null;
 
 const CastShade = hasNativeLens
-  ? requireNativeViewManager<ViewProps & { radius: number; bottomOutset: number; topOutset: number }>('MintLens', 'CastShade')
+  ? requireNativeViewManager<ViewProps & { radius: number; lightGlass: boolean; bottomOutset: number; topOutset: number }>('MintLens', 'CastShade')
   : null;
 
-// Leave room for the same 8 dp falloff used below the appearance thumb.
-// Absolute positioning keeps it out of the composer and keyboard layout.
-const CAST_SHADE_BOTTOM_OUTSET = 8;
-const CAST_SHADE_TOP_OUTSET = 1;
-const CAST_SHADE_SIDE_OUTSET = 1;
-
-export function ComposerCastShade({ radius, opacity }: { radius: number; opacity: number }) {
-  return CastShade ? <CastShade pointerEvents="none" radius={radius} bottomOutset={CAST_SHADE_BOTTOM_OUTSET} topOutset={CAST_SHADE_TOP_OUTSET}
-    style={[StyleSheet.absoluteFill, { opacity, top: -CAST_SHADE_TOP_OUTSET, bottom: -CAST_SHADE_BOTTOM_OUTSET, left: -CAST_SHADE_SIDE_OUTSET, right: -CAST_SHADE_SIDE_OUTSET }]} /> : null;
+// A 31% bevel casts over 49% of its width. The dark composer keeps its old offsets.
+export function GlassShade({ radius, light }: { radius: number; light: boolean }) {
+  const upper = light ? Math.ceil(radius * 0.31 * 0.49) + 1 : 1;
+  const lower = light ? upper : 8;
+  return CastShade ? <CastShade pointerEvents="none" radius={radius} lightGlass={light} bottomOutset={lower} topOutset={upper}
+    style={[StyleSheet.absoluteFill, { opacity: light ? 1 : 0.35, top: -upper, bottom: -lower, left: -upper, right: -upper }]} /> : null;
 }
 
 export function LensBackdrop({ radius, target, selection, bottomTab, chatSurface, composerOptics, composerContour, opticsTheme, freezeSampling, children }: PropsWithChildren<{ radius: number; selection?: boolean; bottomTab?: boolean; chatSurface?: boolean; composerOptics?: boolean; composerContour?: boolean; opticsTheme?: string; freezeSampling?: boolean; target?: RefObject<ViewInstance | null> }>) {
