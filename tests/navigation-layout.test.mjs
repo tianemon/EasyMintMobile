@@ -42,13 +42,13 @@ test('bottom icons close one third of the visible gaps while preserving centered
   }
 });
 
-test('tab selection contrasts with each solid canvas and keeps the portrait on a light surface', () => {
+test('tab selection contrasts with each solid canvas and uses contrasting ink on each ceramic surface', () => {
   for (const [mode, colors] of [['light',lightColors],['dark',darkColors]]) {
     const tab = bottomTabColors[mode];
-    assert.equal(tab.selectedInk, colors.black);
+    assert.equal(tab.selectedInk, mode === 'light' ? colors.black : '#ffffff');
     assert.notEqual(tab.selectedFill, colors.content);
     assert.equal(tab.idleInk, colors.textSecondary);
-    assert.ok(parseInt(tab.selectedFill.slice(1,3),16) > 215);
+    assert.equal(tab.selectedFill, mode === 'light' ? '#f6f6f8' : '#212226');
   }
 });
 
@@ -155,7 +155,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(pill.children.type, 'image');
   assert.equal(pill.children.style.width, 58);
   assert.equal(pill.children.style.height, 44);
-  assert.equal(pill.style[1].backgroundColor, '#ffffff');
+  assert.equal(pill.style[1].backgroundColor, '#f6f6f8');
   assert.equal(pill.children.fadeDuration, 0);
   assert.ok(slots.every(slot => !slot.style[0].boxShadow));
   assert.equal(tabs[0].children.children.size, 35);
@@ -168,11 +168,12 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   mounted.render('cloud-assets', 'dark');
   const dark = mounted.render('cloud-assets', 'dark');
   assert.equal(dark.motion, motion);
-  assert.equal(dark.pill.children, false);
+  assert.equal(dark.pill.children.type, 'image');
+  assert.equal(dark.tabs[2].children.style.transform[0].scale.value, motion);
   assert.equal(dark.pill.style[1].backgroundColor, bottomTabColors.dark.selectedFill);
-  assert.equal(dark.tabs[0].children.selected, false);
+  assert.equal(dark.tabs[0].children.children.selected, false);
   assert.equal(dark.tabs[2].accessibilityState.selected, true);
-  assert.equal(dark.tabs[2].children.color, bottomTabColors.dark.selectedInk);
+  assert.equal(dark.tabs[2].children.children.color, bottomTabColors.dark.selectedInk);
   assert.equal(mounted.anims.at(-1).toValue, 2);
   assert.ok(mounted.anims.at(-1).damping > 0 && mounted.anims.at(-1).stiffness > 0);
   assert.equal(mounted.anims.at(-1).useNativeDriver, true);

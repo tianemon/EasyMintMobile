@@ -143,8 +143,8 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
       {width > 0 && <>
         <Animated.View pointerEvents="none" accessibilityElementsHidden testID="bottom-tab-selection"
           style={[styles.pill, { backgroundColor: palette.selectedFill, transform: [{ translateX }] }]}>
-          {effectiveMode === 'light' && <Image source={require('../../assets/tab-recess.png')}
-            fadeDuration={0} accessible={false} resizeMode="stretch" style={styles.recess} />}
+          <Image source={effectiveMode === 'light' ? require('../../assets/tab-recess.png') : require('../../assets/tab-recess-dark.png')}
+            fadeDuration={0} accessible={false} resizeMode="stretch" style={styles.recess} />
         </Animated.View>
         {TABS.map((tab, index) => {
           const selected = tab.key === active;
@@ -154,7 +154,7 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
             <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
               style={({ pressed }) => [styles.button, pressed && styles.pressed]}
               onPress={() => { if (!selected && !drag.current) onChange(tab.key); }}>
-              {effectiveMode === 'light' ? <Animated.View pointerEvents="none" style={iconStyles[index]}>{icon}</Animated.View> : icon}
+              <Animated.View pointerEvents="none" style={iconStyles[index]}>{icon}</Animated.View>
             </Pressable>
           </View>;
         })}

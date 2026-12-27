@@ -315,10 +315,10 @@ export const miboNeutral = {
   dark: { textSecondary: darkColors.textSecondary, textMuted: darkColors.textMuted },
 } as const;
 
-// 单色底上用亮度差凸显选中图标，MiBo 线稿在两种主题下均使用黑色。
+// 两种凹面共用相同的几何参数，图标随瓷面明暗切换。
 export const bottomTabColors = {
-  light: { idleInk: lightColors.textSecondary, selectedInk: lightColors.black, selectedFill: lightColors.elevated },
-  dark: { idleInk: darkColors.textSecondary, selectedInk: lightColors.black, selectedFill: darkColors.settingsActionFill },
+  light: { idleInk: lightColors.textSecondary, selectedInk: lightColors.black, selectedFill: '#f6f6f8' },
+  dark: { idleInk: darkColors.textSecondary, selectedInk: '#ffffff', selectedFill: '#212226' },
 } as const;
 
 export const chatParagraph = { fontSize: fontSize.body, lineHeight: 22 } as const;
