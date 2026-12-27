@@ -1,9 +1,14 @@
 // A controller-only gain. Phone profiles receive the two effective opacities.
 export const lineLevelField = ['lineLevel', '总强度', 0, 200, 1, 100, '%'];
 
-// Take a snapshot, so subsequent edits stay scoped to one theme.
-export function maskedDark(light, opacity = 18) {
-  return { ...light, night: 2, invert: 0, darkMask: opacity };
+const darkOnly = ['nightPower', 'night', 'invert', 'darkMask'];
+export const isDarkOnly = (key) => darkOnly.includes(key);
+
+export function copyOtherTheme(profiles, destination) {
+  if (destination !== 0 && destination !== 1) throw Error('请选择一个目标主题');
+  const copied = { ...profiles[1 - destination] };
+  for (const key of darkOnly) copied[key] = profiles[destination][key];
+  return copied;
 }
 
 export function selectedThemes(scope) {
@@ -47,6 +52,9 @@ export function settings(schema) {
           throw Error('开关无效 · ' + k);
         clean[k] = v;
       }
+      // Keep the installed phone protocol, but never reactivate the retired
+      // effect when importing old experiments.
+      clean.convergence = 0;
       return clean;
     });
   }
@@ -132,7 +140,7 @@ export const sections = [
     pairs: [
       ['surface', 'geometry'],
       ['bend', 'classic'],
-      ['gather', 'color'],
+      ['color'],
     ],
   },
   {
@@ -158,7 +166,6 @@ export function blocks(schema) {
   return [
     group('classic', 'Aperture'),
     group('geometry', 'Cylinder'),
-    group('gather', 'Focus'),
     {
       id: 'surface',
       name: '玻璃形态',
@@ -249,85 +256,4 @@ export function validateProbe(value) {
       return [key, n];
     }),
   );
-}
-
-// The web reference had a 2.5 dp blur and separate dispersion support.
-// Fit its rays to the current component instead of changing its actual bounds.
-export function applyExample(p, name) {
-  const neutral = {
-    bend: 1,
-    bendWidth: 1,
-    bendX: 1,
-    bendY: 1,
-    bendEnds: 0,
-    bendStrength: 1,
-    gain: 2.2,
-    centerZoom: 1,
-    glassDepth: 1,
-    convergence: 0,
-    gatherRound: 1,
-    classicMix: 0,
-    invert: 0,
-  };
-  if (name === 'fan')
-    Object.assign(p, neutral, {
-      ior: 1.95,
-      curveRise: 0.76,
-      bevelRatio: 0.16,
-      rayWidth: 2.15,
-      rayTravel: 0.76,
-      edgeBend: 0.4,
-      classicMix: 100,
-      blur: 1.2,
-      dispersion: 1,
-      colorWidth: 1.5,
-      edgeChroma: 1,
-      chromaFall: 1,
-      chromaGap: 0,
-    });
-  if (name === 'gather')
-    Object.assign(p, neutral, {
-      blur: 0.8,
-      convergence: 82,
-      sampleReach: 0.95,
-      compressionPower: 2.1,
-      ior: 1.655,
-      curvature: 0.988,
-      bevelRatio: 0.115,
-      curveRise: 0.52,
-      dispersion: 1,
-      colorWidth: 1,
-      edgeChroma: 1,
-      chromaFall: 1,
-      chromaGap: 0,
-    });
-  if (name === 'split')
-    Object.assign(p, {
-      bend: 1,
-      dispersion: 3.6,
-      colorWidth: 1.8,
-      edgeChroma: 1.55,
-      chromaFall: 0.8,
-      chromaGap: 0.75,
-      blur: 1.2,
-    });
-  if (name === 'faces')
-    Object.assign(p, {
-      distribution: 2,
-      faceMix: 100,
-      adaptive: 1,
-      shadowAdaptive: 1,
-      contact: 1,
-      focus: 1,
-      contactStrength: p.contactStrength || 1,
-      focusStrength: p.focusStrength || 1,
-      inGlowTop: 1,
-      inGlowBottom: 1,
-      inGlowLeft: 0,
-      inGlowRight: 0,
-      outShadeTop: 0,
-      outShadeBottom: 0,
-      outShadeLeft: 1,
-      outShadeRight: 1,
-    });
 }

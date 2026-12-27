@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { maskedDark, sections, responseKeys, scopedProfiles, settings, blocks, displayValue, setValue, applyExample } from '../scripts/glass-lab/settings.mjs';
+import { copyOtherTheme, sections, responseKeys, scopedProfiles, settings, blocks, displayValue, setValue } from '../scripts/glass-lab/settings.mjs';
 
 const assets = new URL('../modules/mint-lens/android/src/lab/assets/', import.meta.url);
 const schema = JSON.parse(readFileSync(new URL('mint-lab.json', assets), 'utf8'));
@@ -80,7 +80,8 @@ test('all lab fields have one home in the card layout', () => {
     ...items,
     ...(Object.hasOwn(schema.switches, id) ? [id] : []),
   ]);
-  assert.deepEqual(keys.sort(), [...limits.keys()].sort());
+  const retired = schema.groups.find(g=>g.id==='gather').fields.map(([k])=>k);
+  assert.deepEqual(keys.sort(), [...limits.keys()].filter(k=>!retired.includes(k)).sort());
 });
 
 test('refraction combines both legacy gains without changing the other optics', () => {
@@ -132,21 +133,6 @@ test('profiles predating hybrid optics get neutral new fields and retain all edi
   const p=read({type:'mint-lab-1',profiles:old})[0];
   assert.deepEqual([p.classicMix,p.convergence,p.faceMix,p.glassDepth,p.centerZoom,p.chromaGap],[0,0,0,1,1,0]);
 });
-test('fan reference and independent effects are valid for both themes',()=>{
-  for(const name of ['fan','gather','split','faces']){
-    const profiles=structuredClone(baseline);
-    for(const p of profiles){
-      applyExample(p,name);
-      if(name==='fan')assert.deepEqual([p.ior,p.curveRise,p.bevelRatio,p.rayWidth,p.rayTravel,p.edgeBend],[1.95,.76,.16,2.15,.76,.4]);
-      if(name==='gather')assert.ok(p.convergence>0 && p.classicMix===0);
-      if(name==='split')assert.ok(p.chromaGap>0 && p.dispersion>3);
-      if(name==='faces')assert.deepEqual([p.faceMix,p.inGlowTop,p.inGlowLeft,p.outShadeLeft,p.outShadeTop],[100,1,0,1,0]);
-    }
-    assert.deepEqual(read({type:'mint-lab-1',profiles}),profiles);
-    wire(profiles);
-  }
-});
-
 test('scoped import, reset and comparison leave the unselected theme untouched', () => {
   const edits = structuredClone(baseline);
   edits[0].lineLevel = 42;
@@ -185,9 +171,6 @@ test('outer response is independent from inner glow and defaults off on old impo
   assert.equal(wire(loaded)[1].shadowAdaptive,.75);
   assert.equal(wire(loaded)[1].adaptive,.25);
   assert.deepEqual(loaded[0],{...baseline[0],shadowAdaptive:0});
-  applyExample(loaded[0],'faces');
-  assert.equal(loaded[0].shadowAdaptive,1);
-  assert.equal(loaded[0].adaptive,1);
   assert.equal(loaded[1].adaptive,.25);
 });
 
@@ -200,12 +183,24 @@ test('pinned light and dark profiles retain the original independent gains and r
   assert.deepEqual(wire(baseline).map(p=>p.whiteLine),[41,28*1.04]);
 });
 
-test('masked dark is an independent copy with neutral light transport', () => {
-  const light = {...baseline[0], railPull:65, shadowAdaptive:0.65};
-  const dark = maskedDark(light);
-  assert.deepEqual(dark, {...light, night:2, invert:0, darkMask:18});
-  const [a,b] = wire([light,dark]);
-  assert.deepEqual(b, {...a, night:2, invert:0, darkMask:18});
-  dark.shadowAdaptive = 0;
-  assert.equal(light.shadowAdaptive,0.65);
+test('copy pulls shared controls into just the selected theme and keeps dark options', () => {
+  const pair = structuredClone(baseline);
+  Object.assign(pair[1], {darkMask:22, night:2, invert:1});
+  const before = structuredClone(pair);
+  for (const i of [0,1]) {
+    const result = copyOtherTheme(pair,i);
+    for (const k of limits.keys()) {
+      const source = ['nightPower','night','invert','darkMask'].includes(k) ? i : 1-i;
+      assert.equal(result[k],pair[source][k],k);
+    }
+    result.blur = 1;
+    assert.deepEqual(pair,before);
+  }
+  assert.throws(()=>copyOtherTheme(pair,2));
+});
+
+test('legacy exports cannot re-enable hidden convergence', () => {
+  const profiles = baseline.map(p=>({...p,convergence:80}));
+  assert.deepEqual(read({type:'mint-lab-1',profiles}),baseline);
+  assert.deepEqual(wire(profiles),wire(baseline));
 });

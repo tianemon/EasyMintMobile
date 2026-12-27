@@ -1,10 +1,10 @@
 import {
   sections,
   responseKeys,
-  maskedDark,
+  copyOtherTheme,
+  isDarkOnly,
   selectedThemes,
   lineLevelField,
-  applyExample,
   settings,
   blocks,
   displayValue,
@@ -20,7 +20,6 @@ fields.set('nightPower', ['nightPower', '深色反光', 0, 2, 0.05, 1, '×']);
 fields.set('refraction', ['refraction', '总倍率', 0, 19.8, 0.01, 2.2, '×']);
 fields.set('lineLevel', lineLevelField);
 const modes = {
-  gatherRound: ['作用范围', ['全部玻璃', '仅圆形']],
   distribution: ['光影方向', ['方向光', '四周一致', '上下与左右相反']],
   night: ['深色光影', ['原版', '暗场柔光', '浅色光路']],
   invert: ['深色反转', ['关闭', '明暗', '明暗与折射', '数值镜像']],
@@ -28,7 +27,6 @@ const modes = {
 const cards = [],
   switches = [],
   selectors = [];
-const isDarkOnly = (k) => ['nightPower', 'night', 'invert', 'darkMask'].includes(k);
 const effective = (k) => (isDarkOnly(k) ? profiles[1] : current());
 const editable = (k) => (isDarkOnly(k) ? [profiles[1]] : targets());
 const icon = (k) => '<svg aria-hidden="true"><use href="#i' + k + '"></use></svg>';
@@ -48,7 +46,7 @@ const mixed = (k) =>
   scope === 2 && !isDarkOnly(k) && displayValue(profiles[0], k) !== displayValue(profiles[1], k);
 const controls = [];
 const undo = [null, null];
-const previousExample = [null, null];
+const beforeCopy = [null, null];
 const indices = () => selectedThemes(scope);
 const highlights = new WeakMap();
 const adaptiveLevels = { focus: new WeakMap(), contact: new WeakMap() };
@@ -179,50 +177,20 @@ function edit(fn) {
     compare = false;
     notice('已返回调节值');
   }
-  for (const i of indices()) undo[i] = null;
+  for (const i of indices()) undo[i] = beforeCopy[i] = null;
   fn();
   paint();
   sync();
 }
-// Keep one pre-experiment snapshot across several examples and slider edits.
-function useExample(name) {
-  for (const i of indices()) previousExample[i] ??= { profile: { ...profiles[i] }, probe: { ...probe } };
+$('copy-theme').onclick = () => {
+  if (scope === 2) return;
+  const saved = beforeCopy[scope];
   edit(() => {
-    for (const p of targets()) applyExample(p, name);
-    if (name === 'fan' || name === 'gather') Object.assign(probe, { visible: 1, circle: 1 });
-    drawProbe();
+    const old = current();
+    profiles[scope] = saved ?? copyOtherTheme(profiles, scope);
+    beforeCopy[scope] = saved ? null : old;
   });
-  showCategory(name === 'faces' ? 'light' : 'optics');
-  notice(
-    {
-      fan: '第一版光路已启用，拖过横线观察弯折',
-      gather: '拖动圆片跨过色块边界',
-      split: '已增强分色并减小背景模糊',
-      faces: '已开启内柔光与外阴影的背景响应',
-    }[name],
-  );
-}
-for (const name of ['fan', 'gather', 'split', 'faces']) $('try-' + name).onclick = () => useExample(name);
-$('try-mask').onclick = () => {
-  if (scope !== 1) return;
-  previousExample[1] ??= { profile: { ...profiles[1] }, probe: { ...probe } };
-  edit(() => {
-    profiles[1] = maskedDark(profiles[0], profiles[1].darkMask || 18);
-  });
-  showCategory('finish');
-  notice('已复制当前浅色参数，深色蒙版可单独调节');
-};
-$('returnExample').onclick = () => {
-  edit(() => {
-    for (const i of indices()) {
-      const saved = previousExample[i];
-      if (!saved) continue;
-      profiles[i] = saved.profile;
-      Object.assign(probe, saved.probe);
-      previousExample[i] = null;
-    }
-    drawProbe();
-  });
+  notice(saved ? '已撤销复制' : '已从' + labels[1 - scope] + '复制共用参数，深色专属设置保留');
 };
 function assign(k, v, block) {
   edit(() => {
@@ -231,13 +199,12 @@ function assign(k, v, block) {
       setValue(t, k, v);
       if (group && k !== 'railPull') t[group] = 1;
       if (block.id === 'classic' && k !== 'classicMix' && t.classicMix === 0) t.classicMix = 100;
-      if (block.id === 'gather' && k !== 'convergence' && t.convergence === 0) t.convergence = 55;
       if (block.id === 'faces' && k !== 'faceMix' && t.faceMix === 0) t.faceMix = 100;
       if (block.id === 'faces' && t.faceMix > 0) {
         t.contact = 1;
         t.focus = 1;
       }
-      if (['classic', 'gather', 'color'].includes(block.id) && v > 0) t.bend = 1;
+      if (['classic', 'color'].includes(block.id) && v > 0) t.bend = 1;
       if (k === 'shine' && !t.box && !t.spark) restoreHighlight(t);
       if (k === 'nightPower') t.night = 1;
     }
@@ -371,7 +338,6 @@ function makeCard(block) {
   if (id === 'dark') extra.textContent = '仅深色';
   if (id === 'classic') extra.textContent = '连续 / 倒角';
   if (id === 'geometry') extra.textContent = '相对基准';
-  if (id === 'gather') extra.id = 'gatherHint';
   if (id === 'highlights') {
     const btn = document.createElement('button');
     btn.id = 'highlightSwitch';
@@ -399,7 +365,6 @@ function makeCard(block) {
     bend: '总倍率合并了折射位移和整体强度，范围 0–19.8。底栏按压内收只作用于超出底座的滑块，0% 保留原折射。',
     geometry: '厚度和中心放大以原效果为 1 倍。倒角宽度、曲面高度沿用第一版的比例单位。',
     classic: '0% 使用连续凸透镜，100% 使用第一版倒角光路。改下方参数会开启倒角光路。',
-    gather: '通过向外取样把有限色块压向内部。取样范围内完全同色时，折射不会凭空产生其他颜色。',
     faces: '100% 采用分向设置。四边的内柔光和外阴影分别以原图层强度为基础。细线不随之变化。',
     color: '分色强度控制总量，色散范围控制覆盖面。通道偏移可使彩边更明显。背景模糊太强时可调低磨砂。',
     lines: '总强度 100% 保持原浓度。上下、左右分别乘以总强度，实际浓度最高 100%。',
@@ -489,12 +454,15 @@ function paint() {
         : Object.hasOwn(schema.switches, id) && targets().every((t) => !t[id]);
     card.classList.toggle('off', off);
   }
-  $('try-mask').hidden = scope !== 1;
   $('range-nightPower').closest('.control').hidden = profiles[1].night !== 1;
-  $('gatherHint').textContent = current().gatherRound ? '仅圆形' : '全部玻璃';
   $('compare').querySelector('span').textContent = compare ? '返回调节值' : '对照基准';
   $('compare').setAttribute('aria-pressed', String(compare));
-  $('returnExample').hidden = !indices().some((i) => previousExample[i]);
+  $('copy-theme').hidden = scope === 2;
+  if (scope !== 2) {
+    const copy = $('copy-theme');
+    copy.textContent = beforeCopy[scope] ? '撤销复制' : '从' + labels[1 - scope] + '复制';
+    copy.title = beforeCopy[scope] ? '恢复复制前的参数' : '只复制共用参数，保留深色专属设置';
+  }
   $('reset').querySelector('span').textContent = indices().every((i) => undo[i]) ? '撤销恢复' : '恢复基准';
   $('load').title = '导入' + labels[scope] + '配置';
   $('reset').title = '仅影响当前编辑范围 · ' + labels[scope];
@@ -572,6 +540,7 @@ $('reset').onclick = () => {
   compare = false;
   const restore = indices().every((i) => undo[i]);
   for (const i of indices()) {
+    beforeCopy[i] = null;
     const old = profiles[i];
     profiles[i] = restore ? undo[i] : { ...baseline[i] };
     undo[i] = restore ? null : old;
@@ -600,7 +569,6 @@ $('file').onchange = async (e) => {
     edit(() => {
       for (const i of indices()) {
         profiles[i] = data[i];
-        previousExample[i] = null;
       }
     });
     notice(scope === 2 ? '已导入两套参数' : '已导入' + labels[scope] + '参数');

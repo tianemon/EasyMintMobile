@@ -511,42 +511,6 @@ details[open] summary svg {
     font-size: 12px;
   }
 }
-.examples {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin: 2px 0 16px;
-  flex-wrap: wrap;
-}
-.examples strong {
-  font-weight: 550;
-  font-size: 13px;
-  margin-right: 7px;
-}
-.examples button {
-  font-size: 13px;
-  padding: 9px 14px;
-  background: #e5eaf2;
-  color: #37465c;
-}
-.examples button:hover {
-  background: #d8e1f1;
-}
-.examples #returnExample {
-  color: white;
-  background: #2d3850;
-}
-@media (max-width: 660px) {
-  .examples {
-    gap: 6px;
-  }
-  .examples button {
-    padding: 7px 10px;
-  }
-  .examples strong {
-    width: 100%;
-  }
-}
 header,
 .dashboard,
 .workspace-head,
@@ -709,17 +673,11 @@ header,
   gap: 6px 20px;
   padding: 13px 21px;
 }
-.examples {
-  margin: 0 0 5px;
-}
-.examples strong {
-  font-size: 12px;
-  color: #727d8d;
-}
 #probe-center {
   gap: 6px;
 }
 @media (min-width: 741px) {
+  .pair > .card:only-child,
   .pair:has(.card[hidden]) > .card:not([hidden]) {
     grid-column: 1/-1;
   }
@@ -777,9 +735,6 @@ header,
   }
   .actions button {
     padding: 9px 8px;
-  }
-  .examples {
-    gap: 5px;
   }
   #probe .seg {
     justify-self: end;
@@ -865,13 +820,6 @@ header,
   #probe-size .value input {
     width: 50px;
   }
-  .examples strong {
-    display: none;
-  }
-  .examples button {
-    font-size: 11px;
-    padding: 8px 7px;
-  }
   .card h2 {
     font-size: 15px;
   }
@@ -891,11 +839,12 @@ header,
     justify-self: end;
     padding: 2px 6px;
   }
-  .examples {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-  .examples button {
-    justify-content: center;
-  }
+}
+
+@media (max-width: 740px) {
+  .dashboard .seg, .dashboard .actions { grid-column: 1 / -1; }
+}
+@media (max-width: 420px) {
+  .actions svg { display: none; }
+  .actions button { font-size: 12px; padding-inline: 3px; }
 }
