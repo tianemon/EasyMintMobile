@@ -11,7 +11,7 @@ const order = ['mibo', 'home', 'projects', 'sessions', 'chat', 'cloud-assets', '
 type Route = typeof order[number];
 const easing = Easing.out(Easing.cubic);
 
-export function useAppMotion(page: Page, tab: TabKey, pairing: boolean, busy: boolean) {
+export function useAppMotion(page: Page, tab: TabKey, pairing: boolean, busy: boolean, draggingTabs = false) {
   const reduced = useReduceMotion();
   const route: Route = page === 'scanner' ? page : pairing ? 'pairing' : tab === 'project' ? page : tab;
 
@@ -26,10 +26,10 @@ export function useAppMotion(page: Page, tab: TabKey, pairing: boolean, busy: bo
     }
   }, [busy, held, route]);
   const loading = busy && held !== route && route !== 'scanner';
-  // 仅移动当前场景。拖过相邻页时不挂载它，避免未读、录音等副作用。
+  // 底栏滑块和分页共同使用一个连续档位。
   const index = bottomTabs.findIndex(item => item.key === tab);
   const tabPosition = useAnimatedValue(index);
-  const linked = Platform.OS === 'android' && !pairing && page !== 'scanner' && !loading;
+  const linked = draggingTabs && !pairing && page !== 'scanner' && !loading;
   const lastTab = useRef(tab);
   const last = useRef(route);
   const offset = useAnimatedValue(0);
@@ -54,16 +54,12 @@ export function useAppMotion(page: Page, tab: TabKey, pairing: boolean, busy: bo
   }, [loading, offset, reduced, route, tab, linked]);
 
   const style = useMemo(() => {
-    const pageShift = offset.interpolate({ inputRange: [-1, 1], outputRange: [-22, 22] });
-    // 滑块与当前页共用同一原生动画。跨两档时限制位移，避免露出大片空白。
-    const translateX = linked && !reduced ? Animated.add(pageShift, tabPosition.interpolate({
-      inputRange: [index - 1.25, index, index + 1.25], outputRange: [35, 0, -35], extrapolate: 'clamp',
-    })) : pageShift;
+    const translateX = offset.interpolate({ inputRange: [-1, 1], outputRange: [-22, 22] });
     return {
       opacity: Platform.OS === 'android' ? 1 : offset.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.82, 1, 0.82] }),
       transform: [{ translateX }],
     };
-  }, [offset, linked, reduced, tabPosition, index]);
+  }, [offset]);
   return { loading, style, tabPosition };
 }
 

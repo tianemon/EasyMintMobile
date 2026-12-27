@@ -130,6 +130,7 @@ function AppContent() {
   useEffect(() => { if (settingsSection !== 'connections') setChannelTarget(undefined); }, [settingsSection]);
   // 设置页由用户主动检查，避免同时弹出启动更新提示。
   useAndroidUpdate(bootReady && themeReady && settingsSection === null);
+  const [dragWidth, setDragWidth] = useState(0);
   const [bottomNavHeight, setBottomNavHeight] = useState(tabBarHeight);
   const scanReturnPage = useRef<Page | null>(null);
   const openGeneralSettings = useCallback(() => { Keyboard.dismiss(); setSettingsSection('general'); }, []);
@@ -577,7 +578,7 @@ function AppContent() {
   const { close: closeSettings, closing, style: settingsStyle, underlay: settingsUnderlay } = useSettingsMotion(
     showsSettings && page !== 'scanner', dismissSettings,
   );
-  const { loading, style: pageStyle, tabPosition } = useAppMotion(page, tab, !!pairCode, busy);
+  const { loading, style: pageStyle, tabPosition } = useAppMotion(page, tab, !!pairCode, busy, dragWidth > 0);
 
   const goBack = useCallback(() => {
     if (pairCode) return true;
@@ -684,8 +685,8 @@ function AppContent() {
       if (draft) setMiBoDraft(before => before ? before + '\n' + draft : draft);
       setTab('mibo');
     }} />;
-  const miboTab = <MiBoScreen pcConnected={connection === 'connected'} hasPc={!!devices.length} onProjects={() => { setPage('home'); setTab('project'); }} onOpenChannel={openChannel} mibo={mibo} onScan={openScanner} bottomInset={bottomNavHeight} registerBack={registerMiBoBack} onOpenSettings={openGeneralSettings} onOpenMiBoSettings={openMiBoSettings} coveredBySettings={settingsSection !== null}
-    sharedText={sharedText} draft={miBoDraft} onDraftChange={setMiBoDraft}
+  const miboTab = <MiBoScreen pcConnected={connection === 'connected'} hasPc={!!devices.length} onProjects={() => { setPage('home'); setTab('project'); }} onOpenChannel={openChannel} mibo={mibo} onScan={openScanner} bottomInset={bottomNavHeight} registerBack={registerMiBoBack} onOpenSettings={openGeneralSettings} onOpenMiBoSettings={openMiBoSettings} coveredBySettings={settingsSection !== null || tab !== 'mibo'}
+    sharedText={tab === 'mibo' ? sharedText : undefined} draft={miBoDraft} onDraftChange={setMiBoDraft}
     onSharedTextConsumed={() => setSharedText(undefined)} />;
   let projectTab: ReactNode;
   if (pairCode || page === 'home') projectTab = <HomeScreen
@@ -729,16 +730,16 @@ function AppContent() {
         accessibilityElementsHidden={showsSettings}
         importantForAccessibility={showsSettings ? 'no-hide-descendants' : 'auto'}>
         <BlurTargetView ref={shellBlur} style={commonStyles.fill}>
-          <Animated.View style={[commonStyles.fill, pageStyle]} pointerEvents={busy && !loading ? 'none' : 'auto'}
+          <Animated.View style={[commonStyles.fill, pageStyle, { overflow: 'hidden' }]} pointerEvents={busy && !loading ? 'none' : 'auto'}
             accessibilityElementsHidden={busy && !loading}
             importantForAccessibility={busy && !loading ? 'no-hide-descendants' : 'auto'}>
-            <RetainedTabScenes active={loading || pairCode ? null : tab}
+            <RetainedTabScenes active={loading || pairCode ? null : tab} position={tabPosition} dragWidth={dragWidth}
               scenes={{ mibo: miboTab, project: projectTab, 'cloud-assets': cloudTab }} />
             {loading ? <LoadingView spinner title={busyHint || '正在加载 EasyMint'} subtitle={busyHint ? '请在电脑弹出的窗口里点「允许」' : undefined} />
               : pairCode ? projectTab : null}
           </Animated.View>
         </BlurTargetView>
-        {!pairCode && <BottomTabs position={tabPosition} onHeightChange={setBottomNavHeight} active={tab} onChange={setTab} badges={{ mibo: mibo.unread }} blurTarget={shellBlur} />}
+        {!pairCode && <BottomTabs onDragWidth={setDragWidth} position={tabPosition} onHeightChange={setBottomNavHeight} active={tab} onChange={setTab} badges={{ mibo: mibo.unread }} blurTarget={shellBlur} />}
       </Animated.View>
     </SafeAreaView>
     {showsSettings && settingsSection !== null && (

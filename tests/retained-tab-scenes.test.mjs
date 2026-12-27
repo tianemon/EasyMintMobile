@@ -15,18 +15,18 @@ function mount() {
   const jsx = (type, props, key) => ({ type, props, key });
   const modules = {
     react: {
-      Activity: 'Activity',
+      Activity: 'Activity', useMemo: make => make(),
       memo: (fn, isEqual) => { compared = isEqual; return fn; },
       useState: initial => [state ?? initial, value => { state = value; }],
       useLayoutEffect: fn => { effect = fn; },
     },
     'react/jsx-runtime': { jsx },
-    'react-native': { StyleSheet: { absoluteFill: 'fill' }, View: 'View' },
+    'react-native': { StyleSheet: { absoluteFill: 'fill', create: s => s }, Animated: { View: 'View' } },
   };
   vm.runInNewContext(code, { exports, require: key => modules[key] });
   const scenes = { mibo: 'mibo', project: 'visible project page', 'cloud-assets': 'assets' };
-  const render = (active, nextScenes = scenes) => {
-    const list = Array.from(exports.RetainedTabScenes({ active, scenes: nextScenes })).filter(Boolean);
+  const render = (active, nextScenes = scenes, motion = {}) => {
+    const list = Array.from(exports.RetainedTabScenes({ active, scenes: nextScenes, ...motion })).filter(Boolean);
     effect();
     return list;
   };
@@ -69,4 +69,32 @@ test('a hidden page clears native preview state; microphone and read-receipt eff
   assert.match(screen, /return \(\)=>\{subscription\.remove\(\);dictation\.cancel\(\);\}/);
   assert.match(screen, /if \(!chatActive \|\|[\s\S]*?void mibo\.markRead\(\)/);
   assert.match(source('src/mibo/MiBoLiveCall.tsx'), /return\(\)=>\{gone\.current=true;stop\(\);\}/);
+});
+
+test('the exact touch fraction positions two adjacent real pages edge-to-edge before release', () => {
+  for (const width of [320, 393, 480]) {
+    const { render, scenes } = mount();
+    const position = { value: 0, interpolate({inputRange,outputRange}) {
+      return { get current() {
+        const t = (position.value-inputRange[0])/(inputRange[1]-inputRange[0]);
+        return outputRange[0] + t*(outputRange[1]-outputRange[0]);
+      }};
+    }};
+    const pages = render('project', scenes, {position, dragWidth:width}).map(n=>n.type(n.props));
+    assert.equal(pages.length,3);
+    for (const page of pages) {
+      assert.equal(page.props.mode,'visible');
+      assert.equal(page.props.children.props.pointerEvents,'none');
+    }
+    const shifts = pages.map(page=>page.props.children.props.style[2].transform[0].translateX);
+    for (const value of [0.25,0.5,0.75,1,1.75,1.5,1.25,0.1]) {
+      position.value = value;
+      const left = Math.floor(value);
+      assert.ok(Math.abs(shifts[left].current + width*(value-left)) < 1e-6);
+      assert.ok(Math.abs(shifts[left+1].current - shifts[left].current - width) < 1e-6);
+    }
+    const idle = render('project');
+    assert.equal(idle.length,1);
+    assert.equal(idle[0].type(idle[0].props).props.children.props.pointerEvents,'box-none');
+  }
 });

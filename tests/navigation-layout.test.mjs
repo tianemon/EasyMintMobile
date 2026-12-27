@@ -52,12 +52,13 @@ test('tab selection contrasts with each solid canvas and keeps the portrait on a
   }
 });
 
-function mountBottomTabs() {
+function mountBottomTabs({ defer = false } = {}) {
   const tabSource = readFileSync(new URL('../src/components/BottomTabs.tsx', import.meta.url), 'utf8');
   const exports = {};
   const jsx = (type, props) => ({ type, ...props });
   const hooks = [];
   const anims = [];
+  const finishes = [];
   const changes = [];
   let effectiveMode = 'light';
   let cursor = 0, position;
@@ -71,7 +72,7 @@ function mountBottomTabs() {
   const mocks = {
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment:'fragment' },
     'react-native': {
-      Pressable:'pressable', View:'view', StyleSheet:{create: styles => styles},
+      Pressable:'pressable', Image:'image', View:'view', StyleSheet:{create: styles => styles},
       Animated:{
         View:'animated',
         Value:class {
@@ -82,7 +83,7 @@ function mountBottomTabs() {
           removeListener() { this.listener=undefined; }
           interpolate(config) { return { value:this, ...config }; }
         },
-        spring:(value, config) => ({ start() { anims.push(config); value.setValue(config.toValue); } }),
+        spring:(value, config) => ({ start(done) { anims.push(config); value.setValue(config.toValue); if (defer) finishes.push(done); else done?.({finished:true}); } }),
       },
       Easing:{cubic:'cubic', out: x => x},
       PanResponder:{create: panHandlers => ({panHandlers})},
@@ -115,12 +116,14 @@ function mountBottomTabs() {
   vm.runInNewContext(ts.transpileModule(tabSource, { compilerOptions:{
     jsx:ts.JsxEmit.ReactJSX, module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022,
   } }).outputText, { exports, require: name => mocks[name] ?? {} });
+  const widths = [];
+  const onDragWidth = width => widths.push(width);
   return {
-    anims, changes, reduce: () => motionChange(true),
+    anims, changes, widths, finishes, reduce: () => motionChange(true),
     render(active = requested ?? 'mibo', mode = 'light') {
       cursor=0; effectiveMode=mode;
       position ??= new mocks['react-native'].Animated.Value(layout.bottomTabs.findIndex(item => item.key === active));
-      const tree = exports.BottomTabs({ active, position, badges:{mibo:103},
+      const tree = exports.BottomTabs({ active, position, onDragWidth, badges:{mibo:103},
         onChange: tab => { requested=tab; changes.push(tab); } });
       const [pill, slots, overlay] = tree.children[1].children;
       const badges = overlay.children;
@@ -143,9 +146,11 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(pill.style[0].borderRadius, radius.full);
   assert.equal(pill.style[0].width, 58);
   assert.equal(pill.style[0].height, 44);
-  assert.equal(pill.children, undefined);
+  assert.equal(pill.children.type, 'image');
+  assert.equal(pill.children.style.width, 64);
+  assert.equal(pill.children.style.height, 50);
   assert.equal(pill.style[1].backgroundColor, '#ffffff');
-  assert.ok(pill.style[2].boxShadow.every(shadow => shadow.inset));
+  assert.equal(pill.children.fadeDuration, 0);
   assert.ok(slots.every(slot => !slot.style[0].boxShadow));
   assert.equal(tabs[0].children.size, 35);
   assert.equal(pill.style[1].backgroundColor, bottomTabColors.light.selectedFill);
@@ -157,7 +162,7 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   mounted.render('cloud-assets', 'dark');
   const dark = mounted.render('cloud-assets', 'dark');
   assert.equal(dark.motion, motion);
-  assert.equal(dark.pill.style[2], false);
+  assert.equal(dark.pill.children, false);
   assert.equal(dark.pill.style[1].backgroundColor, bottomTabColors.dark.selectedFill);
   assert.equal(dark.tabs[0].children.selected, false);
   assert.equal(dark.tabs[2].accessibilityState.selected, true);
@@ -182,6 +187,7 @@ test('drag follows the finger both ways, commits once on release and restores on
   assert.equal(pan.onMoveShouldSetPanResponderCapture(null, gesture(8)), true);
   pan.onPanResponderGrant();
   assert.ok(motion.x > 1);
+  assert.equal(mounted.widths.at(-1), 390);
   pan.onPanResponderMove(null, gesture(17));
   assert.equal(motion.x, 1 + 25 / (centers[2] - centers[1]));
   pan.onPanResponderMove(null, gesture(-33));
@@ -189,6 +195,7 @@ test('drag follows the finger both ways, commits once on release and restores on
   assert.deepEqual(mounted.changes, []);
   pan.onPanResponderTerminate();
   assert.equal(motion.x, 1);
+  assert.equal(mounted.widths.at(-1), 0);
   pan.onPanResponderGrant();
   pan.onPanResponderMove(null, gesture(999));
   assert.equal(motion.x, 2);
@@ -252,4 +259,20 @@ test('MiBo tab draws the six open and smiling pairs, with the nap and legacy fal
   assert.equal(JSON.stringify(draw('catgirl-nap')), JSON.stringify(draw('catgirl')));
   assert.equal(JSON.stringify(draw(undefined)), JSON.stringify(draw('maid')));
   assert.equal(JSON.stringify(draw('constructor')), JSON.stringify(draw('maid')));
+});
+
+test('adjacent screens stay mounted through spring settling and interrupted completions', () => {
+  const mounted = mountBottomTabs({ defer: true });
+  const { slots } = mounted.render();
+  const pan = slots[0];
+  pan.onPanResponderGrant();
+  pan.onPanResponderMove(null, {dx: 28});
+  pan.onPanResponderRelease(null, {dx: 28});
+  assert.equal(mounted.widths.at(-1), 390);
+  pan.onPanResponderGrant();
+  mounted.finishes.shift()({finished:true});
+  assert.equal(mounted.widths.at(-1), 390);
+  pan.onPanResponderTerminate();
+  mounted.finishes.shift()({finished:true});
+  assert.equal(mounted.widths.at(-1), 0);
 });

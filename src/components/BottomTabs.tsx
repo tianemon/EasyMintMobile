@@ -1,4 +1,4 @@
-import { AccessibilityInfo, Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { AccessibilityInfo, Animated, Image, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from './Typography';
 import { CloudAssetsIcon, ProjectTabIcon } from './icons';
 import { MiBoTabIcon, miboTabPortrait } from './MiBoTabIcon';
@@ -20,6 +20,7 @@ const TAB_INDICES = [0, 1, 2];
 type BottomTabsProps = {
   active: TabKey;
   position: Animated.Value;
+  onDragWidth: (width: number) => void;
   miboStyle?: MintBotStyle;
   onHeightChange?: (height: number) => void;
   onChange: (tab: TabKey) => void;
@@ -42,7 +43,7 @@ function tabIcon(tab: TabKey, color: string, selected: boolean, miboStyle?: Mint
       : <CloudAssetsIcon size={size} color={color} />;
 }
 
-export function BottomTabs({ active, position, miboStyle, onChange, badges, blurTarget, onHeightChange }: BottomTabsProps) {
+export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange, badges, blurTarget, onHeightChange }: BottomTabsProps) {
   const styles = useThemedStyles(makeStyles);
   const [width, setWidth] = useState(0);
   const { effectiveMode } = useTheme();
@@ -60,16 +61,21 @@ export function BottomTabs({ active, position, miboStyle, onChange, badges, blur
   const latest = useRef({ centers, currentIndex });
   latest.current = { centers, currentIndex };
 
+  const generation = useRef(0);
   const settle = useMemo(() => (index: number) => {
-    if (reducedMotion.current) { position.setValue(index); return; }
+    const ticket = ++generation.current;
+    if (reducedMotion.current) { position.setValue(index); onDragWidth(0); return; }
     Animated.spring(position, {
       toValue: index, stiffness: 360, damping: 29, mass: 0.92, useNativeDriver: true, isInteraction: false,
-    }).start();
-  }, [position]);
+    }).start(({ finished }) => {
+      if (finished && generation.current === ticket) onDragWidth(0);
+    });
+  }, [position, onDragWidth]);
 
   const { drag, panHandlers } = useTabPan(position, {
     centers: width > 0 ? centers : [], selected: currentIndex,
     currentPosition: () => displayedPosition.current,
+    onStart: () => { ++generation.current; onDragWidth(measuredWidth.current); },
     onSelect: index => onChange(TABS[index].key), onSettle: settle,
   });
 
@@ -79,7 +85,7 @@ export function BottomTabs({ active, position, miboStyle, onChange, badges, blur
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
       changed = true;
       reducedMotion.current = value;
-      if (value && !drag.current) position.setValue(latest.current.currentIndex);
+      if (value && !drag.current) { position.setValue(latest.current.currentIndex); onDragWidth(0); }
     });
     void AccessibilityInfo.isReduceMotionEnabled().then(value => {
       if (mounted && !changed) reducedMotion.current = value;
@@ -96,17 +102,20 @@ export function BottomTabs({ active, position, miboStyle, onChange, badges, blur
     });
     return () => {
       mounted = false;
+      ++generation.current;
+      onDragWidth(0);
       drag.current = null;
       subscription.remove();
       position.removeListener(listener);
       position.stopAnimation();
     };
-  }, [drag, position]);
+  }, [drag, position, onDragWidth]);
 
   useLayoutEffect(() => {
     if (!width) return;
     if (measuredWidth.current !== width) {
       measuredWidth.current = width;
+      onDragWidth(0);
       drag.current = null;
       displayedPosition.current = currentIndex;
       inkRef.current = currentIndex;
@@ -117,7 +126,7 @@ export function BottomTabs({ active, position, miboStyle, onChange, badges, blur
     // 外部导航可能在拖动中改变当前页。废弃旧手势，避免松手时覆盖新页面。
     drag.current = null;
     settle(currentIndex);
-  }, [width, currentIndex, position, settle, drag]);
+  }, [width, currentIndex, position, settle, drag, onDragWidth]);
 
   return (
     <View style={styles.bar} onLayout={({ nativeEvent: { layout } }) => {
@@ -127,8 +136,10 @@ export function BottomTabs({ active, position, miboStyle, onChange, badges, blur
       <NavigationBarBackdrop blurTarget={blurTarget} />
       {width > 0 && <>
         <Animated.View pointerEvents="none" accessibilityElementsHidden testID="bottom-tab-selection"
-          style={[styles.pill, { backgroundColor: palette.selectedFill, transform: [{ translateX }] },
-            effectiveMode === 'light' && styles.recess]} />
+          style={[styles.pill, { backgroundColor: palette.selectedFill, transform: [{ translateX }] }]}>
+          {effectiveMode === 'light' && <Image source={require('../../assets/tab-recess.png')}
+            fadeDuration={0} accessible={false} resizeMode="stretch" style={styles.recess} />}
+        </Animated.View>
         {TABS.map((tab, index) => {
           const selected = tab.key === active;
           return <View key={tab.key} style={[styles.tab, { left: centers[index] - touchWidth / 2, width: touchWidth }]}
@@ -166,12 +177,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   pressed: { opacity: 0.6 },
   overlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   pill: { position: 'absolute', top: '50%', marginTop: -PILL_HEIGHT / 2, left: -PILL_WIDTH / 2, width: PILL_WIDTH, height: PILL_HEIGHT, borderRadius: radius.full },
-  // 只有移动的选中底片接受内阴影，头像和图标保持在其上方。
-  recess: { boxShadow: [
-    { inset: true, offsetX: 1, offsetY: 1.5, blurRadius: 2, color: colors.recessContact },
-    { inset: true, offsetX: 2.5, offsetY: 3.5, blurRadius: 6, color: colors.recessShade },
-    { inset: true, offsetX: -2, offsetY: -2, blurRadius: 4, color: colors.recessLight },
-  ] },
+  // 外沿留出 3dp 给弧面反光。图标在同级独立绘制，不参与材质混合。
+  recess: { position: 'absolute', top: -3, left: -3, width: PILL_WIDTH + 6, height: PILL_HEIGHT + 6 },
   badge: { position: 'absolute', top: '50%', transform: [{ translateY: -17 }], minWidth: 18, paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.accent, alignItems: 'center' },
   badgeText: { color: colors.textInverse, fontSize: fontSize.xxs, fontWeight: '700' },
 });
