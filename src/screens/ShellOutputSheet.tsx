@@ -102,7 +102,7 @@ export function ShellOutputSheet(props: ShellOutputSheetProps) {
     <SafeAreaProvider><SafeAreaView style={commonStyles.safe} edges={['top', 'bottom']}>
       {/* Modal 是独立窗口，根环境层不在里面：这里自己铺一份，否则透明底会露出窗口白底 */}
       <AmbientBackground />
-      <Header title={shell?.command ?? '命令输出'} onBack={props.onClose} right={shell && running
+      <Header rightSlots={0} title={shell?.command ?? '命令输出'} onBack={props.onClose} right={shell && running
         ? <Pressable accessibilityLabel="停止命令" onPress={() => props.onStop(shell.id)} style={styles.stopButton}>
           <Text style={styles.stopText}>停止</Text>
         </Pressable>

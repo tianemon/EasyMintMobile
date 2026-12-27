@@ -30,7 +30,7 @@ function mount(){
     'react-native':{Pressable:'tile',Modal:'modal',ScrollView:'scroll',StyleSheet:{create:x=>x}, View:'view'},
     'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:25,bottom:12})},
     'lucide-react-native':{BookHeart:'book',NotebookPen:'note',Wallet:'wallet',FolderOpen:'folder',SlidersHorizontal:'manage'},
-    '../components/Header':{Header:'header',HeaderAction:'action'},
+    '../components/Header':{FloatingHeader:'header',HeaderAction:'action',HEADER_HEIGHT:44},
     '../components/Typography':{Text:'text'},
     '../theme/theme-context':{useThemedStyles:f=>f({}),useTheme:()=>({colors:{}})},
     '../theme/tokens':{fontSize:{},space:{}},

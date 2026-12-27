@@ -15,6 +15,7 @@ function surface(colors: ThemeColors, dark: boolean) {
       --pp-solid: ${colors.settingsActionFill};
       --pp-inverse: ${colors.settingsActionText};
       --pp-tint: ${colors.selectedRowBg};
+      --pp-navigation: ${colors.navigationSurface};
       --pp-day-bar: ${colors.chartSeries};
     }`;
 }
@@ -23,6 +24,11 @@ function surface(colors: ThemeColors, dark: boolean) {
 const style = `<style>
   ${surface(lightColors, false)}
   ${surface(darkColors, true)}
+  .pp-root[data-mobile="true"][data-look="classic"] .life-actions,
+  .pp-root[data-mobile="true"][data-look="classic"] .life-heading > .pp-btn:first-child:not(:hover,:focus-visible,:active) {
+    background: var(--pp-navigation);
+    border-radius: 999px;
+  }
   .pp-root[data-mobile="true"][data-look="classic"] .lg-days button:not(:last-child) i {
     background: var(--pp-day-bar);
   }

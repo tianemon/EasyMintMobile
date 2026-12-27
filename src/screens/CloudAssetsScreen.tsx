@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { BookHeart, Wallet, NotebookPen, FolderOpen, SlidersHorizontal } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Header, HeaderAction, HEADER_ACTION_ICON_SIZE } from '../components/Header';
+import { FloatingHeader, HeaderAction, HEADER_ACTION_ICON_SIZE, HEADER_HEIGHT } from '../components/Header';
 import { Text } from '../components/Typography';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { fontSize, space, type ThemeColors } from '../theme/tokens';
@@ -51,11 +51,8 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally { setBusy(false); }
   }
-  return <View style={[styles.page, { paddingTop: top, paddingBottom: bottomInset }]}>
-    <Header title="功能" right={<HeaderAction label="管理扩展" onPress={() => { setError(''); setManage(true); }}>
-      <SlidersHorizontal size={HEADER_ACTION_ICON_SIZE} color={colors.textPrimary} />
-    </HeaderAction>} />
-    <ScrollView contentContainerStyle={styles.grid}>
+  return <View style={styles.page}>
+    <ScrollView contentContainerStyle={[styles.grid, { paddingTop: top + HEADER_HEIGHT + space.s3, paddingBottom: bottomInset + space.s4 }]}>
       {rows.map(item => {
         const Icon = icons[item.icon];
         return <View key={item.id} style={styles.cell}>
@@ -77,12 +74,14 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
         <SlidersHorizontal color={colors.textSecondary} size={22} /><Text style={styles.title}>管理扩展</Text>
       </Pressable>}
     </ScrollView>
+    <FloatingHeader topInset={top} title="功能" right={<HeaderAction label="管理扩展" onPress={() => { setError(''); setManage(true); }}>
+      <SlidersHorizontal size={HEADER_ACTION_ICON_SIZE} color={colors.textPrimary} />
+    </HeaderAction>} />
     {current?.surface === 'paper' && <MiBoPaperModal mibo={mibo} section={current.id}
       close={() => select(undefined)} onChat={draft => { select(undefined); onChat(draft); }} />}
     {manage && <Modal visible statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={() => setManage(false)}>
-      <View style={[styles.page, { paddingTop: top, paddingBottom: bottom }]}>
-        <Header title="管理扩展" onBack={() => setManage(false)} />
-        <ScrollView contentContainerStyle={styles.settings}>
+      <View style={styles.page}>
+        <ScrollView contentContainerStyle={[styles.settings, { paddingTop: top + HEADER_HEIGHT + space.s4, paddingBottom: bottom + space.s4 }]}>
           {miBoFeatures.map(item => {
             const Icon = icons[item.icon];
             return <View key={item.id} style={styles.row}>

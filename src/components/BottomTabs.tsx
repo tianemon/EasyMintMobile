@@ -1,13 +1,13 @@
-import { AccessibilityInfo, Animated, Image, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { AccessibilityInfo, Animated, Image, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
 import { CloudAssetsIcon, ProjectTabIcon } from './icons';
 import { MiBoTabIcon, miboTabPortrait } from './MiBoTabIcon';
 import type { MintBotStyle } from '../mibo/types';
-import { useLayoutEffect, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { tabSlideOffset, useTabPan } from './TabPan';
 import { NavigationBarBackdrop } from './NavigationBarBackdrop';
 import type { ThemeColors } from '../theme/tokens';
-import { bottomTabs as TABS, bottomTabIconSize, bottomTabPositions, miboTabRightEdge, tabBarHeight } from '../theme/layout';
+import { bottomTabs as TABS, bottomTabIconSize, bottomTabPositions, miboTabRightEdge, tabBarHeight, tabBottomGap, tabCapsuleHeight, tabCapsuleInsets } from '../theme/layout';
 import { bottomTabColors, fontSize, radius, space } from '../theme/tokens';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 
@@ -26,8 +26,6 @@ type BottomTabsProps = {
   onChange: (tab: TabKey) => void;
   /** 各 tab 的未读数：大于 0 才画角标（MiBo 的回复数减去本机已读位置） */
   badges?: Partial<Record<TabKey, number>>;
-  /** 页面内容的模糊目标：底部栏与顶部条同一套玻璃（不传就退回纯底色） */
-  blurTarget?: RefObject<ViewInstance | null>;
 };
 
 /**
@@ -43,7 +41,7 @@ function tabIcon(tab: TabKey, color: string, selected: boolean, miboStyle?: Mint
       : <CloudAssetsIcon size={size} color={color} />;
 }
 
-export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange, badges, blurTarget, onHeightChange }: BottomTabsProps) {
+export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange, badges, onHeightChange }: BottomTabsProps) {
   const styles = useThemedStyles(makeStyles);
   const [width, setWidth] = useState(0);
   const { effectiveMode } = useTheme();
@@ -139,7 +137,10 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
       setWidth(layout.width);
       onHeightChange?.(layout.height);
     }}>
-      <NavigationBarBackdrop blurTarget={blurTarget} />
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <NavigationBarBackdrop height={tabBarHeight} bottom />
+        {width > 0 && <View style={[styles.capsule, tabCapsuleInsets(width, centers)]} />}
+      </View>
       {width > 0 && <>
         <Animated.View pointerEvents="none" accessibilityElementsHidden testID="bottom-tab-selection"
           style={[styles.pill, { backgroundColor: palette.selectedFill, transform: [{ translateX }] }]}>
@@ -178,18 +179,18 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  // 栏内保持均匀材质，不向栏外叠加渐隐。
-  // 绝对定位：栏浮在页面内容之上，列表从它下面滚过，玻璃才有真实模糊
+  // 底部间距计入实际高度，胶囊与点击区只占上方的可见部分。
   // 页面的避让取实际布局高度，tabBarHeight 只作为初次测量前的值。
   bar: {
     position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: tabBarHeight,
     backgroundColor: 'transparent',
   },
-  tab: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', alignItems: 'center' },
+  capsule: { position: 'absolute', top: 0, height: tabCapsuleHeight, borderRadius: radius.full, backgroundColor: colors.tabSurface },
+  tab: { position: 'absolute', top: 0, bottom: tabBottomGap, justifyContent: 'center', alignItems: 'center' },
   button: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
-  overlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
-  pill: { overflow: 'hidden', position: 'absolute', top: '50%', marginTop: -PILL_HEIGHT / 2, left: -PILL_WIDTH / 2, width: PILL_WIDTH, height: PILL_HEIGHT, borderRadius: radius.full },
+  overlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: tabBottomGap },
+  pill: { overflow: 'hidden', position: 'absolute', top: (tabCapsuleHeight - PILL_HEIGHT) / 2, left: -PILL_WIDTH / 2, width: PILL_WIDTH, height: PILL_HEIGHT, borderRadius: radius.full },
   recess: { position: 'absolute', top: 0, left: 0, width: PILL_WIDTH, height: PILL_HEIGHT },
   badge: { position: 'absolute', top: '50%', transform: [{ translateY: -17 }], minWidth: 18, paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.accent, alignItems: 'center' },
   badgeText: { color: colors.textInverse, fontSize: fontSize.xxs, fontWeight: '700' },

@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import type { ConnectionTarget } from '../mibo/host-connections';
 import type { MintBotChatMessage, MintBotQuote } from '../mibo/types';
 import { useTransientNotice } from '../components/useTransientNotice';
-import { ContentEdgeMask } from '../components/ContentEdgeMask';
+import { ChatBottomFade } from '../components/NavigationBarBackdrop';
 import { dictationComposer } from '../voice/dictation-send';
 import { useDictationSelection } from '../voice/use-dictation-selection';
 import { singleFlight } from '../mibo/delivery-card';
@@ -389,8 +389,8 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
         {Platform.OS === 'android' && <AmbientBackground style={{ bottom: -insets.bottom }} />}
         <Animated.View style={[commonStyles.fill, page.underlay]} pointerEvents={chatActive ? 'auto' : 'none'}
           accessibilityElementsHidden={!chatActive} importantForAccessibility={chatActive ? 'auto' : 'no-hide-descendants'}>
-          <ContentEdgeMask topInset={bodyTop} bottomInset={floaterBottom}>
-            {chatImePlane('transcript', <Transcript key={quoteScope} active={chatActive}>
+          {chatImePlane('transcript', <>
+            <Transcript key={quoteScope} active={chatActive}>
               {mibo.view ? (
                 <MiBoChat actionsRef={chatActions} key={quoteScope} messages={mibo.messages} outgoing={mibo.outgoing} onRetry={mibo.canSend ? mibo.retrySend : undefined} voiceCards={cards} name={name} appearance={mibo.view?.profile.style}
                   generatingImage={mibo.hasLiveView ? mibo.view.generatingImage : undefined}
@@ -412,8 +412,9 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
                     : <Text style={commonStyles.muted}>还没有聊天记录</Text>}
                 </View>
               )}
-            </Transcript>)}
-          </ContentEdgeMask>
+            </Transcript>
+            <ChatBottomFade dock={floatingHeight} bottom={floaterBottom} />
+          </>)}
         </Animated.View>
         {page.displayed && (
           <Animated.View style={[StyleSheet.absoluteFill, { top: bodyTop, bottom: bottomInset }, page.panel]}
@@ -463,7 +464,8 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
               </HeaderAction>
             </Animated.View>}
           </>}
-          rightSlots={action && onOpenSettings ? 2 : 1}
+          leftSlots={page.displayed ? 1 : 2}
+          rightSlots={(page.displayed || !action ? 0 : 1) + (onOpenSettings ? 1 : 0)}
           right={<Animated.View style={[styles.chatActions,page.underlay]} pointerEvents={chatActive ? 'auto' : 'none'}
             accessibilityElementsHidden={!chatActive} importantForAccessibility={chatActive ? 'auto' : 'no-hide-descendants'}>
             {action}

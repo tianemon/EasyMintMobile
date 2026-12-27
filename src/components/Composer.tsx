@@ -1,3 +1,4 @@
+import { composerGap } from '../theme/layout';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { AppState, Image, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -320,7 +321,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   // 左右与消息列/状态行/提问卡同一条线（chatInset）；上边距 0——桌面端 .input-card 也没有上边距，
   // 与上方内容的呼吸由状态行的 26px 提供，加了反而会在「有状态/无状态」两种情况下跳动
-  composerCard: { marginHorizontal: chatInset, marginTop: 0, marginBottom: 20, padding: space.s1, borderRadius: 24 },
+  composerCard: { marginHorizontal: chatInset, marginTop: 0, marginBottom: composerGap, padding: space.s1, borderRadius: 24 },
   composerGlass: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   compactMask: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 24, backgroundColor: colors.glassFillStrong, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
   compactMaskText: { color: colors.textSecondary, fontSize: fontSize.sm, fontWeight: '500' },

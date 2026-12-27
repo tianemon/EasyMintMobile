@@ -1,3 +1,4 @@
+import { composerGap } from '../theme/layout';
 import { PackageButton } from "../screens/MiBoPackageHost";
 import { miboComposerAction } from '../mibo/chat-outbox';
 import { memo, useEffect, useId, useRef, useState } from 'react';
@@ -274,7 +275,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
   },
   menuText: { color: colors.textPrimary, fontSize: fontSize.sm },
-  card: { minHeight: MIN_INPUT_HEIGHT + space.s2 * 2, flexDirection: 'row', alignItems: 'flex-end', gap: 5, paddingHorizontal: space.s1, paddingVertical: space.s2, borderRadius: COMPOSER_RADIUS, marginBottom: 20 },
+  card: { minHeight: MIN_INPUT_HEIGHT + space.s2 * 2, flexDirection: 'row', alignItems: 'flex-end', gap: 5, paddingHorizontal: space.s1, paddingVertical: space.s2, borderRadius: COMPOSER_RADIUS, marginBottom: composerGap },
   add: { width: 26, height: 26, marginBottom: 3, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
   // 单行时与发送键同高；更多行增长到上限后由输入区内部滚动。
   input: {

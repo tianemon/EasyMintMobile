@@ -20,8 +20,17 @@ test('list clearance follows the measured bar and leaves the last row clear of t
   assert.equal(listBottomPadding(largerNavHeight, false) - listBottomPadding(tabBarHeight, false), 18);
 });
 
-test('49dp bottom bar does not consume the clearance for list actions', () => {
-  assert.equal(tabBarHeight, 49);
+test('floating bar and dock keep the selected button centred while moving up', () => {
+  assert.equal(tabBarHeight, layout.tabCapsuleHeight + layout.tabBottomGap);
+  assert.equal(tabBarHeight + layout.composerGap - (49 + 20), 7);
+  assert.equal(layout.tabBottomGap + layout.tabCapsuleHeight/2 - 49/2, 13.5);
+  for (const width of [320,360,393,480]) {
+    const {centers} = bottomTabPositions(width,16,8,miboTabRightEdge.maid);
+    const inset = layout.tabCapsuleInsets(width,centers);
+    assert.ok(inset.left > 0 && inset.right > 0);
+    assert.ok(Math.abs(centers[0] - inset.left - 36) < .01);
+    assert.ok(Math.abs(width - inset.right - centers[2] - 36) < .01);
+  }
   assert.equal(listBottomPadding(tabBarHeight, true) - tabBarHeight, listFabSize + listFabGap + 4);
   assert.equal(listBottomPadding(tabBarHeight, false) - tabBarHeight, 20);
 });
@@ -300,4 +309,16 @@ test('tap during settling exits the drag layout immediately and ignores the old 
   features.slots[2].onPanResponderGrant();
   mounted.finishes.shift()({ finished: true });
   assert.equal(mounted.widths.at(-1), 390);
+});
+
+test('messages fade behind the composer and are gone before the tab capsule, also with the keyboard open', () => {
+  for (const inset of [0, 32, tabBarHeight]) {
+    for (const dock of [60, 102, 144, 240]) {
+      const {height, fade} = layout.chatFade(dock, inset);
+      assert.equal(height - fade, inset + layout.composerGap);
+      assert.ok(height <= inset + dock);
+      assert.ok(fade >= 48 && fade <= 144);
+    }
+  }
+  assert.equal(layout.chatFade(60, tabBarHeight).height,124);
 });

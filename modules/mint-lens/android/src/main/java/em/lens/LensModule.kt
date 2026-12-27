@@ -55,6 +55,7 @@ class LensModule : Module() {
       Name("ContentEdge")
       Prop("topInset") { view: ContentEdgeView, inset: Float -> view.topInset = inset }
       Prop("bottomInset") { view: ContentEdgeView, inset: Float -> view.bottomInset = inset }
+      Prop("fadeWidth") { view: ContentEdgeView, width: Float -> view.fadeWidth = width }
       OnViewDidUpdateProps { view -> view.updateMask() }
     }
   }

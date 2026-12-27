@@ -73,3 +73,22 @@ test('compact preview respects reduced motion and keeps full-body fallback witho
   assert.equal(fallback.children.some(n=>n.type===fallback.MiBoActor),false);
   assert.equal(fallback.children.some(n=>n.type==='image' && n.resizeMode==='contain'),true);
 });
+
+test('header groups only visible controls, without an empty pill beside a single action', () => {
+  const { Header } = load('Header', {
+    'react-native': { StyleSheet: { create: x => x }, View: 'view' },
+    './Typography': { Text:'text' },
+    '../theme/tokens': { chatInset:16, fontSize:{base:14}, miboNeutral:{light:{}} },
+    '../theme/theme-context': { useTheme:()=>({colors:{}}), useThemedStyles:fn=>fn({}) },
+    '../theme/SettingsThemePaint': {useChromeColor:()=>undefined},
+  });
+  const groupSizes = props => descendants(Header(props)).filter(n=>n.type?.name==='ActionSurface').map(n=>{
+    const surface=n.type(n);
+    assert.equal(surface.pointerEvents,'none');
+    return surface.style[1].width;
+  });
+  assert.deepEqual(groupSizes({left:jsx('actions',{}),leftSlots:2,right:jsx('call',{}),onOpenSettings:()=>{}}),[84,84]);
+  assert.deepEqual(groupSizes({onBack:()=>{},onOpenSettings:()=>{}}),[38,38]);
+  assert.deepEqual(groupSizes({title:'功能',right:jsx('manage',{})}),[38]);
+  assert.deepEqual(groupSizes({title:'设置'}),[]);
+});

@@ -1,4 +1,4 @@
-import { ContentEdgeMask } from '../components/ContentEdgeMask';
+import { ChatBottomFade } from '../components/NavigationBarBackdrop';
 import { useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
@@ -75,15 +75,16 @@ function ChatScreenBody(props: ChatScreenProps) {
       {/* 列表铺满整页（一直延伸到输入卡下面），玻璃才有内容可透过 */}
       <BlurTargetView ref={blurTarget} style={[StyleSheet.absoluteFill, styles.blurTarget]}>
         {/* iOS captures the real backdrop itself: keep only the full-window background in App.
-            A second gradient here would resize with the chat viewport and expose a seam. */}
+            The input lens on Android needs a solid backdrop inside its sampling target. */}
         {Platform.OS === 'android' && <AmbientBackground style={{ bottom: -insets.bottom }} />}
-        <ContentEdgeMask topInset={insets.top + HEADER_HEIGHT} bottomInset={floaterBottom}>
-          {chatImePlane('transcript', <ErrorBoundary label="消息区渲染出错"><MessageList messages={props.messages} running={props.running}
+        {chatImePlane('transcript', <>
+          <ErrorBoundary label="消息区渲染出错"><MessageList messages={props.messages} running={props.running}
             actionsRef={chatActions} awayFromBottom={awayFromBottom} onAwayFromBottomChange={setAwayFromBottom}
             askId={props.pendingAsk?.requestId} tail={tail} bottomInset={floatingHeight + floaterBottom} topInset={HEADER_HEIGHT + insets.top}
             // 状态文案只在运行中给；具体渲不渲染由 MessageList 判断（有 live 过程时由回合行承担）
-            statusText={props.running ? props.mintStatus : ''} statusIcon={props.mintIcon} /></ErrorBoundary>)}
-        </ContentEdgeMask>
+            statusText={props.running ? props.mintStatus : ''} statusIcon={props.mintIcon} /></ErrorBoundary>
+          <ChatBottomFade dock={floatingHeight} bottom={floaterBottom} />
+        </>)}
       </BlurTargetView>
       <FloatingHeader chatTint topInset={insets.top} blurTarget={blurTarget} title={props.title}
         onBack={props.onBack} onOpenSettings={props.onOpenSettings} />

@@ -10,7 +10,21 @@ export const bottomTabs = [
  * 栏本身是绝对定位、盖在页面内容上的——这样列表能滚到它下面，玻璃才有东西可模糊。
  * 因此各页的底部浮层与列表内边距要让开这段高度。
  */
-export const tabBarHeight = 49;
+export const tabCapsuleHeight = 52;
+export const tabBottomGap = 12;
+export const tabBarHeight = tabCapsuleHeight + tabBottomGap;
+export const composerGap = 12;
+
+// 从输入框上缘逐渐消隐，到下缘完全透明。弹出的菜单不应吞掉整段历史。
+export function chatFade(dock: number, bottom: number) {
+  const fade = Math.min(144, Math.max(48, dock - composerGap));
+  return { height: bottom + composerGap + fade, fade };
+}
+
+/** 按最外两个图标中心定位，滑块两端各留 7dp，窄屏和分屏不超出可用宽度。 */
+export function tabCapsuleInsets(width: number, centers: readonly number[]) {
+  return { left: Math.max(0, centers[0] - 36), right: Math.max(0, width - centers[2] - 36) };
+}
 
 /** 两种列表 FAB 用同一尺寸和间距，列表末行也按这个轮廓让位。 */
 export const listFabSize = 58;

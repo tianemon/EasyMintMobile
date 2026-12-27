@@ -306,13 +306,14 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <View style={s.entry}>
-        <Pressable accessibilityLabel="返回" accessibilityRole="button" style={s.icon} onPress={pop}>
+        <Pressable accessibilityLabel="返回" accessibilityRole="button" hitSlop={5} style={s.icon} onPress={pop}>
           <ChevronIcon direction="left" size={20} color={colors.textPrimary} />
         </Pressable>
         <Text style={s.heading}>{title}</Text>
         <Pressable
           accessibilityRole="button"
           style={s.icon}
+          hitSlop={5}
           accessibilityLabel="刷新"
           disabled={busy}
           onPress={() => void load()}
@@ -543,10 +544,10 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
 }
 const styles = (c: ThemeColors) =>
   StyleSheet.create({
-    screen: { flex: 1, backgroundColor: c.surface },
+    screen: { flex: 1, backgroundColor: c.content },
     entry: { paddingHorizontal: space.s4, minHeight: 54, flexDirection: "row", alignItems: "center", gap: space.s3 },
     heading: { fontSize: fontSize.lg, textAlign: "center", color: c.textPrimary, fontWeight: "600", flex: 1 },
-    icon: { height: 44, width: 44, justifyContent: "center", alignItems: "center" },
+    icon: { height: 38, width: 38, borderRadius: radius.full, backgroundColor: c.navigationSurface, justifyContent: "center", alignItems: "center" },
     list: { padding: space.s4 },
     card: { paddingHorizontal: space.s3, backgroundColor: c.card, borderRadius: radius.lg },
     row: { flexDirection: "row", alignItems: "center", minHeight: 54, gap: space.s2 },

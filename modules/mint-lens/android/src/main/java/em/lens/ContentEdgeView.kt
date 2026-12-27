@@ -11,6 +11,7 @@ import expo.modules.kotlin.views.ExpoView
 class ContentEdgeView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   var topInset = 0f
   var bottomInset = 0f
+  var fadeWidth = 22f
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
@@ -24,10 +25,11 @@ class ContentEdgeView(context: Context, appContext: AppContext) : ExpoView(conte
       return
     }
     val density = resources.displayMetrics.density
+    val fade = fadeWidth.coerceAtLeast(1f) * density
     val shader = RuntimeShader(MATERIAL)
-    shader.setFloatUniform("topEdge", if (topInset > 0f) topInset * density else -32f * density)
-    shader.setFloatUniform("bottomEdge", if (bottomInset > 0f) (height - bottomInset * density).coerceAtLeast(0f) else height + 32f * density)
-    shader.setFloatUniform("fadeWidth", 22f * density)
+    shader.setFloatUniform("topEdge", if (topInset > 0f) topInset * density else -fade)
+    shader.setFloatUniform("bottomEdge", if (bottomInset > 0f) (height - bottomInset * density).coerceAtLeast(0f) else height + fade)
+    shader.setFloatUniform("fadeWidth", fade)
     setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
   }
 
