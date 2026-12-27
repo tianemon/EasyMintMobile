@@ -26,7 +26,7 @@ type GlassProps = {
   composerOptics?: boolean;
   /** 底栏保留磨砂与半透明填色，边缘使用滑块的折射和色散。 */
   bottomTabBase?: boolean;
-  /** The appearance thumb’s soft shadow, for light Android chat input cards only. */
+  /** Input-only contact shadow. */
   composerCastShade?: boolean;
   chatSurface?: boolean;
   radius?: number;
@@ -101,7 +101,7 @@ export function Glass({
 
       {contentStyle ? <View style={[styles.content, contentStyle]}>{children}</View> : children}
     </View>
-    {composerCastShade && sharedOptics && !dark && <ComposerCastShade radius={radius} />}
+    {composerCastShade && sharedOptics && <ComposerCastShade radius={radius} opacity={dark ? 0.35 : 1} />}
   </View>;
 }
 

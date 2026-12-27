@@ -20,9 +20,9 @@ const CAST_SHADE_BOTTOM_OUTSET = 8;
 const CAST_SHADE_TOP_OUTSET = 1;
 const CAST_SHADE_SIDE_OUTSET = 1;
 
-export function ComposerCastShade({ radius }: { radius: number }) {
+export function ComposerCastShade({ radius, opacity }: { radius: number; opacity: number }) {
   return CastShade ? <CastShade pointerEvents="none" radius={radius} bottomOutset={CAST_SHADE_BOTTOM_OUTSET} topOutset={CAST_SHADE_TOP_OUTSET}
-    style={[StyleSheet.absoluteFill, { top: -CAST_SHADE_TOP_OUTSET, bottom: -CAST_SHADE_BOTTOM_OUTSET, left: -CAST_SHADE_SIDE_OUTSET, right: -CAST_SHADE_SIDE_OUTSET }]} /> : null;
+    style={[StyleSheet.absoluteFill, { opacity, top: -CAST_SHADE_TOP_OUTSET, bottom: -CAST_SHADE_BOTTOM_OUTSET, left: -CAST_SHADE_SIDE_OUTSET, right: -CAST_SHADE_SIDE_OUTSET }]} /> : null;
 }
 
 export function LensBackdrop({ radius, target, selection, bottomTab, chatSurface, composerOptics, composerContour, opticsTheme, freezeSampling, children }: PropsWithChildren<{ radius: number; selection?: boolean; bottomTab?: boolean; chatSurface?: boolean; composerOptics?: boolean; composerContour?: boolean; opticsTheme?: string; freezeSampling?: boolean; target?: RefObject<ViewInstance | null> }>) {

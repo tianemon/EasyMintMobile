@@ -61,7 +61,7 @@ test('tab selection contrasts with each solid canvas and uses contrasting ink on
   }
 });
 
-function mountBottomTabs({ defer = false } = {}) {
+function mountBottomTabs({ defer = false, appearance = false } = {}) {
   const tabSource = readFileSync(new URL('../src/components/BottomTabs.tsx', import.meta.url), 'utf8');
   const exports = {};
   const jsx = (type, props) => ({ type, ...props });
@@ -107,7 +107,7 @@ function mountBottomTabs({ defer = false } = {}) {
     },
     './LensBackdrop': { LensBackdrop: 'lens' },
     '../theme/appearance-jelly': { JELLY_OVERHANG: 13 },
-    './useLiquidThumb': { useLiquidThumb: () => ({begin(){}, move(){}, end(){}, scaleX:'sx', scaleY:'sy'}) },
+    './useLiquidThumb': { useLiquidThumb: () => ({reducedMotion:{current:false}, begin(){}, move(){}, end(){}, scaleX:'sx', scaleY:'sy'}) },
     './Typography': { Text:'text' }, './NavigationBarBackdrop': { NavigationBarBackdrop:'backdrop',NavigationCapsule:'capsule' },
     './icons': { CloudAssetsIcon:'cloud-assets-icon', ProjectTabIcon:'project-icon' },
     './MiBoTabIcon': { MiBoTabIcon:'mibo-icon', miboTabPortrait: style => style ?? 'maid' },
@@ -124,6 +124,28 @@ function mountBottomTabs({ defer = false } = {}) {
       useTheme: () => ({ effectiveMode }) },
     '../theme/tokens': { bottomTabColors, radius, space, fontSize:{xxs:10} },
   };
+  const pressExports = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/components/useLiquidPress.ts', import.meta.url), 'utf8'), {
+    compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 },
+  }).outputText, { exports:pressExports, require:name => mocks[name] ?? {} });
+  mocks['./useLiquidPress'] = pressExports;
+  if (appearance) {
+    let mode = 'light';
+    mocks['../theme/SettingsThemePaint'] = { useSettingsColor: () => null, SettingsText:'text' };
+    mocks['../theme/theme-context'].useTheme = () => ({effectiveMode, colors:effectiveMode === 'dark' ? darkColors : lightColors});
+    mocks['../theme/theme-context'].useThemeMode = () => ({ mode, setMode: next => { mode=next; changes.push(next); } });
+    vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/components/AppearanceSlider.tsx', import.meta.url), 'utf8'), {
+      compilerOptions: { jsx:ts.JsxEmit.ReactJSX, module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 },
+    }).outputText, { exports, require:name => mocks[name] ?? {} });
+    return { changes, render() {
+      cursor=0; effectiveMode=mode === 'dark' ? 'dark' : 'light';
+      const root = exports.AppearanceSlider();
+      const [target, lens] = root.children.children;
+      const [rest, items] = target.children.children;
+      if (lens) assert.equal(lens.children.target, target.ref);
+      return {root, rest, lens, items:items.children};
+    }};
+  }
   const panExports = {};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/components/TabPan.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 },
@@ -349,4 +371,32 @@ test('screen fade doubles the previous distance across gesture and button insets
     assert.doesNotMatch(source, /ChatBottomFade/);
     assert.match(source, /bottomInset=\{floatingHeight \+ floaterBottom\}/);
   }
+});
+
+test('appearance rests behind labels and only refracts during press, drag and release', () => {
+  const mounted = mountBottomTabs({appearance:true});
+  const {root, rest, lens, items} = mounted.render();
+  assert.equal(lens, false);
+  assert.equal(rest.style[0].height, 44);
+  assert.equal(rest.style[1].backgroundColor, lightColors.composerActive);
+  items[0].onPressIn();
+  assert.equal(mounted.render().lens.children.bottomTab, true);
+  root.onPanResponderGrant();
+  items[0].onPressOut();
+  root.onPanResponderMove(null, {dx:125,vx:0.9});
+  assert.equal(mounted.render().lens.children.selection, true);
+  root.onPanResponderRelease(null, {dx:125});
+  assert.deepEqual(mounted.changes, ['dark']);
+  const dark = mounted.render();
+  assert.equal(dark.lens, false);
+  assert.equal(dark.rest.style[1].backgroundColor, darkColors.composerActive);
+  dark.items[1].onPressIn();
+  assert.equal(mounted.render().lens.children.opticsTheme, 'dark');
+  dark.items[1].onPressOut();
+  assert.equal(mounted.render().lens, false);
+  dark.root.onPanResponderGrant();
+  dark.root.onPanResponderTerminate();
+  assert.equal(mounted.render().lens, false);
+  dark.items[2].onPress();
+  assert.deepEqual(mounted.changes, ['dark','auto']);
 });

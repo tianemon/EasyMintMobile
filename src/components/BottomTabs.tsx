@@ -1,3 +1,4 @@
+import { useLiquidPress } from './useLiquidPress';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LensBackdrop } from './LensBackdrop';
 import { useLiquidThumb } from './useLiquidThumb';
@@ -68,26 +69,7 @@ export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyl
   const displayedPosition = useRef(currentIndex);
   const measuredWidth = useRef(0);
   const reducedMotion = useRef(false);
-  const held = useRef(false);
-  const [lensVisible, setLensVisible] = useState(false);
-  const lift = useMemo(() => new Animated.Value(0), []);
-  const setHeld = useMemo(() => (down: boolean) => {
-    if (held.current === down) return;
-    held.current = down;
-    if (reducedMotion.current) {
-      lift.setValue(down ? 1 : 0);
-      setLensVisible(down);
-      return;
-    }
-    if (down) setLensVisible(true);
-    Animated.spring(lift, {
-      toValue: down ? 1 : 0, stiffness: 370, damping: 29, mass: 0.83, useNativeDriver: true, isInteraction: false,
-    }).start(({ finished }) => {
-      // 折射作用在图标层，收回后卸载透镜才能彻底解除原生效果。
-      if (finished && !down && !held.current) setLensVisible(false);
-    });
-  }, [lift]);
-  const restOpacity = lift.interpolate({ inputRange: [0, 0.7], outputRange: [1, 0], extrapolate: 'clamp' });
+  const { setHeld, lensVisible, lift, restOpacity } = useLiquidPress(reducedMotion);
   const scale = lift.interpolate({ inputRange: [0, 1], outputRange: [REST_SCALE, 1] });
   const scaleX = Animated.multiply(thumb.scaleX, scale);
   const scaleY = Animated.multiply(thumb.scaleY, scale);
@@ -142,10 +124,9 @@ export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyl
       drag.current = null;
       subscription.remove();
       position.removeListener(listener);
-      lift.stopAnimation();
       position.stopAnimation();
     };
-  }, [drag, position, onDragWidth, lift]);
+  }, [drag, position, onDragWidth]);
 
   useLayoutEffect(() => {
     setHeld(false);

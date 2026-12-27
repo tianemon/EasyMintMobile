@@ -1,3 +1,4 @@
+import { useLiquidPress } from './useLiquidPress';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { SettingsText, useSettingsColor } from '../theme/SettingsThemePaint';
@@ -18,14 +19,13 @@ const ITEMS: { mode: ThemeMode; label: string }[] = [
 
 const PADDING = 4;
 const HEIGHT = 54;
-const THUMB_HEIGHT = HEIGHT - PADDING * 2;
+const REST_HEIGHT = 44;
+const THUMB_HEIGHT = 64;
+const EXPAND = 6;
+const OVERHANG = JELLY_OVERHANG + 2;
 
 /**
  * 外观切换：三段式滑动选择器。
- *
- * 轨道沿用设置卡片的纯色，只有滑块使用液态玻璃：
- * 轨道内的选中块，位移带一点回弹
- * （模板是 `cubic-bezier(.18,1.35,.32,1)`，这里用 spring 近似）。
  *
  * 交互：
  * - 点某一档：选中块滑过去
@@ -35,6 +35,7 @@ const THUMB_HEIGHT = HEIGHT - PADDING * 2;
 export function AppearanceSlider() {
   const { mode, setMode } = useThemeMode();
   const { colors, effectiveMode } = useTheme();
+  const restColor = useSettingsColor('composerActive') ?? colors.composerActive;
   const trackColor = useSettingsColor('glassFillStrong');
   const styles = useThemedStyles(makeStyles);
   const [width, setWidth] = useState(0);
@@ -44,8 +45,16 @@ export function AppearanceSlider() {
 
   /** 以「档位」为单位的位置（0–2），拖动时是小数，松手吸附成整数 */
   const position = useRef(new Animated.Value(index)).current;
-  const thumb = useLiquidThumb(scale, THUMB_HEIGHT, HEIGHT);
-  const { scaleX, scaleY } = thumb;
+  const lensWidth = Math.max(1, scale) + EXPAND * 2;
+  const thumb = useLiquidThumb(lensWidth, THUMB_HEIGHT, HEIGHT);
+  const { setHeld, lensVisible, lift, restOpacity } = useLiquidPress(thumb.reducedMotion);
+  const scaleX = Animated.multiply(thumb.scaleX, lift.interpolate({
+    inputRange: [0, 1], outputRange: [Math.max(1, scale) / lensWidth, 1],
+  }));
+  const scaleY = Animated.multiply(thumb.scaleY, lift.interpolate({
+    inputRange: [0, 1], outputRange: [REST_HEIGHT / THUMB_HEIGHT, 1],
+  }));
+  const panning = useRef(false);
   const [dragging, setDragging] = useState(false);
   const indexRef = useRef(index);
   const segmentRef = useRef(scale);
@@ -71,6 +80,8 @@ export function AppearanceSlider() {
     onMoveShouldSetPanResponderCapture: (_event, gesture) => Math.abs(gesture.dx) > 4 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
     onPanResponderGrant: () => {
       position.stopAnimation();
+      panning.current = true;
+      setHeld(true);
       thumb.begin();
       startRef.current = indexRef.current;
       setDragging(true);
@@ -84,6 +95,8 @@ export function AppearanceSlider() {
     },
     onPanResponderRelease: (_event, gesture) => {
       const segment = segmentRef.current;
+      panning.current = false;
+      setHeld(false);
       setDragging(false);
       thumb.end();
       if (!segment) { settle(indexRef.current); return; }
@@ -92,6 +105,8 @@ export function AppearanceSlider() {
       else settle(next);
     },
     onPanResponderTerminate: () => {
+      panning.current = false;
+      setHeld(false);
       setDragging(false);
       thumb.end();
       settle(indexRef.current);
@@ -108,10 +123,14 @@ export function AppearanceSlider() {
     <View style={styles.track}>
       <View ref={trackTarget} collapsable={false} pointerEvents="box-none" style={styles.opticalTarget}>
         <Animated.View style={[styles.trackInner, styles.trackFill, trackColor && { backgroundColor: trackColor }]}>
+          {scale > 0 && <Animated.View pointerEvents="none" testID="appearance-rest"
+            style={[styles.rest, { width: scale, backgroundColor: restColor, opacity: restOpacity, transform: [{ translateX }] }]} />}
           <View style={styles.items}>
             {ITEMS.map((item) => {
               const selected = item.mode === mode;
               return <Pressable key={item.mode} accessibilityRole="button" accessibilityState={{ selected }}
+                onPressIn={selected ? () => setHeld(true) : undefined}
+                onPressOut={selected ? () => { if (!panning.current) setHeld(false); } : undefined}
                 onPress={() => setMode(item.mode)} style={styles.segment}>
                 <AppearanceIcon mode={item.mode} size={17} color={selected ? colors.accent : colors.textSecondary} />
                 <SettingsText tone={selected ? 'accent' : 'textSecondary'} style={[styles.label, selected && styles.labelActive]}>{item.label}</SettingsText>
@@ -120,9 +139,9 @@ export function AppearanceSlider() {
           </View>
         </Animated.View>
       </View>
-      {width > PADDING * 2 && <Animated.View pointerEvents="none" collapsable={false}
-        style={[styles.thumb, { width: scale, transform: [{ translateX }, { scaleX }, { scaleY }] }]}>
-        <LensBackdrop selection opticsTheme={effectiveMode} target={trackTarget} radius={THUMB_HEIGHT / 2}>
+      {lensVisible && scale > 0 && <Animated.View pointerEvents="none" collapsable={false}
+        style={[styles.thumb, { width: lensWidth, transform: [{ translateX }, { scaleX }, { scaleY }] }]}>
+        <LensBackdrop selection bottomTab opticsTheme={effectiveMode} target={trackTarget} radius={THUMB_HEIGHT / 2}>
           <View style={styles.thumbFallback} />
         </LensBackdrop>
       </Animated.View>}
@@ -134,11 +153,11 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   track: { height: HEIGHT, overflow: 'visible' },
   // Give the native lens real drawing space beyond the 54dp track. Padding
   // keeps labels and hit targets where they were, without clipping the lens.
-  opticalTarget: { ...StyleSheet.absoluteFill, top: -JELLY_OVERHANG, bottom: -JELLY_OVERHANG, paddingVertical: JELLY_OVERHANG },
+  opticalTarget: { ...StyleSheet.absoluteFill, top: -OVERHANG, bottom: -OVERHANG, left: -OVERHANG, right: -OVERHANG, padding: OVERHANG },
   trackFill: { backgroundColor: colors.glassFillStrong, borderRadius: radius.full, overflow: 'hidden' },
   trackInner: { flex: 1, padding: PADDING },
-  // 选中块：与轨道内容盒齐平（模板 .ios-tab-selection 的 top/bottom 就等于 tabbar 的 padding）
-  thumb: { position: 'absolute', left: PADDING, top: PADDING, bottom: PADDING },
+  rest: { position: 'absolute', left: PADDING, top: (HEIGHT - REST_HEIGHT) / 2, height: REST_HEIGHT, borderRadius: radius.full },
+  thumb: { position: 'absolute', left: PADDING - EXPAND, top: (HEIGHT - THUMB_HEIGHT) / 2, height: THUMB_HEIGHT },
   thumbFallback: { ...StyleSheet.absoluteFill, borderRadius: radius.full, backgroundColor: colors.composerActive },
   items: { flex: 1, flexDirection: 'row', zIndex: 1 },
   segment: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: radius.lg },

@@ -65,5 +65,5 @@ export function useLiquidThumb(width: number, height: number, trackHeight: numbe
   const scaleX = squeeze.interpolate({ inputRange: [-0.24, 0, 1], outputRange: [1.11, 1, squashed.x], extrapolate: 'clamp' });
   const scaleY = squeeze.interpolate({ inputRange: [-0.24, 0, 1], outputRange: [0.88, 1, squashed.y], extrapolate: 'clamp' });
 
-  return { begin, move, end: resetShape, scaleX, scaleY };
+  return { begin, move, end: resetShape, scaleX, scaleY, reducedMotion };
 }
