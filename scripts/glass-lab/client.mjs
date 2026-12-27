@@ -5,8 +5,8 @@ const { schema } = initial;
 const { baseline, validate, read, limits } = settings(schema);
 const labels = ['浅色', '深色', '两者'];
 const notes = {
-  flat: '中心保持清透的面积，越大边缘越窄',
-  gain: '玻璃边缘对文字和图标的弯折程度',
+  flat: '0% 整体放大，调高后中心逐渐压平',
+  gain: '控制背景的放大与边缘弯折程度',
   dispersion: '控制彩色边缘的浓度与范围',
   shadeStrength: '调节内侧暗部的深浅和宽度',
   focusStrength: '调节柔光的亮度和扩散范围',

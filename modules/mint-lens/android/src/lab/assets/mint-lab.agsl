@@ -16,11 +16,32 @@ float envelope(float2 coord,float fade,float fall,float ends) {
   return pow(smoothstep(0.0,range,coord.x),fall)*taper(coord.y,ends);
 }
 float region(float r,float w,float shift) {return max(0.0,1.0-(1.0-r-shift*.01)/w);}
-float bend(float si,float co,float ior){
-  float c=sqrt(max(0.00001,ior*ior-si*si));
-  return si*(c-co)/(co*c+si*si);
-}
 half4 sampleAt(float2 p){return backdrop.eval(p+origin);}
+
+// A single inverse map for the whole lens. Its central slope is the inverse
+// magnification. The rounded shoulder uses distance from the capsule spine
+// and never has to choose between the top and bottom half of the image.
+float2 lensPoint(float2 v,float2 radial,float rho,float2 drive,float2 scale,
+                 float plateau,float ior,float endFade){
+  float strength=@curvature*(1.0-1.0/ior);
+  float2 k=drive*strength;
+  float reach=max(.001,(1.0-plateau*plateau)*@bendWidth);
+  float u=sat(1.0-(1.0-rho)/reach);
+  // Integrate the slope instead of raising a near-zero displacement to
+  // a fractional power. At the inner join both derivatives vanish.
+  // A domed lens releases magnification towards the perimeter. As it
+  // flattens, move the bend into the shoulder instead of stacking both.
+  float dome=pow(1.0-plateau,3.0);
+  float softness=mix(.28+.54*@bendEase,.92,dome);
+  float z=sat(u/softness);
+  float arc=softness*z*z*z*(1.0-.5*z)+max(0.0,u-softness);
+  float release=1.0-pow(u,2.0+6.0*@curvature/(.65+.35*@bendPower));
+  float2 amplitude=.94*k/(.48+.52*@bendPower+k);
+  float2 shift=amplitude*(reach*arc*release*endFade*(1.0-.78*dome));
+  float2 rolloff=(1.0-scale)*dome*pow(rho,4.0);
+  return size*.5+scale*v+radial*radius*(rolloff-scale*shift);
+}
+
 float2 exterior(float r,float2 uv,float along,float px,float night){
   float cd=(r-1.0-@contactGap*.01)/@contactWidth;
   float2 v=uv*(1.0+cd/@contactSoft);
@@ -135,7 +156,7 @@ half4 main(float2 coord){
   bool shadow=flags.w>.5;
   bool lens=flags.z>.5;
   float amount=lens?smoothstep(44.0,62.0,size.y/density):1.0;
-  if(dist<=-band || (shadow&&dist<0.0) || dist>=band*5.0 || (!lens&&!shadow&&dist>=0.0)){
+  if((shadow&&dist<0.0) || dist>=band*5.0 || (!lens&&!shadow&&dist>=0.0)){
     if(shadow)return half4(0.0);
     return sampleAt(p);
   }
@@ -162,36 +183,32 @@ half4 main(float2 coord){
     half4 old=sampleAt(p);
     return half4(half3(clamp(float3(old.rgb)*(1.0-ex.x)+ex.y,0.0,1.0)),half(max(float(old.a),sat(alpha))));
   }
-  float depth=-dist/band;
-  float t=1.0-depth;
-  float r=t*(1.0-@flat*.01*depth*depth);
-  float q0=sat(1.0-depth/@bendWidth);
-  float br=clamp(q0*(1.0-@flat*.01*@bendEase*(1.0-q0)*(1.0-q0)),0.0,.99999);
-  float si=br*@curvature;
-  float co=sqrt(max(0.0,1.0-si*si));
-  float h=max(0.0,(co-sqrt(1.0-@curvature*@curvature))/@curvature);
+  float plateau=@flat*.01;
+  float crown=1.0-plateau;
   float inv=flags.x>.5&&@invert==2.0?-1.0:1.0;
-  float2 ray=n*float2(@bendX,@bendY)*(@bend*@bendStrength*band*@bendWidth*@gain*inv*taper(along,@bendEnds));
-  float2 neutral=p-ray*pow(max(0.0,h*bend(si,co,@ior)),@bendPower);
+  float2 drive=float2(@bendX,@bendY)*(@bend*@bendStrength*@gain);
+  float2 power=drive*(@curvature*(1.0-1.0/@ior)*@bendWidth*pow(crown,4.0));
+  float2 scale=1.0-inv*.68*power/(1.0+power);
+  float rho=sat(len/radius);
+  float2 radial=sign(v)*c/max(.0001,len);
+  float endFade=inv*taper(along,@bendEnds);
+  float2 neutral=lensPoint(v,radial,rho,drive,scale,plateau,@ior,endFade);
   half4 col=sampleAt(neutral);
+  // Dispersion changes only the curved shoulder. All channels share the
+  // central magnification so text stays registered through the centre.
+  float depth=sat(-dist/band);
+  float t=1.0-depth;
+  float r=t*(1.0-plateau*depth*depth);
   float fringe=@dispersion*(.030+.016*smoothstep(.55,1.0,r))*1.5*smoothstep(0.0,.14,@colorWidth-depth);
   if(flags.y>.5)fringe*=.8*smoothstep(.50,.80,t);
-  if(fringe>0.0){
-    half4 red=sampleAt(p-ray*pow(max(0.0,h*bend(si,co,max(1.0,@ior-fringe))),@bendPower));
-    half4 blue=sampleAt(p-ray*pow(max(0.0,h*bend(si,co,@ior+fringe)),@bendPower));
+  if(fringe>0.0&&@ior>1.0){
+    half4 red=sampleAt(lensPoint(v,radial,rho,drive,scale,plateau,max(1.0,@ior-fringe),endFade));
+    half4 blue=sampleAt(lensPoint(v,radial,rho,drive,scale,plateau,@ior+fringe,endFade));
     col=half4(red.r,col.g,blue.b,max(col.a,max(red.a,blue.a)));
   }
-  // Fade the refracted sample only at the flat join. Scaling the ray across
-  // the whole bevel flattened strong settings, and interpolating long rays
-  // here would drag distant scene pixels through a narrow strip.
-  float span=band*@bendWidth;
-  float joinWidth=min(.36*span,max(2.5*density,span*(.16+.16*@bendEase)));
-  float fromJoin=q0*span;
-  if(fromJoin<joinWidth){
-    // Protect the two centre pixels even at zero flat width or fractional radii.
-    float guard=min(1.0,.5*joinWidth);
-    float u=smoothstep(guard,joinWidth,fromJoin);
-    col=mix(sampleAt(p),col,half(u));
+  if(dist<=-band){
+    if(lens)return mix(sampleAt(p),col,half(amount));
+    return col;
   }
   if(flags.y<.5||lens){
     float2 rc=float2(r,along);
