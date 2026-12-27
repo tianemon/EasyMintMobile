@@ -43,10 +43,8 @@ class ContentEdgeView(context: Context, appContext: AppContext) : ExpoView(conte
         float top = smoothstep(topEdge, topEdge + fadeWidth, p.y);
         float bottom = 1.0 - smoothstep(bottomEdge - fadeWidth, bottomEdge, p.y);
         float alpha = min(top, bottom);
-        // Boost the fade by 50% through its midpoint, then ease to opaque
-        // without a hard clipping line. Both branches meet at slope 1.5.
-        float tail = 1.0 - alpha;
-        float opacity = alpha <= 0.5 ? 1.5 * alpha : 1.0 - 2.0 * tail * tail * tail;
+        // Preserve both endpoints and reach 60% opacity halfway through.
+        float opacity = alpha + 0.4 * alpha * (1.0 - alpha);
         return content.eval(p) * half(opacity);
       }
     """

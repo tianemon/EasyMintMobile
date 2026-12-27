@@ -37,7 +37,7 @@ export function NavigationBarBackdrop({ bottom = false }: { bottom?: boolean }) 
           <LinearGradient id={id} x1="0" y1={bottom ? '100%' : '0%'} x2="0" y2={bottom ? '0%' : '100%'}>
             {Array.from({ length: 17 }, (_, i) => {
               const t = i / 16;
-              const opacity = t < 0.5 ? 1 - 2 * t ** 3 : 1.5 * (1 - t);
+              const opacity = (1 - t) * (1 + 0.4 * t);
               return <Stop key={i} offset={t} stopColor={colors.content} stopOpacity={opacity} />;
             })}
           </LinearGradient>

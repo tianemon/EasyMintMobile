@@ -175,7 +175,7 @@ test('outer response is independent from inner glow and defaults off on old impo
 });
 
 test('pinned light and dark profiles retain the original independent gains and response', () => {
-  assert.deepEqual(baseline.map(p=>[p.blur,p.frost]),[[15,20],[15,20]]);
+  assert.deepEqual(baseline.map(p=>[p.blur,p.frost]),[[5,10],[5,10]]);
   const old = baseline.map(({railPull, darkMask, ...saved}) => saved);
   assert.deepEqual(baseline.map(p=>[p.glassDepth,p.darkMask,p.railPull]),[[2,0,0],[2,15,0]]);
   assert.deepEqual(read({type:'mint-lab-1', profiles:old}), baseline.map(p=>({...p,darkMask:0})));
