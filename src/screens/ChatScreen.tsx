@@ -86,7 +86,7 @@ function ChatScreenBody(props: ChatScreenProps) {
           <ChatBottomFade bottom={floaterBottom} />
         </>)}
       </BlurTargetView>
-      <FloatingHeader chatTint topInset={insets.top} blurTarget={blurTarget} title={props.title}
+      <FloatingHeader solidSettings chatTint topInset={insets.top} blurTarget={blurTarget} title={props.title}
         onBack={props.onBack} onOpenSettings={props.onOpenSettings} />
       {chatImePlane('dock', <>
       {awayFromBottom && floatingHeight > 0 && <ChatJumpButton blurTarget={blurTarget}

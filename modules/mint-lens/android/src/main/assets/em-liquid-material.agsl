@@ -29,6 +29,8 @@ uniform shader backdrop;
     uniform float sharedOptics;
     uniform float castShadeOverlay;
     uniform float composerContour;
+    uniform float bottomTab;
+    uniform float chatSurface;
     uniform float2 origin;
 
     half4 sampleBackground(float2 uv) {
@@ -103,7 +105,7 @@ uniform shader backdrop;
 
     half4 tintLightGlass(half4 color) {
       // A nearly clear smoke-teal tint on the whole face, including its flat center.
-      half tintOpacity = half(lightGlass * 0.055);
+      half tintOpacity = half(lightGlass * 0.0275);
       return color * (1.0 - tintOpacity) + half4(half3(0.31, 0.40, 0.42) * tintOpacity, tintOpacity);
     }
 
@@ -171,6 +173,8 @@ uniform shader backdrop;
       float t = clamp(depth / bevel, 0.0, 1.0);
       float localWidth = localRefractionWidth(p);
       float dispersionWidth = sharedOptics > 0.5 ? baseEdgeWidth(p) * 1.50 : localWidth;
+      // Narrow only the RGB fringe. Keep the full neutral refraction footprint.
+      if (bottomTab > 0.5) dispersionWidth *= 0.5;
       bool tunedChatGlass = composerContour > 0.5 || selection > 0.5;
       bool tunedLightRim = lightGlass > 0.5 && tunedChatGlass;
       float castShade = selection > 0.5 && lightGlass > 0.5 ? castShadeOpacity(distance, outward.y) : 0.0;
@@ -201,6 +205,7 @@ uniform shader backdrop;
       float rimDispersion = 1.0 - smoothstep(0.0, 0.45, dispersionT);
       float dispersion = edgeSupport * u_dispersion + rimDispersion * u_rimDispersion;
       if (sharedOptics > 0.5) {
+        if (bottomTab > 0.5) dispersion *= 0.8;
         // The chromatic shoulder has its own support, also measured inward.
         if (dispersion > 0.0) {
           float3 chromaNormal = surfaceNormal(p, 1.50);
@@ -291,7 +296,8 @@ uniform shader backdrop;
         half whiteRim = half(min(horizontalHighlight * 0.72 * (1.0 - lowerRim * 0.34), 1.0) * innerWhiteMask);
         half blackRim = half(min(lateralShadow * 0.45, 1.0));
         color = color * (1.0 - blackRim) + half4(0.0, 0.0, 0.0, blackRim);
-        color = color * (1.0 - whiteRim) + half4(whiteRim);
+        half rimLight = half(chatSurface > 0.5 && lightGlass < 0.5 ? 0.90 : 1.0);
+        color = color * (1.0 - whiteRim) + half4(half3(whiteRim * rimLight), whiteRim);
         // Start at the outer edge and fade inward without a second crest.
         // Put more of the lower highlight into a soft inward band instead of the rim.
         float glowRange = pixelScale * mix(4.5, 6.5, lowerRim);
@@ -299,6 +305,18 @@ uniform shader backdrop;
         float innerGlowFade = 1.0 - smoothstep(0.0, glowRange, depth);
         half innerGlow = half(innerGlowFade * horizontalWeight * glowStrength * innerWhiteMask);
         color = color * (1.0 - innerGlow) + half4(innerGlow);
+        // A broad, directional return inside the bevel, with a clear centre.
+        // No extra backdrop samples, no exterior glow or second contour.
+        if (chatSurface > 0.5 || bottomTab > 0.5) {
+          float ramp = clamp(depth / min(6.0 * pixelScale, localWidth), 0.0, 1.0);
+          float shoulder = 16.0 * ramp * ramp * (1.0 - ramp) * (1.0 - ramp);
+          float incidence = clamp(0.5 - 0.28 * outward.x - 0.41 * outward.y, 0.0, 1.0);
+          float lower = 1.0 - incidence;
+          half shade = half(shoulder * (0.012 + 0.038 * lower) * (0.45 + 0.55 * lightGlass));
+          half reflection = half(shoulder * (0.010 + 0.036 * incidence) * (1.0 - 0.55 * lightGlass));
+          color.rgb *= half(1.0 - shade);
+          color = color * (1.0 - reflection) + half4(reflection);
+        }
         if (tunedLightRim && outward.y < -0.01 && distance < 0.0) {
           // A local top highlight: taper both band depth and intensity to zero
           // along the straight segment before it reaches either rounded end.

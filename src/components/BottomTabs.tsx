@@ -16,8 +16,8 @@ import { useTheme, useThemedStyles } from '../theme/theme-context';
 
 export type TabKey = (typeof TABS)[number]['key'];
 
-const PILL_WIDTH = 58;
-const PILL_HEIGHT = 44;
+const PILL_WIDTH = 66;
+const PILL_HEIGHT = 48;
 const TAB_INDICES = [0, 1, 2];
 
 type BottomTabsProps = {
@@ -166,7 +166,7 @@ export function BottomTabs({ active, position, onDragWidth, miboStyle, onChange,
         </View>
         <Animated.View pointerEvents="none" collapsable={false} accessibilityElementsHidden testID="bottom-tab-selection"
           style={[styles.pill, { transform: [{ translateX }, { scaleX: thumb.scaleX }, { scaleY: thumb.scaleY }] }]}>
-          <LensBackdrop selection opticsTheme={effectiveMode} target={track} radius={PILL_HEIGHT / 2}>
+          <LensBackdrop selection bottomTab opticsTheme={effectiveMode} target={track} radius={PILL_HEIGHT / 2}>
             <View style={styles.thumbFallback} />
           </LensBackdrop>
         </Animated.View>

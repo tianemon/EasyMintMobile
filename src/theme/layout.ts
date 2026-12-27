@@ -20,7 +20,7 @@ export function chatFade(bottom: number) {
   return { height: bottom + composerGap, fade: composerGap };
 }
 
-/** 按最外两个图标中心定位，滑块两端各留 7dp，窄屏和分屏不超出可用宽度。 */
+/** 按最外两个图标中心定位，滑块两端各留 3dp，窄屏和分屏不超出可用宽度。 */
 export function tabCapsuleInsets(width: number, centers: readonly number[]) {
   return { left: Math.max(0, centers[0] - 36), right: Math.max(0, width - centers[2] - 36) };
 }

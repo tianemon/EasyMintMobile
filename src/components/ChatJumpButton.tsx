@@ -19,7 +19,7 @@ export function ChatJumpButton({ blurTarget, bottom, onPress, align = 'center' }
   const arrowColor = (effectiveMode === 'dark' ? lightColors : darkColors).miboReplyBubbleBg;
   return <View pointerEvents="box-none" style={[styles.lane, { bottom }, align === 'end' && styles.end]}>
     <PressableScale accessibilityLabel="回到底部" hitSlop={4} onPress={onPress} style={styles.button}>
-      <Glass variant="liquid" blur composerOptics blurTarget={blurTarget} radius={SIZE / 2} intensity={8}
+      <Glass chatSurface variant="liquid" blur composerOptics blurTarget={blurTarget} radius={SIZE / 2} intensity={8}
         sheen={false} elevated={false} fill={colors.liquidClearFill} style={styles.button}>
         <View style={styles.icon}><ChevronIcon size={18} direction="down" color={arrowColor} /></View>
       </Glass>

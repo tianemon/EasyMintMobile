@@ -22,6 +22,7 @@ type HeaderProps = {
   right?: ReactNode;
   leftSlots?: number;
   rightSlots?: number;
+  solidSettings?: boolean;
   blurTarget?: RefObject<ViewInstance | null>;
   freezeBackdrop?: boolean;
   onOpenSettings?: () => void;
@@ -30,19 +31,20 @@ type HeaderProps = {
 };
 
 // 胶囊只包围可见按钮。固定占位和按钮本身独立，避免标题偏心或触摸区缩小。
-function ActionSurface({ slots, end, blurTarget, freezeBackdrop }: {
-  slots: number; end?: boolean;
+function ActionSurface({ slots, end, blurTarget, freezeBackdrop, solid, chatTint }: {
+  slots: number; end?: boolean; solid?: boolean; chatTint?: boolean;
 } & Pick<HeaderProps, 'blurTarget' | 'freezeBackdrop'>) {
   const { colors } = useTheme();
-  const animatedFill = useChromeColor('navigationSurface');
+  const animatedFill = useChromeColor(solid ? 'card' : 'navigationSurface');
   const extra = slots > 1 ? 4 : 0;
   return <View pointerEvents="none" style={[actionStyles.surface, { width: slots * 38 + extra * 2 },
     end ? { right: -extra } : { left: -extra }]}>
-    <Glass variant={blurTarget ? 'liquid' : 'frosted'} radius={19} elevated={false}
+    {solid ? <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: animatedFill ?? colors.card }]} />
+      : <Glass chatSurface={chatTint} variant={blurTarget ? 'liquid' : 'frosted'} radius={19} elevated={false}
       blur={!!blurTarget} composerOptics={!!blurTarget} blurTarget={blurTarget} intensity={8}
       sheen={false} freezeBackdrop={freezeBackdrop} style={StyleSheet.absoluteFill}
       fill={blurTarget ? colors.liquidClearFill : colors.navigationSurface}
-      animatedFill={blurTarget ? undefined : animatedFill} />
+      animatedFill={blurTarget ? undefined : animatedFill} />}
   </View>;
 }
 
@@ -56,7 +58,7 @@ function TitleBacking({ children }: { children: ReactNode }) {
 }
 
 /** 统一页头：左右固定留位，标题不会因一侧多一个操作而偏移。 */
-export function Header({ title, onBack, left, right, leftSlots = 1, rightSlots, blurTarget, freezeBackdrop, onOpenSettings, chatTint, contentHeight = HEADER_HEIGHT }: HeaderProps) {
+export function Header({ title, onBack, left, right, leftSlots = 1, rightSlots, solidSettings, blurTarget, freezeBackdrop, onOpenSettings, chatTint, contentHeight = HEADER_HEIGHT }: HeaderProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeHeaderStyles);
   const rightCount = rightSlots ?? (right && onOpenSettings ? 2 : 1);
@@ -66,7 +68,7 @@ export function Header({ title, onBack, left, right, leftSlots = 1, rightSlots, 
   return (
     <View style={[styles.header, { height: contentHeight }]} pointerEvents="box-none">
       <View style={side} pointerEvents="box-none">
-        {!!(onBack || left) && <ActionSurface slots={onBack ? 1 : leftSlots} blurTarget={blurTarget} freezeBackdrop={freezeBackdrop} />}
+        {!!(onBack || left) && <ActionSurface chatTint={chatTint} slots={onBack ? 1 : leftSlots} blurTarget={blurTarget} freezeBackdrop={freezeBackdrop} />}
         {onBack ? <HeaderAction label="返回" onPress={onBack}
           chatIcon={chatTint ? backIcon : undefined} lightIconColor={colors.textPrimary}>
           {!chatTint && backIcon(colors.textPrimary)}
@@ -78,7 +80,7 @@ export function Header({ title, onBack, left, right, leftSlots = 1, rightSlots, 
           : title}</TitleBacking>}
       </View>
       <View style={[side, styles.headerRight]} pointerEvents="box-none">
-        {rightCount > 0 && !!(right || onOpenSettings) && <ActionSurface end slots={rightCount}
+        {rightCount > 0 && !!(right || onOpenSettings) && <ActionSurface end slots={rightCount} chatTint={chatTint} solid={solidSettings && !!onOpenSettings && !right}
           blurTarget={blurTarget} freezeBackdrop={freezeBackdrop} />}
         {right}
         {onOpenSettings && <HeaderAction label="设置" onPress={onOpenSettings} chatIcon={settingsIcon}

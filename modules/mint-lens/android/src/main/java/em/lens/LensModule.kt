@@ -30,6 +30,8 @@ class LensModule : Module() {
       Prop("targetTag") { view: LensView, tag: Int? -> view.targetTag = tag }
       Prop("composerOptics") { view: LensView, enabled: Boolean -> view.composerOptics = enabled }
       Prop("composerContour") { view: LensView, enabled: Boolean -> view.composerContour = enabled }
+      Prop("bottomTab") { view: LensView, enabled: Boolean -> view.bottomTab = enabled }
+      Prop("chatSurface") { view: LensView, enabled: Boolean -> view.chatSurface = enabled }
       Prop("selection") { view: LensView, enabled: Boolean -> view.selection = enabled }
       Prop("opticsTheme") { view: LensView, theme: String? -> view.opticsTheme = theme }
       Prop("radius") { view: LensView, radius: Float -> view.setRadiusDp(radius) }
@@ -88,6 +90,20 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
       invalidate()
     }
   var composerContour = false
+    set(value) {
+      if (field == value) return
+      field = value
+      configuredWidth = 0
+      invalidate()
+    }
+  var bottomTab = false
+    set(value) {
+      if (field == value) return
+      field = value
+      selectionX = Float.NaN
+      invalidate()
+    }
+  var chatSurface = false
     set(value) {
       if (field == value) return
       field = value
@@ -166,6 +182,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
     // converge to a circle, including the shader's refraction and rim lighting.
     Optics.applyShape(shader, w, h, minOf(w, h) / 2f)
     shader.setFloatUniform("origin", selectionX, selectionY)
+    shader.setFloatUniform("bottomTab", if (bottomTab) 1f else 0f)
     shader.setFloatUniform("lightGlass", if (opticsTheme == "light") 1f else 0f)
     target.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "backdrop"))
   }
@@ -196,7 +213,7 @@ class LensView(context: Context, private val lensAppContext: AppContext) : ExpoV
       }
       if (configuredWidth != width || configuredHeight != height || configuredRadius != cornerDp) {
         Optics.applyToNode(node, width, height, cornerDp * resources.displayMetrics.density,
-          resources.displayMetrics.density, context, composerOptics, opticsTheme == "light", composerContour)
+          resources.displayMetrics.density, context, composerOptics, opticsTheme == "light", composerContour, chatSurface)
         configuredWidth = width
         configuredHeight = height
         configuredRadius = cornerDp
@@ -293,6 +310,8 @@ private object Optics {
     shader.setFloatUniform("lightGlass", 0f)
     shader.setFloatUniform("castShadeOverlay", 0f)
     shader.setFloatUniform("composerContour", 0f)
+    shader.setFloatUniform("bottomTab", 0f)
+    shader.setFloatUniform("chatSurface", 0f)
     shader.setFloatUniform("sharedOptics", if (sharedOptics) 1f else 0f)
     shader.setFloatUniform("origin", 0f, 0f)
     shader.setFloatUniform("padding", (26 * dp).toInt().toFloat())
@@ -353,8 +372,9 @@ private object Optics {
   }
 
   fun applyToNode(node: RenderNode, width: Int, height: Int, radius: Float, dp: Float,
-    context: Context, sharedOptics: Boolean, lightTheme: Boolean, composerContour: Boolean) {
+    context: Context, sharedOptics: Boolean, lightTheme: Boolean, composerContour: Boolean, chatSurface: Boolean) {
     val shader = makeShader(width, height, radius, dp, context, false, sharedOptics)
+    shader.setFloatUniform("chatSurface", if (chatSurface) 1f else 0f)
     shader.setFloatUniform("lightGlass", if (sharedOptics && lightTheme) 1f else 0f)
     shader.setFloatUniform("composerContour", if (sharedOptics && composerContour) 1f else 0f)
     val lens = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")

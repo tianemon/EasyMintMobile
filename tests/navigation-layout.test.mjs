@@ -167,12 +167,13 @@ test('bottom nav keeps three accessible targets and one stationary icon per tab 
   assert.equal(badges[0].children.children, '99+');
   assert.equal(tabs[0].accessibilityState.selected, true);
   assert.equal(pill.style[0].borderRadius, radius.full);
-  assert.equal(pill.style[0].width, 58);
-  assert.equal(pill.style[0].height, 44);
+  assert.equal(pill.style[0].width, 66);
+  assert.equal(pill.style[0].height, 48);
   assert.equal(pill.children.type, 'lens');
   assert.equal(pill.children.selection,true);
+  assert.equal(pill.children.bottomTab,true);
   assert.equal(pill.children.opticsTheme,'light');
-  assert.equal(pill.children.radius,22);
+  assert.equal(pill.children.radius,24);
   assert.equal(pill.style[1].backgroundColor,undefined);
   assert.ok(slots.every(slot => !slot.style[0].boxShadow));
   assert.equal(tabs[0].children.size, 35);

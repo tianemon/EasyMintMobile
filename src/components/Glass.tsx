@@ -26,6 +26,7 @@ type GlassProps = {
   composerOptics?: boolean;
   /** The appearance thumb’s soft shadow, for light Android chat input cards only. */
   composerCastShade?: boolean;
+  chatSurface?: boolean;
   radius?: number;
   fill?: string;
   animatedFill?: Animated.AnimatedInterpolation<string>;
@@ -41,7 +42,7 @@ type GlassProps = {
 
 // 原生透镜自行处理光学边缘。磨砂面与低版本回退均不叠加描边。
 export function Glass({
-  children, style, variant = 'frosted', blur = false, freezeBackdrop, intensity = 44, composerOptics = false, composerCastShade = false, radius = 20,
+  children, style, variant = 'frosted', blur = false, freezeBackdrop, intensity = 44, composerOptics = false, composerCastShade = false, chatSurface = false, radius = 20,
   fill, animatedFill, blurTarget, elevated = true, contentStyle, sheen = true,
 }: GlassProps) {
   const { colors, effectiveMode } = useTheme();
@@ -72,7 +73,7 @@ export function Glass({
     <View style={[styles.clip, { borderRadius: radius }]}>
       {/* 材质层都不接触摸 */}
       {nativeGlass && <SystemGlassBackdrop radius={radius} colorScheme={effectiveMode} />}
-      {blur && !nativeGlass && systemGlass !== 'opaque' && <LensBackdrop radius={liquidDecorations ? radius : 0} target={blurTarget} freezeSampling={freezeBackdrop} composerOptics={sharedOptics} composerContour={composerCastShade} opticsTheme={sharedOptics ? effectiveMode : undefined}>
+      {blur && !nativeGlass && systemGlass !== 'opaque' && <LensBackdrop chatSurface={chatSurface || composerCastShade} radius={liquidDecorations ? radius : 0} target={blurTarget} freezeSampling={freezeBackdrop} composerOptics={sharedOptics} composerContour={composerCastShade} opticsTheme={sharedOptics ? effectiveMode : undefined}>
         <BlurView pointerEvents="none" tint={tint} intensity={liquidFallback ? 44 : intensity} blurTarget={blurTarget}
           blurMethod="dimezisBlurViewSdk31Plus" style={StyleSheet.absoluteFill} />
       </LensBackdrop>}

@@ -104,7 +104,7 @@ export function HomeScreen(props: HomeScreenProps) {
       </View>}
     </ScrollView>
     </BlurTargetView>
-    <FloatingHeader title="项目设备" topInset={insets.top} blurTarget={blurTarget} onOpenSettings={props.onOpenSettings} />
+    <FloatingHeader solidSettings title="项目设备" topInset={insets.top} blurTarget={blurTarget} onOpenSettings={props.onOpenSettings} />
     {!!devices.length && <PressableScale accessibilityLabel="添加设备" onPress={props.onAddDevice} style={[styles.fab, { bottom: bottomInset + listFabGap }]}>
       <Glass variant="liquid" composerOptics radius={listFabSize / 2} blur blurTarget={blurTarget} intensity={8} sheen={false} elevated={false} fill={colors.liquidClearFill} style={styles.fabGlass}>
         <View style={styles.fabInner}><ScanSquare size={22} strokeWidth={2} color={colors.floatingActionIcon} /></View>

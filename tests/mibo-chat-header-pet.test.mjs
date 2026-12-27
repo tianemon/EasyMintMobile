@@ -22,7 +22,7 @@ function load(file, modules) {
 
 test('only the status inset fades, independently of button height and title', () => {
   const { Header, FloatingHeader } = load('Header', {
-    'react-native': { StyleSheet: { create: x => x }, View: 'view' },
+    'react-native': { StyleSheet: { create: x => x }, View: 'view', Animated: { View: 'solid' } },
     './Typography': { Text: 'text' },
     './NavigationBarBackdrop': { NavigationBarBackdrop: 'glass' },
     '../theme/tokens': { chatInset: 12, fontSize: { base: 14 }, miboNeutral: { light: {} } },
@@ -77,7 +77,7 @@ test('compact preview respects reduced motion and keeps full-body fallback witho
 
 test('header groups only visible controls, without an empty pill beside a single action', () => {
   const { Header } = load('Header', {
-    'react-native': { StyleSheet: { create: x => x }, View: 'view' },
+    'react-native': { StyleSheet: { create: x => x }, View: 'view', Animated: { View: 'solid' } },
     './Typography': { Text:'text' },
     '../theme/tokens': { chatInset:16, fontSize:{base:14}, miboNeutral:{light:{}} },
     '../theme/theme-context': { useTheme:()=>({colors:{}}), useThemedStyles:fn=>fn({}) },
@@ -86,7 +86,10 @@ test('header groups only visible controls, without an empty pill beside a single
   const groupSizes = props => descendants(Header(props)).filter(n=>n.type?.name==='ActionSurface').map(n=>{
     const surface=n.type(n);
     assert.equal(surface.pointerEvents,'none');
-    if (props.blurTarget) {
+    if (props.solidSettings && n.end) {
+      assert.equal(surface.children.type, 'solid');
+      assert.equal(surface.children.blurTarget, undefined);
+    } else if (props.blurTarget) {
       assert.equal(surface.children.variant,'liquid');
       assert.equal(surface.children.blurTarget, props.blurTarget);
       assert.equal(surface.children.intensity,8);
@@ -97,6 +100,7 @@ test('header groups only visible controls, without an empty pill beside a single
     return surface.style[1].width;
   });
   assert.deepEqual(groupSizes({blurTarget:{current:{}},left:jsx('actions',{}),leftSlots:2,right:jsx('call',{}),onOpenSettings:()=>{}}),[84,84]);
+  assert.deepEqual(groupSizes({blurTarget:{current:{}},solidSettings:true,onBack:()=>{},onOpenSettings:()=>{}}),[38,38]);
   assert.deepEqual(groupSizes({onBack:()=>{},onOpenSettings:()=>{}}),[38,38]);
   assert.deepEqual(groupSizes({title:'功能',right:jsx('manage',{})}),[38]);
   assert.deepEqual(groupSizes({title:'设置'}),[]);

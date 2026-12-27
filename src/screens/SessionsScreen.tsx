@@ -72,7 +72,7 @@ function SessionsScreenBody(props: SessionsScreenProps) {
         />
       </BottomPull>
     </BlurTargetView>
-    <FloatingHeader topInset={insets.top} blurTarget={props.blurTarget}
+    <FloatingHeader solidSettings topInset={insets.top} blurTarget={props.blurTarget}
       onBack={props.onBack} onOpenSettings={props.onOpenSettings}
       title={<ProjectTitle name={project?.name ?? '选择项目'} status={connection} onPress={props.onSwitchProject} />}
     />
