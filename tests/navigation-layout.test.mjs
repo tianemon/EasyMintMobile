@@ -361,10 +361,10 @@ test('tap during settling exits the drag layout immediately and ignores the old 
   assert.equal(mounted.widths.at(-1), 390);
 });
 
-test('screen fade doubles the previous distance across gesture and button insets', () => {
+test('screen fade extends the previous distance by one third across gesture and button insets', () => {
   for (const inset of [0, 8, 18, 32, 48]) {
     const fade = layout.screenEdgeFade(inset);
-    assert.equal(fade, 2 * Math.min(24, 12 + inset));
+    assert.equal(fade, 2 * Math.min(24, 12 + inset) * 4 / 3);
   }
   for (const screen of ['MiBoScreen', 'ChatScreen']) {
     const source = readFileSync(new URL(`../src/screens/${screen}.tsx`, import.meta.url), 'utf8');

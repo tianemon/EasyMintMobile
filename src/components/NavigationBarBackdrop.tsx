@@ -35,8 +35,11 @@ export function NavigationBarBackdrop({ bottom = false }: { bottom?: boolean }) 
       <Svg width="100%" height="100%">
         <Defs>
           <LinearGradient id={id} x1="0" y1={bottom ? '100%' : '0%'} x2="0" y2={bottom ? '0%' : '100%'}>
-            <Stop offset="0" stopColor={colors.content} />
-            <Stop offset="1" stopColor={colors.content} stopOpacity={0} />
+            {Array.from({ length: 17 }, (_, i) => {
+              const t = i / 16;
+              const opacity = t < 0.5 ? 1 - 2 * t ** 3 : 1.5 * (1 - t);
+              return <Stop key={i} offset={t} stopColor={colors.content} stopOpacity={opacity} />;
+            })}
           </LinearGradient>
         </Defs>
         <Rect width="100%" height="100%" fill={`url(#${id})`} />
