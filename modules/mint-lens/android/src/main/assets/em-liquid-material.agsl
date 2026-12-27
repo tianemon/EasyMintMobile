@@ -187,6 +187,11 @@ uniform shader backdrop;
       return rho * float2(-0.005235964, 0.999986292);
     }
 
+    // The exterior shadow and the inner bevel meet at the same opacity.
+    float contactAtLip(float side) {
+      return mix(0.052, 0.027, side);
+    }
+
     float flatContact(float rho, float2 light, float footprint) {
       float x = light.x;
       float y = light.y;
@@ -242,7 +247,11 @@ uniform shader backdrop;
         if (castShadeOverlay < 0.5 && selection < 0.5) return sampleBackground(p);
         float r = 1.0+distance/band;
         float2 axis = flatAxis(r);
-        half shade = half(amount*mix(flatContact(r,axis,footprint),flatContact(r,-axis,footprint),side));
+        float exterior = mix(flatContact(r,axis,footprint),flatContact(r,-axis,footprint),side);
+        float contact = contactAtLip(side) * (1.0 - smoothstep(1.0,1.43,r));
+        // Keep the outer falloff but suppress the narrow dark crest at the join.
+        float weight = 0.28 * smoothstep(1.0,1.20,r);
+        half shade = half(amount * mix(contact,exterior,weight));
         if (castShadeOverlay > 0.5) return half4(0.0,0.0,0.0,shade);
         return mix(sampleBackground(p),half4(0.0,0.0,0.0,1.0),shade);
       }
@@ -268,8 +277,19 @@ uniform shader backdrop;
         float2 ab = mix(flatProfile(rho,axis,footprint),flatProfile(rho,-axis,footprint),side);
         float blend = smoothstep(0.0,0.42,rho);
         float3 reflected = (float3(ab.y)+float3(0.0,0.76,1.65)/255.0)*blend;
-        half a = half(max(reflected.r,max(reflected.g,reflected.b)));
-        col.rgb = col.rgb*half(mix(1.0,ab.x,blend))+half3(reflected);
+        // Roll off only the added light against the available headroom.
+        // Mapping the whole sample would darken the flat centre and change the ink.
+        float3 source = float3(col.rgb);
+        float3 delta = reflected - source*((1.0-ab.x)*blend);
+        // Reserve a code value so rounding cannot restore a solid white strip.
+        float3 room = max(254.0/255.0 - source, float3(0.0001));
+        float3 lift = max(delta,float3(0.0));
+        float3 soft = lift * room / (room+lift);
+        float3 shade = min(delta,float3(0.0)) * (1.0-0.22*smoothstep(float3(0.55),float3(0.95),source));
+        float join = smoothstep(0.0,0.23,1.0-t);
+        float3 rgb = mix(source*(1.0-contactAtLip(side)),source+soft+shade,join);
+        col.rgb = half3(rgb);
+        half a = half(join * max(soft.r,max(soft.g,soft.b)));
         col.a += (1.0-col.a)*a;
         col.rgb = min(col.rgb,half3(col.a));
       }
