@@ -224,7 +224,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   bashCommand: { borderRadius: radius.lg, backgroundColor: colors.chatInset, paddingHorizontal: 8, paddingVertical: 6 },
   bashCommandText: { color: colors.textSecondary, fontFamily: monoFont, fontSize: fontSize.detail, lineHeight: fontSize.detail * BASH_LINE_HEIGHT },
   bashOutput: { marginTop: 6, color: colors.textSecondary, fontFamily: monoFont, fontSize: fontSize.detail, lineHeight: fontSize.detail * BASH_LINE_HEIGHT },
-  nested: { marginTop: 2, marginLeft: space.s3, paddingLeft: space.s2, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
+  nested: { marginTop: 2, marginLeft: space.s3, paddingLeft: space.s2 },
   nestedLine: { color: colors.textMuted, fontSize: fontSize.caption, paddingVertical: 2 },
   nestedArgs: { color: colors.textSecondary, fontFamily: monoFont, fontSize: fontSize.code, lineHeight: 16, paddingBottom: 4 },
   nestedNote: { color: colors.textMuted, fontSize: fontSize.caption, paddingVertical: 2 },

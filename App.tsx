@@ -1,9 +1,11 @@
+import { DialogHost } from './src/components/DialogHost';
+import { showDialog } from './src/components/dialogs';
 import { GenerationSource } from './src/session/generated-images';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Alert, Animated, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { Animated, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import type { ViewInstance } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BlurTargetView } from 'expo-blur';
@@ -72,7 +74,7 @@ void SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ duration: 220, fade: true });
 
 export default function App() {
-  return <MobileTypography><ThemeProvider><AppContent /></ThemeProvider></MobileTypography>;
+  return <MobileTypography><ThemeProvider><AppContent /><DialogHost /></ThemeProvider></MobileTypography>;
 }
 
 function AppContent() {
@@ -254,7 +256,7 @@ function AppContent() {
   const fail = useCallback((value: unknown) => {
     const message = value instanceof Error ? value.message : String(value);
     setError(message);
-    Alert.alert('EasyMint', message);
+    showDialog('EasyMint', message);
   }, []);
 
   useEffect(() => {
@@ -457,12 +459,12 @@ function AppContent() {
     const handle = async (): Promise<void> => {
       const share = await consumeShare();
       if (!share || (!share.text && !share.images.length)) return;
-      if (mibo.phase === 'unpaired') { Alert.alert('还没有连接 MiBo', '分享的内容没有导入'); return; }
+      if (mibo.phase === 'unpaired') { showDialog('还没有连接 MiBo', '分享的内容没有导入'); return; }
       setTab('mibo');
       if (share.text) setSharedText({ text: share.text, nonce: Date.now() });
       if (!share.images.length) return;
       try { await mibo.addAttachments(await readSharedImages(share.images)); }
-      catch (reason) { Alert.alert('导入图片失败', reason instanceof Error ? reason.message : String(reason)); }
+      catch (reason) { showDialog('导入图片失败', reason instanceof Error ? reason.message : String(reason)); }
     };
     void handle();
     const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void handle(); });
@@ -556,7 +558,7 @@ function AppContent() {
 
   const forgetPc = useCallback(() => {
     if (!credential) return;
-    Alert.alert('移除此电脑？', `将删除与「${credential.pcName}」的配对凭证；会话数据从未保存在手机上`, [
+    showDialog('移除此电脑？', `将删除与「${credential.pcName}」的配对凭证；会话数据从未保存在手机上`, [
       { text: '取消', style: 'cancel' },
       { text: '移除', style: 'destructive', onPress: () => void removeDevice(credential.pcId).then((book) => {
         setDevices(book.devices);
@@ -654,7 +656,7 @@ function AppContent() {
       if (!items.length) return;
       const result = appendAttachments(attachments, items);
       setAttachments(result.next);
-      if (result.notice) Alert.alert('无法添加附件', result.notice);
+      if (result.notice) showDialog('无法添加附件', result.notice);
     }).catch(fail),
     onRemoveAttachment: (id: string) => setAttachments((current) => current.filter((item) => item.id !== id)),
   }), [actions.send, actions.stop, actions.setRemoteSetting, attachments, fail]);

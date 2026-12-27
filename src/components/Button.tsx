@@ -35,7 +35,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   button: { minHeight: 46, paddingHorizontal: 18, borderRadius: radius.lg, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   compact: { minHeight: 38, paddingHorizontal: 12 },
   compactText: { fontSize: fontSize.sm, fontWeight: '600' },
-  buttonSecondary: { backgroundColor: colors.inputField, borderWidth: 1, borderColor: colors.border },
+  buttonSecondary: { backgroundColor: colors.inputField },
   buttonMist: { backgroundColor: colors.settingsActionFill },
   buttonMistText: { color: colors.settingsActionText },
   buttonMistDisabledText: { color: colors.textMuted },

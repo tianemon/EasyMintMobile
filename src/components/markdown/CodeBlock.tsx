@@ -53,8 +53,6 @@ export const CodeBlock = memo(function CodeBlock({ language, code, last }: { lan
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   block: {
     marginVertical: space.s2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.chatDivider,
     borderRadius: radius.lg,
     backgroundColor: colors.chatCode,
     overflow: 'hidden',
@@ -67,8 +65,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: space.s3,
     paddingVertical: space.s1,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.chatDivider,
     backgroundColor: colors.chatInset,
   },
   language: { color: colors.textMuted, fontSize: fontSize.caption, letterSpacing: 0.5 },

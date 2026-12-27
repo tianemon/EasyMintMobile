@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
   free: { position:'absolute', right:8, bottom:6, alignItems:'flex-end', maxWidth:'72%' },
   actor: { width:120, height:130 },
   bubble: { paddingHorizontal:12, paddingVertical:8, borderRadius:radius.lg, fontSize:14, lineHeight:19 },
-  halo: { position: 'absolute', borderWidth: 2, borderRadius: radius.lg, borderColor: fileThrowArt.ink,
+  halo: { position: 'absolute', borderRadius: radius.lg,
     backgroundColor: fileThrowArt.glow },
   character: { position: 'absolute', left: -48, top: -52, width: 96, height: 104, overflow: 'hidden' },
   paper: { position: 'absolute', left: -20, top: -24, width: 40, height: 48, borderRadius: radius.lg,

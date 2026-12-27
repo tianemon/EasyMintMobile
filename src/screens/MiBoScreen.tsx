@@ -16,7 +16,7 @@ import { AmbientBackground } from '../components/AmbientBackground';
 import { ChatJumpButton } from '../components/ChatJumpButton';
 import { ChevronIcon, Icon, MiBoTodosIcon, TasksIcon } from '../components/icons';
 import { FloatingHeader, Header, HeaderAction, HEADER_HEIGHT, HEADER_ICON_SIZE, HEADER_ACTION_ICON_SIZE } from '../components/Header';
-import { Alert, ActivityIndicator, Animated, Keyboard, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { ActivityIndicator, Animated, Keyboard, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Text } from '../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReactionPicker, UserMessageMenu, type MessageMenuPoint } from '../components/MiBoMessageActions';
@@ -392,7 +392,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
           <ContentEdgeMask topInset={bodyTop} bottomInset={floaterBottom}>
             {chatImePlane('transcript', <Transcript key={quoteScope} active={chatActive}>
               {mibo.view ? (
-                <MiBoChat actionsRef={chatActions} key={quoteScope} messages={mibo.messages} outgoing={mibo.outgoing} onRetry={mibo.canSend ? mibo.retrySend : undefined} voiceCards={cards} name={name}
+                <MiBoChat actionsRef={chatActions} key={quoteScope} messages={mibo.messages} outgoing={mibo.outgoing} onRetry={mibo.canSend ? mibo.retrySend : undefined} voiceCards={cards} name={name} appearance={mibo.view?.profile.style}
                   generatingImage={mibo.hasLiveView ? mibo.view.generatingImage : undefined}
                   loadGenerated={mibo.hasLiveView ? loadGenerated : undefined}
                   working={mibo.hasLiveView && !!mibo.view?.busy}
@@ -408,7 +408,7 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
               ) : (
                 <View style={[commonStyles.center, styles.empty]}>
                   {mibo.phase === 'connecting'
-                    ? <ActivityIndicator />
+                    ? <ActivityIndicator color={colors.textSecondary} />
                     : <Text style={commonStyles.muted}>还没有聊天记录</Text>}
                 </View>
               )}

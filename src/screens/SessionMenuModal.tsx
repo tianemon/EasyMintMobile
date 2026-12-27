@@ -51,7 +51,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   menuContent: { padding: 18, gap: 10 },
   input: {
     minHeight: 46, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10,
-    backgroundColor: colors.inputField, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderLight,
+    backgroundColor: colors.inputField,
     color: colors.textPrimary, fontSize: fontSize.body,
   },
   messageMenuTitle: { color: colors.sheetText, fontSize: fontSize.title, fontWeight: '700', marginBottom: 2 },

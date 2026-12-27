@@ -1,6 +1,6 @@
 import { Image, Pressable } from 'react-native';
 
-// Small chat icons and OS notifications are headshots of the same GLB. Never create a
+// Actor fallbacks and OS notifications are headshots of the same GLB. Never create a
 // WebGL context per message; interactive character surfaces use MiBoActor instead.
 const portrait = require('../../assets/mibo/maid-portrait.png');
 

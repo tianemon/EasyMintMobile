@@ -79,7 +79,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   shellPill: { backgroundColor: colors.successSoft },
   backgroundPillText: { color: colors.textSecondary, fontSize: fontSize.ui11, fontWeight: '700' },
   shellPillText: { color: colors.success },
-  backgroundPanel: { marginTop: space.s1, padding: 9, gap: 7, maxHeight: 180, borderRadius: radius.lg, backgroundColor: colors.frostedSheetFill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  backgroundPanel: { marginTop: space.s1, padding: 9, gap: 7, maxHeight: 180, borderRadius: radius.lg, backgroundColor: colors.frostedSheetFill },
   panelTitle: { color: colors.textMuted, fontSize: fontSize.caption, fontWeight: '600' },
   backgroundRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   shellCommandButton: { flexGrow: 1, flexShrink: 1, minWidth: 0 },

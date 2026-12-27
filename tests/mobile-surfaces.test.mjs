@@ -111,3 +111,48 @@ test('Android input separates its translucent selection from the cursor, respect
   assert.equal(input.selectionHandleColor, colors.textSecondary);
   assert.equal(TextInput({cursorColor: colors.accent}).cursorColor, colors.accent);
 });
+
+test('chat portraits use the six standard 2D sources with a stable crop and retain the tap action', () => {
+  const images = {};
+  for (const name of ['maid','builder','cat','energy','teacher','overtime']) {
+    images['../../assets/mibo/chat/' + name + '.png'] = name;
+  }
+  const { MiBoChatAvatar } = load('components/MiBoChatAvatar.tsx', {
+    ...android, ...images,
+    'react-native': { View: 'view', Pressable: 'button', Image: { resolveAssetSource: name => {
+      const bytes = readFileSync(new URL('../assets/mibo/chat/' + name + '.png', import.meta.url));
+      return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+    } } },
+  });
+  const tap = () => {};
+  for (const appearance of ['maid','catgirl','catgirl-nap','builder','energy','teacher','overtime',undefined]) {
+    const control = MiBoChatAvatar({ appearance, size: 28, onPress: tap });
+    assert.equal(control.onPress, tap);
+    const crop = control.children.children;
+    assert.equal(crop.style.borderRadius, undefined);
+    assert.equal(crop.style.overflow, 'hidden');
+    const image = crop.children;
+    assert.equal(image.source, appearance?.startsWith('cat') ? 'cat' : appearance ?? 'maid');
+    assert.ok(image.style.height >= crop.style.height);
+    assert.ok(Math.abs(image.style.left + image.style.width / 2 - 14) < 4);
+    const png = readFileSync(new URL('../assets/mibo/chat/' + image.source + '.png', import.meta.url));
+    const scale = image.style.width / png.readUInt32BE(16);
+    assert.equal(Math.round(crop.style.width / scale), 540);
+    assert.equal(Math.round(crop.style.height / scale), 392);
+  }
+});
+
+test('settings use a graphite selection with readable labels in both themes', () => {
+  const luminance = hex => hex.slice(1).match(/../g).reduce((sum, channel, i) => {
+    const v = parseInt(channel,16)/255;
+    return sum + [0.2126,0.7152,0.0722][i] * (v <= 0.04045 ? v/12.92 : ((v+0.055)/1.055)**2.4);
+  },0);
+  for (const c of [tokens.lightColors, tokens.darkColors]) {
+    assert.ok(luminance(c.sectionPill) < 0.1);
+    for (const [fg,bg] of [[c.sectionInk,c.sectionPill],[c.textPrimary,c.inputField],[c.textSecondary,c.content],[c.textPrimary,c.selectedRowBg]]) {
+      assert.ok((Math.max(luminance(fg),luminance(bg))+.05)/(Math.min(luminance(fg),luminance(bg))+.05) >= 4.5);
+    }
+    assert.notEqual(c.inputField,c.card);
+    assert.notEqual(c.surfaceAlt,c.content);
+  }
+});

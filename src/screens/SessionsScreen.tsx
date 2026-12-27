@@ -64,7 +64,7 @@ function SessionsScreenBody(props: SessionsScreenProps) {
           keyExtractor={(item) => item.sessionId}
           contentContainerStyle={[styles.list, { paddingTop: insets.top + HEADER_HEIGHT + 4, paddingBottom: listBottomPadding(bottomInset, !!project) }]}
           refreshControl={<RefreshControl progressViewOffset={insets.top + HEADER_HEIGHT} refreshing={props.refreshing} onRefresh={props.onRefresh}
-            tintColor={colors.textMuted} colors={[colors.textMuted]} />}
+            progressBackgroundColor={colors.card} tintColor={colors.textMuted} colors={[colors.textMuted]} />}
           ListEmptyComponent={<Text style={commonStyles.empty}>当前项目还没有会话</Text>}
           renderItem={({ item }) => <SessionRow session={item}
             running={connection === 'connected' && isProjectSessionRunning(item, status)}

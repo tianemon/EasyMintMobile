@@ -1,6 +1,7 @@
+import { showDialog } from '../components/dialogs';
 import { uiCopy } from '../components/ui-copy';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ActivityIndicator, Alert, AppState, PermissionsAndroid, Platform, Pressable, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, PermissionsAndroid, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { Text } from '../components/Typography';
 import { MicOff, Phone, Volume2 } from 'lucide-react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
@@ -74,7 +75,7 @@ export function MiBoLiveCall({rpc,visible,canCall,openSettings,render,instanceId
       if(!canCall)throw Error('请先连接已配对的 MiBo 主机');
       const config=await readLocalVoiceConnection();
       if(epoch.current!==originalEpoch||gone.current)return;
-      if(!config){Alert.alert('本机未配置语音服务','请在这台手机配置 OpenAI 或千问语音密钥',[{text:'取消'},{text:'MiBo 设置',onPress:openSettings}]);return;}
+      if(!config){showDialog('本机未配置语音服务','请在这台手机配置 OpenAI 或千问语音密钥',[{text:'取消',style:'cancel'},{text:'MiBo 设置',onPress:openSettings}]);return;}
       const permission=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
       if(epoch.current!==originalEpoch||gone.current)return;
       if(permission!=='granted')throw Error('请允许使用麦克风');
@@ -115,8 +116,8 @@ export function MiBoLiveCall({rpc,visible,canCall,openSettings,render,instanceId
         await call.connection.start();await call.connection.done;
       }
       finally{clearInterval(timer);route.remove();current.current=undefined;await releaseCall();releaseCall=undefined;}
-      if(issue&&!gone.current&&AppState.currentState==='active')Alert.alert('语音通话',uiCopy(issue));
-    }catch(error){if(epoch.current===originalEpoch&&!gone.current)Alert.alert('语音通话',uiCopy(error instanceof Error?error.message:'无法开始通话'));}
+      if(issue&&!gone.current&&AppState.currentState==='active')showDialog('语音通话',uiCopy(issue));
+    }catch(error){if(epoch.current===originalEpoch&&!gone.current)showDialog('语音通话',uiCopy(error instanceof Error?error.message:'无法开始通话'));}
     finally{await releaseCall?.();foregroundOnly.current=false;dialing.current=false;if(!gone.current)setState('idle');}
   }
   function toggleMute(){

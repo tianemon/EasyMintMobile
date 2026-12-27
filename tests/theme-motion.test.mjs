@@ -9,7 +9,7 @@ const read = (file) => readFileSync(new URL('../' + file, import.meta.url), 'utf
 function mount({ system = 'light', stored = 'auto', reduced = false, osName = 'android' } = {}) {
   const hooks = [], effects = [], saved = [], animations = [], contexts = [];
   const child = { name: 'same-mounted-page' };
-  let index = 0, labelSlot, shown = true, textUpdates = 0;
+  let index = 0, shown = true;
   const memo = (make, deps) => {
     const slot = index++;
     if (!hooks[slot]?.deps.every((value, i) => value === deps[i])) hooks[slot] = { deps, value: make() };
@@ -32,14 +32,6 @@ function mount({ system = 'light', stored = 'auto', reduced = false, osName = 'a
         return context;
       },
       useContext: context => context.value,
-      useSyncExternalStore(subscribe, snapshot) {
-        const slot = index++;
-        if (hooks[slot]?.subscribe !== subscribe) {
-          hooks[slot]?.unsubscribe?.();
-          hooks[slot] = { subscribe, unsubscribe: subscribe(() => { textUpdates++; }) };
-        }
-        return snapshot();
-      },
       useMemo: memo, useCallback: (fn, deps) => memo(() => fn, deps),
       useRef: current => hooks[index++] ??= { current },
       useEffect: effect, useLayoutEffect: effect,
@@ -107,11 +99,9 @@ function mount({ system = 'light', stored = 'auto', reduced = false, osName = 'a
     contexts[1].value = tree.children.value;
     contexts[2].value = tree.children.children.value;
     contexts[3].value = shown;
-    labelSlot = index + 100;
     return tree.value;
   }
   const label = () => {
-    index = labelSlot;
     const props = { tone: 'textSecondary', children: '外观' };
     return modules['../theme/SettingsThemePaint'].SettingsText(props);
   };
@@ -127,12 +117,12 @@ function mount({ system = 'light', stored = 'auto', reduced = false, osName = 'a
     const result = modules['../theme/SettingsThemePaint'].SettingsGlass({});
     return result.animatedFill;
   }
-  return { render, glass, label, ambient, idleAmbient, animations, saved, ...modules['./tokens'], ...modules['./theme-palettes'],
+  const chrome = token => modules['../theme/SettingsThemePaint'].useChromeColor(token);
+  return { render, glass, label, ambient, idleAmbient, chrome, animations, saved, ...modules['./tokens'], ...modules['./theme-palettes'],
     os: value => { system = value; },
     visible: value => { shown = value; },
     reduce: () => { reduced = true; },
     progress: () => contexts[1].value.progress,
-    textUpdates: () => textUpdates,
     setMode: mode => contexts[2].value.setMode(mode),
   };
 }
@@ -149,8 +139,8 @@ test('startup restores the exact saved colors on the first ready frame, with no 
   assert.deepEqual(saved, []);
 });
 
-test('native clock animates visible surfaces without invalidating global or hidden settings palettes', async () => {
-  const { render, glass, label, ambient, animations, visible, progress, setMode, saved, lightColors, darkColors, mistPalettes, textUpdates } = mount();
+test('header, system icon mode and text share one native clock and switch only at the contrast threshold', async () => {
+  const { render, glass, label, ambient, idleAmbient, animations, visible, progress, setMode, saved, lightColors, darkColors, mistPalettes, chrome } = mount();
   render(); await Promise.resolve(); const before = render(); setMode('dark');
   const original = render();
   assert.equal(original, before);
@@ -158,28 +148,34 @@ test('native clock animates visible surfaces without invalidating global or hidd
   assert.equal(animations[0].config.useNativeDriver, true);
   assert.equal(glass().outputRange[0], mistPalettes[0].glassFillStrong);
   assert.equal(glass().outputRange[1], mistPalettes[16].glassFillStrong);
+  const background = idleAmbient({});
+  assert.equal(background.children[1].style[2].opacity.outputRange[1], 1);
   const backdrop = ambient();
   assert.equal(backdrop.children[0].colors, mistPalettes[0]);
   assert.equal(backdrop.children[1].children.colors, mistPalettes[16]);
-  assert.equal(progress().listeners.size, 0);
+  for (const token of ['glassFillStrong','sectionPill','settingsActionFill']) {
+    const paint = chrome(token);
+    assert.deepEqual(Array.from(paint.outputRange), [lightColors[token], darkColors[token]]);
+  }
   label();
   assert.equal(progress().listeners.size, 1);
   const samples = [0.15, 0.3, 0.55, 0.59, 0.75, 0.95].map(value => {
     progress().setValue(value);
-    assert.equal(render(), original);
+    assert.equal(render().effectiveMode, value >= 0.58 ? 'dark' : 'light');
     return label().style[1].color;
   });
   assert.deepEqual(samples, [...Array(3).fill(mistPalettes[0].textSecondary), ...Array(3).fill(mistPalettes[16].textSecondary)]);
-  assert.equal(textUpdates(), 1);
+  assert.equal(render().colors, darkColors);
   progress().setValue(0.45);
+  assert.equal(render().colors, lightColors);
   assert.equal(label().style[1].color, mistPalettes[0].textSecondary);
-  assert.equal(textUpdates(), 2);
   visible(false);
   render(); label();
   assert.equal(ambient(), null);
   assert.equal(glass(), undefined);
-  assert.equal(progress().listeners.size, 0);
+  assert.ok(chrome('glassFillStrong'));
   animations[0].finish();
+  assert.equal(progress().listeners.size, 0);
   assert.equal(render().colors, darkColors);
   assert.deepEqual(saved, ['dark']);
 });
@@ -190,6 +186,8 @@ test('rapid retargeting cancels stale finalization and reuses current native pro
   render();
   progress().setValue(0.63);
   setMode('light');
+  assert.equal(render().effectiveMode, 'dark');
+  progress().setValue(0.4);
   assert.equal(render().colors, lightColors);
   assert.ok(animations[0].stopped);
   assert.equal(animations[1].from, 0.63);
@@ -230,7 +228,7 @@ test('solid backdrop covers safe areas and only blends the two theme endpoints',
     render();
     const blend = ambient();
     const layers = [blend.children[0], blend.children[1].children].map(layer => layer.type(layer));
-    assert.deepEqual(layers.map(layer => layer.style[1].backgroundColor), ['#fafafa', '#141415']);
+    assert.deepEqual(layers.map(layer => layer.style[1].backgroundColor), ['#f2f2f4', '#141415']);
     assert.equal(layers[1].style[1].backgroundColor, darkColors.content);
     assert.ok(layers.every(layer => !layer.children));
   }

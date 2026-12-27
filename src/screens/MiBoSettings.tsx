@@ -1,10 +1,11 @@
+import { showDialog } from '../components/dialogs';
 import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
 import {MiBoPlugins} from "./MiBoPlugins";
 import { CredentialInput } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import type { MiBoStatus, MiBoHostRecovery } from "../mibo/types";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Keyboard, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Keyboard, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { Glass } from '../components/Glass';
 import { SettingsDisclosure } from '../components/SettingsDisclosure';
@@ -107,8 +108,6 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
     finally { setSavingPart(undefined); }
   }
   const action = (label: string, press: () => void, disabled = false) => <Button compact secondary disabled={disabled} label={label} onPress={press} />;
-
-
   const load = useCallback(async () => {
     if (!rpc) return;
     const seq = ++loadSequence.current;
@@ -220,7 +219,7 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
           </View>}
           {phone && <MiBoMotionSetting key={phone.deviceId} deviceId={phone.deviceId} />}
           {!manage && !!profile && <Text style={styles.settingsHint}>{hostStatus ? '此设备仅可查看昵称' : '连接主机后，根据设备权限显示编辑选项'}</Text>}
-          <View style={styles.divider} />
+
           {persona ? <View style={styles.roleEditor}>
             <Text style={styles.rowLabel}>工作规则</Text>
             <TextInput accessibilityLabel="工作规则" multiline editable={canEditRole && !savingPart} value={persona.rules}
@@ -242,14 +241,14 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
             <Text style={styles.rowLabel}>工作规则</Text>
             {!role ? <Text style={styles.rowValue}>未载入</Text> : <ChevronIcon color={colors.textSecondary} size={15} />}
           </Pressable>}
-          <View style={styles.divider} />
+
           {manage && activeHostId && <>
             <BackgroundPersonalization rpc={rpcForHost} host={activeHostId} revision={settingsRevision} />
-            <View style={styles.divider} />
+
             <SettingsDisclosure label="相处方式">
               {profile && <InteractionPanel rpc={rpcForHost} host={activeHostId} style={profile.style} settingsRevision={settingsRevision} />}
             </SettingsDisclosure>
-            <View style={styles.divider} />
+
           </>}
           <SettingsDisclosure label="记忆">
             {editingMemory ? (
@@ -282,15 +281,15 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
           <MiBoLocalVoiceSettings />
         </SettingsDisclosure>
         {!!activeHostId && <>
-          <View style={styles.divider} />
+
           <SettingsDisclosure label="文本模型" summary={profile?.model?.id}>
             {profile && <Text style={styles.settingsHint}>{[
               profile.model?.provider, '思考 ' + (THINKING_LABELS[profile.chatThinking ?? 'low'] ?? profile.chatThinking ?? '低'),
             ].filter(Boolean).join(' · ')}</Text>}
             {!Object.keys(providers?.configs ?? {}).length && <View style={styles.row}><Text style={styles.rowLabel}>{providers ? '未配置' : '未载入模型'}</Text></View>}
-            {Object.entries(providers?.configs ?? {}).map(([id, provider], index) => (
+            {Object.entries(providers?.configs ?? {}).map(([id, provider]) => (
               <View key={id}>
-                {index > 0 && <View style={styles.divider} />}
+
                 <View style={styles.row}>
                   <Text numberOfLines={1} style={styles.rowLabel}>{provider.name ?? id}</Text>
                   <Text numberOfLines={1} style={styles.rowValue}>{provider.model || '—'}</Text>
@@ -312,16 +311,13 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
             ))}
             {!!modelNote && <Text accessibilityLiveRegion="polite" style={styles.settingsHint}>{uiCopy(modelNote)}</Text>}
           </SettingsDisclosure>
-          <View style={styles.divider} />
-          {manage&&<><MiBoPlugins id={activeHostId} revision={settingsRevision} rpc={rpcForHost}/><View style={styles.divider}/></>}
+
+          {manage&&<MiBoPlugins id={activeHostId} revision={settingsRevision} rpc={rpcForHost}/>}
           <SettingsDisclosure label="联网服务">
             <MiBoHostWebSettings rpcForHost={rpcForHost} instanceId={activeHostId} manage={manage} />
           </SettingsDisclosure>
         </>}
       </Glass>
-
-
-
     </Container>
   );
 }
@@ -339,7 +335,7 @@ function NotificationSettings({ host }: { host?: MiBoCredential }) {
   const [allowed, setAllowed] = useState<boolean | undefined>();
   const openSettings = () => void MiBoLinkNative.openNotificationSettings()
     .catch(() => Linking.openSettings())
-    .catch(() => Alert.alert('无法打开设置', '请在系统设置中找到 EasyMint 的通知权限'));
+    .catch(() => showDialog('无法打开设置', '请在系统设置中找到 EasyMint 的通知权限'));
   useEffect(() => {
     let alive = true;
     const refresh = () => void MiBoLinkNative.notificationsAllowed()
@@ -356,7 +352,7 @@ function NotificationSettings({ host }: { host?: MiBoCredential }) {
     }
     setAllowed(enabled);
     if (!enabled) {
-      Alert.alert('通知权限未开启', '请在系统设置中允许 EasyMint 发送通知', [
+      showDialog('通知权限未开启', '请在系统设置中允许 EasyMint 发送通知', [
         { text: '取消', style: 'cancel' }, { text: '打开设置', onPress: openSettings },
       ]);
     }
@@ -599,7 +595,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   roleInput: { minHeight: 100, maxHeight: 250, textAlignVertical: 'top', padding: space.s3, borderRadius: radius.lg,
     backgroundColor: colors.surfaceAlt, color: colors.textPrimary, fontSize: fontSize.body, lineHeight: 22 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 },
-  choice: { alignItems: 'center', padding: 5, borderRadius: radius.lg, borderWidth: 1, borderColor: 'transparent' },
+  choice: { alignItems: 'center', padding: 5, borderRadius: radius.lg },
   selected: { backgroundColor: colors.selectedRowBg },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: space.s2, paddingVertical: space.s2 },
   content: { paddingHorizontal: chatInset, paddingTop: 2, paddingBottom: 32 },
@@ -619,7 +615,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   rowLabel: { flexShrink: 1, color: colors.textPrimary, fontSize: fontSize.base },
   rowValue: { flexShrink: 2, color: colors.textSecondary, fontSize: fontSize.sm, textAlign: 'right' },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.settingsDivider, marginHorizontal: space.s4 },
   memoryPreviewWrap: { paddingHorizontal: space.s4, paddingBottom: space.s3, gap: space.s2, alignItems: 'flex-start' },
   memoryPreview: { color: colors.textPrimary, fontSize: fontSize.body, lineHeight: 22 },
   memoryInput: {

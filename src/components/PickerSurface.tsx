@@ -19,7 +19,7 @@ export function PickerSurface({ children, style, contentStyle, target, neutral =
   const fill = neutral ? colors.voicePickerSurface + Math.round(alpha * 255).toString(16) : effectiveMode === 'dark' ? `rgba(31,33,37,${alpha})` : `rgba(250,251,252,${alpha})`;
   return <View style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}><Glass variant="frosted" blur={canBlur} blurTarget={blurTarget} intensity={55} fill={fill}
-      radius={radius} elevated={false} rim="hairline" style={StyleSheet.absoluteFill} /></View>
+      radius={radius} elevated={false} style={StyleSheet.absoluteFill} /></View>
     <View style={contentStyle}>{children}</View>
   </View>;
 }

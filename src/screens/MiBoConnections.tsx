@@ -626,7 +626,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   error: { color: colors.danger, fontSize: fontSize.sm, lineHeight: 20 },
   editor: { marginHorizontal: space.s2, marginBottom: space.s2, padding: space.s3, gap: space.s3,
     borderRadius: radius.lg, backgroundColor: colors.surfaceAlt },
-  archive: { borderTopColor: colors.settingsDivider, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.s3, gap: space.s2 },
+  archive: { paddingTop: space.s3, gap: space.s2 },
   field: { gap: space.s2 },
   input: { backgroundColor: colors.inputField, color: colors.textPrimary, borderRadius: radius.lg, minHeight: 44,
     fontSize: fontSize.body, paddingHorizontal: space.s3, paddingVertical: space.s2 },

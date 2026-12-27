@@ -17,7 +17,8 @@ import { Fragment } from "react";
 import { PackageButton } from "./MiBoPackageHost";
 import { QuoteMessageAction, ReactionMessageAction, type MessageMenuPoint } from '../components/MiBoMessageActions';
 import { MarkdownView } from '../components/markdown/MarkdownView';
-import { MiBoAvatar } from '../components/MiBoAvatar';
+import { MiBoChatAvatar } from '../components/MiBoChatAvatar';
+import type { MintBotStyle } from '../mibo/types';
 import { CheckIcon, CopyIcon } from '../components/icons';
 import { CornerDownRight } from 'lucide-react-native';
 import type { MintBotChatMessage } from '../mibo/types';
@@ -176,9 +177,9 @@ function GeneratedPhoto({ id, load, fallback, open, save }: {
   </Pressable>;
 }
 
-const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, message, name, rpc, read, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar }: {
+const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, message, name, appearance, rpc, read, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar }: {
   targets: ReturnType<typeof fileTargets<ViewInstance>>; onPreview: (visible: boolean) => void;
-  message: MintBotChatMessage; name: string; rpc: Rpc;
+  message: MintBotChatMessage; name: string; appearance?: MintBotStyle; rpc: Rpc;
   /** 这条是本机发的、且主机已写进时间线（桌面端 `mintbot.messageRead` 同款） */
   read?: boolean;
   onReply?: (message: MintBotChatMessage) => void;
@@ -264,7 +265,7 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
   return (
     <View style={styles.row}>
       <View style={styles.identity}>
-        <MiBoAvatar size={28} onPress={onPressAvatar} />
+        <MiBoChatAvatar appearance={appearance} size={28} onPress={onPressAvatar} />
         <Text style={styles.name}>{name}</Text>{origin}
       </View>
       <View style={[styles.bubble, styles.replyBubble, !!message.userReaction && [styles.hasReaction, styles.transparentBubble]]}>
@@ -311,7 +312,7 @@ type MiBoChatProps = {
   hasOlder?: boolean;
   onLoadOlder?: () => void;
   rpc: Rpc;
-  /** 头像用哪种形象（`view.profile.style`） */
+  appearance?: MintBotStyle;
   onReply?: (message: MintBotChatMessage) => void;
   onUserMenu?: (message: MintBotChatMessage, point?: MessageMenuPoint) => void;
   onReact?: (ref: string) => void;
@@ -328,7 +329,7 @@ type MiBoChatProps = {
 };
 
 /** MiBo 聊天视图：贴底的倒置列表。 */
-export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatingImage, messages, outgoing, onRetry, voiceCards, name, bottomInset, topInset, readReceiptIds, hasOlder, onLoadOlder, rpc, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar, onAwayFromBottomChange, actionsRef }: MiBoChatProps) {
+export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatingImage, messages, outgoing, onRetry, voiceCards, name, appearance, bottomInset, topInset, readReceiptIds, hasOlder, onLoadOlder, rpc, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onOpenChannel, onPressAvatar, onAwayFromBottomChange, actionsRef }: MiBoChatProps) {
   const styles = useThemedStyles(makeStyles);
   const [imageOpen, setImageOpen] = useState(false);
   const targets = useMemo(fileTargets<ViewInstance>, []);
@@ -372,7 +373,7 @@ export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatin
         renderItem={({ item: entry }: ListRenderItemInfo<MiBoTimelineRow<MintBotChatMessage>>) => {
           if ("voice" in entry) return <MiBoChatVoiceCard card={entry.voice} rpc={rpc} />;
           const item = entry.message;
-          const row = <MiBoMessageRow targets={targets} onPreview={setImageOpen} message={item} name={name} rpc={rpc}
+          const row = <MiBoMessageRow targets={targets} onPreview={setImageOpen} message={item} name={name} appearance={appearance} rpc={rpc}
             read={hasReadReceipt(item, readReceiptIds)} onReply={onReply} onUserMenu={onUserMenu} onReact={onReact} supportsMessageReply={supportsMessageReply} onOpenTopic={onOpenTopic}
             loadGenerated={loadGenerated} onOpenDelivery={onOpenDelivery} onSaveDelivery={onSaveDelivery} onOpenChannel={onOpenChannel} onPressAvatar={onPressAvatar} />;
           if (!item.ref.startsWith('pending:')) return row;
@@ -427,7 +428,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   issue: { color: colors.fail, fontSize: fontSize.caption },
   replyActions: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
   copyAction: { width: 26, height: 26, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
-  quoted: { borderLeftWidth: 2, borderLeftColor: colors.chatHeaderIcon, paddingHorizontal: space.s2, marginBottom: 3 },
+  quoted: { backgroundColor: colors.chatInset, borderRadius: radius.lg, padding: space.s2, marginBottom: 3 },
   quotedText: { fontSize: fontSize.sm, color: colors.textPrimary },
   hasReaction: { marginTop: -REACTION_OFFSET },
   transparentBubble: { backgroundColor: 'transparent' },

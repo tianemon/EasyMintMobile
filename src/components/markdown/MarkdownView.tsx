@@ -4,7 +4,7 @@ import { Text } from '../Typography';
 import type { ReactNode } from 'react';
 import type { Token, Tokens } from 'marked';
 import type { ThemeColors } from '../../theme/tokens';
-import { chatParagraph, fontSize, miboChatParagraph, space } from '../../theme/tokens';
+import { chatParagraph, fontSize, miboChatParagraph, radius, space } from '../../theme/tokens';
 import { useTheme, useThemedStyles } from '../../theme/theme-context';
 import { CodeBlock } from './CodeBlock';
 import { Formula, UserInk } from './Formula';
@@ -190,7 +190,7 @@ const createStyles = (colors: ThemeColors, paragraph: { fontSize: number; lineHe
   /** 整条消息的最后一块：不收尾边距，避免气泡底部比顶部多出一段空白 */
   blockLast: { marginBottom: 0 },
   heading: { color: colors.textPrimary, fontWeight: '700' },
-  quote: { marginVertical: space.s2, borderLeftWidth: 3, borderLeftColor: colors.chatDivider, paddingLeft: space.s3 },
+  quote: { marginVertical: space.s2, backgroundColor: colors.chatInset, borderRadius: radius.lg, padding: space.s3 },
   quoteText: { color: colors.textSecondary, fontStyle: 'italic' },
   list: { marginVertical: space.s2 },
   listItem: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -208,16 +208,14 @@ const createStyles = (colors: ThemeColors, paragraph: { fontSize: number; lineHe
     minWidth: 0,
     paddingHorizontal: space.s1,
     paddingVertical: space.s1,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.chatDivider,
     color: colors.textPrimary,
     fontSize: fontSize.body,
     lineHeight: 20,
   },
-  tableHeadCell: { fontWeight: '600', borderBottomColor: colors.chatDivider },
+  tableHeadCell: { fontWeight: '600', backgroundColor: colors.chatInset },
   cellCenter: { textAlign: 'center' },
   cellRight: { textAlign: 'right' },
-  hr: { height: 1, marginVertical: space.s3, backgroundColor: colors.chatDivider },
+  hr: { height: space.s4 },
 });
 
 const makeStyles = (colors: ThemeColors) => createStyles(colors, chatParagraph);

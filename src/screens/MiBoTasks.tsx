@@ -8,7 +8,7 @@ import type { MintBotMessage, MintBotTaskState, MintBotTaskSummary, MintBotTopic
 import { makeCommonStyles } from '../theme/commonStyles';
 import type { ThemeColors } from '../theme/tokens';
 import { chatInset, fontSize, radius, space } from '../theme/tokens';
-import { useThemedStyles } from '../theme/theme-context';
+import { useTheme, useThemedStyles } from '../theme/theme-context';
 
 const TOPIC_STATE_LABELS: Record<MintBotTopicSummary['state'], string> = {
   running: '进行中', waiting: '等结果', completed: '已完成', ended: '已结束',
@@ -39,6 +39,7 @@ type MiBoTasksProps = {
 
 /** MiBo 任务面板：主题与任务两张清单，点进去看过程与对话。 */
 export function MiBoTasks({ active, rpc, revision, detail: selected, onDetailChange, initialTopicId, onTopicOpened }: MiBoTasksProps) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);
   const [topics, setTopics] = useState<MintBotTopicSummary[]>([]);
@@ -113,20 +114,20 @@ export function MiBoTasks({ active, rpc, revision, detail: selected, onDetailCha
   return <View style={commonStyles.fill}>
     <Animated.View style={[commonStyles.fill, detailPage.underlay]} pointerEvents={detail ? 'none' : 'auto'}
       accessibilityElementsHidden={!!detail} importantForAccessibility={detail ? 'no-hide-descendants' : 'auto'}>
-      {loading ? <View style={commonStyles.center}><ActivityIndicator /></View> : (
+      {loading ? <View style={commonStyles.center}><ActivityIndicator color={colors.textSecondary} /></View> : (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
           {!!error && <Text role="alert" style={styles.error}>{error}</Text>}
           <Text style={styles.section}>主题</Text>
           {topics.length === 0 && <Text style={commonStyles.muted}>暂无主题</Text>}
-          {topics.map((topic, index) => (
-            <ListRow key={topic.id} flat first={index === 0} title={topic.title}
+          {topics.map(topic => (
+            <ListRow key={topic.id} flat title={topic.title}
               subtitle={topic.scheduleId ? topic.summary : `${TOPIC_STATE_LABELS[topic.state]}${topic.summary ? ` · ${topic.summary}` : ''}`}
               titleLines={1} subtitleLines={2} onPress={() => void openTopic(topic.id)} />
           ))}
           <Text style={styles.section}>任务</Text>
           {tasks.length === 0 && <Text style={commonStyles.muted}>暂无任务</Text>}
-          {tasks.map((task, index) => (
-            <ListRow key={`${task.id}-${task.runId}`} flat first={index === 0} title={task.title}
+          {tasks.map(task => (
+            <ListRow key={`${task.id}-${task.runId}`} flat title={task.title}
               subtitle={`${TASK_STATE_LABELS[task.state]}${task.projectName ? ` · ${task.projectName}` : ''}`}
               titleLines={1} subtitleLines={1} onPress={() => void openTask(task)} />
           ))}

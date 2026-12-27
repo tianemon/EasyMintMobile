@@ -15,7 +15,7 @@ export const makeCommonStyles = (colors: ThemeColors) => StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.s6, gap: space.s4 },
   card: {
     width: '100%', maxWidth: 420, borderRadius: radius.lg, backgroundColor: colors.card,
-    padding: 20, gap: 14, borderWidth: 1, borderColor: colors.border,
+    padding: 20, gap: 14,
   },
   help: { textAlign: 'center', color: colors.textSecondary, fontSize: fontSize.md, lineHeight: 24 },
   muted: { color: colors.textMuted, fontSize: fontSize.sm, lineHeight: 19 },
@@ -24,7 +24,7 @@ export const makeCommonStyles = (colors: ThemeColors) => StyleSheet.create({
   sessionsPage: { position: 'relative' },
   empty: { textAlign: 'center', color: colors.textMuted, marginTop: 80 },
   answerInput: {
-    minHeight: 44, backgroundColor: colors.elevated, borderWidth: 1, borderColor: colors.inputBorder,
+    minHeight: 44, backgroundColor: colors.elevated,
     borderRadius: radius.lg, paddingHorizontal: space.s3, paddingVertical: 10,
     // 文字色同样要显式给：不给会落到 Android 主题色，系统深色下是白字白底
     color: colors.textPrimary,

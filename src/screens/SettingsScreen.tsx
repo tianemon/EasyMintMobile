@@ -16,7 +16,7 @@ import { Button } from '../components/Button';
 import { hasNativeLens } from '../components/LensBackdrop';
 import { useTabPan } from '../components/TabPan';
 import { AppearanceSlider } from '../components/AppearanceSlider';
-import { SettingsGlass, SettingsText, SettingsThemePaint } from '../theme/SettingsThemePaint';
+import { SettingsGlass, SettingsText, SettingsThemePaint, useChromeColor } from '../theme/SettingsThemePaint';
 import { FloatingHeader, HEADER_HEIGHT } from '../components/Header';
 import { BlurTargetView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -90,7 +90,7 @@ function AndroidUpdateRow() {
         : result !== 'unsupported' && <ChevronIcon size={15} color={colors.textSecondary} />}
     </Pressable>
     {androidDownloader.supported && <>
-      <View style={[styles.dividerLine, styles.cardDivider]} />
+
       <View style={styles.row}>
         <SettingsText tone="textPrimary" style={[styles.rowLabel, styles.autoUpdateLabel]}>仅在 Wi-Fi 下自动下载更新</SettingsText>
         <Switch accessibilityLabel="仅在 Wi-Fi 下自动下载更新" value={view.autoDownload}
@@ -284,9 +284,10 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
       }),
     }];
   }, [position, tabLayouts]);
+  const selectionFill = useChromeColor('sectionPill');
   const tabs = <View style={styles.sections} accessibilityRole="tablist" accessibilityLabel="设置" {...panHandlers}>
     {indicatorTransform && <Animated.View pointerEvents="none"
-      style={[styles.sectionIndicator, { transform: indicatorTransform }]} />}
+      style={[styles.sectionIndicator, { transform: indicatorTransform }, selectionFill && { backgroundColor: selectionFill }]} />}
     {sectionOrder.map(key => <Pressable key={key} accessibilityRole="tab"
       onLayout={({ nativeEvent: { layout } }) => setTabLayouts(previous => {
         const old = previous[key];
@@ -348,7 +349,7 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
             <ChevronIcon size={15} color={colors.textSecondary} />
           </PressableScale>
         )}
-        <View style={[styles.dividerLine, styles.cardDivider]} />
+
         {device ? <SettingsDisclosure key={device.pcId} label="配对电脑" summary={
           <View style={styles.rowMain}>
             <SettingsText tone="settingsDeviceName" numberOfLines={1} style={styles.deviceName}>{displayDeviceName(device.pcName)}</SettingsText>
@@ -392,7 +393,7 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
               style={[styles.nameInput, effectiveMode === 'dark' && styles.keyField]}
             />
           </View>
-          <View style={[styles.dividerLine, styles.cardDivider]} />
+
           <View style={styles.actions}>
             {hasVoiceKey && <Button compact secondary danger label="清除密钥" disabled={savingKey}
               onPress={() => void forgetKey()} />}
@@ -413,7 +414,7 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
           </View>
         )}
         {!!keyError && <>
-          <View style={[styles.dividerLine, styles.cardDivider]} />
+
           <View style={styles.row}><SettingsText tone="danger" style={styles.error}>{uiCopy(keyError)}</SettingsText></View>
         </>}
       </SettingsGlass>
@@ -425,7 +426,7 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
           <SettingsText tone="textSecondary" style={styles.rowValue}>{VERSION}</SettingsText>
         </View>
         {Platform.OS === 'android' && <>
-          <View style={[styles.dividerLine, styles.cardDivider]} />
+
           {androidStableUpdatesEnabled ? <AndroidUpdateRow /> : <View style={styles.row}>
             <SettingsText tone="textPrimary" style={styles.rowLabel}>更新渠道</SettingsText>
             <SettingsText tone="textSecondary" style={styles.rowValue}>内测包 · 不检查正式更新</SettingsText>
@@ -444,15 +445,15 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   viewport: { flex: 1, overflow: 'hidden' },
   pane: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
   content: { paddingHorizontal: chatInset, paddingTop: 2, paddingBottom: 32 },
-  sections: { flexDirection: 'row', maxWidth: '100%', borderRadius: radius.full, backgroundColor: colors.surfaceAlt, padding: 2 },
+  sections: { flexDirection: 'row', maxWidth: '100%', padding: 2 },
   section: { flexShrink: 1, minHeight: 34, paddingHorizontal: space.s2, borderRadius: radius.full,
     alignItems: 'center', justifyContent: 'center' },
-  sectionActive: { backgroundColor: colors.settingsActionFill },
+  sectionActive: { backgroundColor: colors.sectionPill },
   sectionIndicator: { position: 'absolute', top: 2, bottom: 2, left: 0, width: INDICATOR_BASE_WIDTH,
-    borderRadius: radius.full, backgroundColor: colors.settingsActionFill },
+    borderRadius: radius.full, backgroundColor: colors.sectionPill },
   sectionPressed: { opacity: 0.7 },
   sectionLabel: { color: colors.textSecondary, fontSize: fontSize.body, fontWeight: '600' },
-  sectionLabelActive: { color: colors.settingsActionText },
+  sectionLabelActive: { color: colors.sectionInk },
   groupLabel: { paddingLeft: CARD_INSET, paddingTop: 20, paddingBottom: 8,
     fontSize: fontSize.sm, fontWeight: '600', color: colors.textSecondary },
   // 滑块与卡片同宽（内容区已含 chatInset），此处不再叠内边距
@@ -472,8 +473,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   statusText: { fontSize: fontSize.xs, color: colors.textSecondary },
   ip: { flexShrink: 1, fontSize: fontSize.xs, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   // 分隔线左右各内缩 CARD_INSET，与内容同宽——只给左边缩、右边顶到卡片边，视觉上是歪的
-  dividerLine: { height: StyleSheet.hairlineWidth, backgroundColor: colors.settingsDivider },
-  cardDivider: { marginHorizontal: CARD_INSET },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end',
     paddingHorizontal: CARD_INSET, paddingVertical: space.s3, gap: space.s2 },
   pressed: { backgroundColor: colors.inputField },

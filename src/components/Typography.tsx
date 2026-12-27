@@ -47,5 +47,5 @@ export const TextInput = forwardRef<TextInputInstance, TextInputProps>(function 
     cursorColor: colors.textPrimary,
     selectionHandleColor: colors.textSecondary,
   } : undefined;
-  return <NativeTextInput {...selection} {...props} ref={ref} style={face ? [style, face] : style} />;
+  return <NativeTextInput underlineColorAndroid="transparent" {...selection} {...props} ref={ref} style={face ? [style, face] : style} />;
 });

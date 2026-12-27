@@ -68,9 +68,9 @@ export function HomeScreen(props: HomeScreenProps) {
         长列表（会话/项目）才铺平——那是另一种版式，见 SessionsScreen */}
     <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + HEADER_HEIGHT + 6, paddingBottom: listBottomPadding(bottomInset, !!devices.length) }]} showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl progressViewOffset={insets.top + HEADER_HEIGHT} refreshing={props.refreshing} onRefresh={props.onRefresh}
-        tintColor={colors.textMuted} colors={[colors.textMuted]} />}>
+        progressBackgroundColor={colors.card} tintColor={colors.textMuted} colors={[colors.textMuted]} />}>
       {devices.length ? <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
-        {devices.map((item, index) => {
+        {devices.map(item => {
           const isActive = item.pcId === activePcId;
           const connected = isActive && connection === 'connected';
           const connecting = isActive && connection === 'connecting';
@@ -80,7 +80,7 @@ export function HomeScreen(props: HomeScreenProps) {
             : item.lastConnectedAt ? `上次 ${formatLastSeen(item.lastConnectedAt)}` : '';
           return <Pressable key={item.pcId} accessibilityRole="button" onPress={() => props.onOpenDevice(item)}
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-            {index > 0 && <View style={styles.divider} />}
+
             <View style={styles.rowMain}>
               <Text numberOfLines={1} style={styles.deviceName}>{displayDeviceName(item.pcName)}</Text>
               <View style={styles.statusLine}>
@@ -120,7 +120,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   row: { paddingHorizontal: chatInset, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: space.s3 },
   // 玻璃上的按压反馈用一层薄白光，不要灰底（灰底会把玻璃压脏）
   rowPressed: { backgroundColor: colors.glassPress },
-  divider: { position: 'absolute', top: 0, left: chatInset, right: chatInset, height: StyleSheet.hairlineWidth, backgroundColor: colors.divider },
   rowMain: { flex: 1, minWidth: 0 },
   deviceName: { fontSize: 15, fontWeight: '600', lineHeight: 20, color: colors.textPrimary },
   statusLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5 },

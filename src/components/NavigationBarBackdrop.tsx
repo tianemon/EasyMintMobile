@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { useChromeColor } from '../theme/SettingsThemePaint';
 import { Glass } from './Glass';
 
 /** Shared background for the top header and the bottom navigation bar. */
@@ -8,8 +9,9 @@ export function NavigationBarBackdrop({ blurTarget, height, freezeSampling }: {
   height?: number;
   freezeSampling?: boolean;
 }) {
+  const animatedFill = useChromeColor('glassFillStrong');
   return <View pointerEvents="none" style={[StyleSheet.absoluteFill, height === undefined ? undefined : { height }]}>
-    <Glass blur blurTarget={blurTarget} freezeBackdrop={freezeSampling} radius={0} intensity={42} elevated={false} rim="none" style={styles.fill} />
+    <Glass animatedFill={animatedFill} blur blurTarget={blurTarget} freezeBackdrop={freezeSampling} radius={0} intensity={42} elevated={false} style={styles.fill} />
   </View>;
 }
 

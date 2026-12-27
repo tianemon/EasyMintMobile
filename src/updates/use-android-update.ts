@@ -1,5 +1,6 @@
+import { showDialog } from '../components/dialogs';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { nativeApplicationVersion } from 'expo-application';
 import * as SecureStore from 'expo-secure-store';
 import { supportedCpuArchitectures } from 'expo-device';
@@ -81,10 +82,10 @@ export function useAndroidUpdate(ready: boolean) {
               if (!active()) return;
               const [version, time] = (lastPrompt ?? '').split('|');
               if (version !== update.version || !recent(Number(time), 7 * day)) {
-                Alert.alert(`EasyMint ${update.version} 可更新`, undefined, [
+                showDialog(`EasyMint ${update.version} 可更新`, undefined, [
                   { text: '稍后', style: 'cancel' },
                   { text: '下载更新', onPress: () => openAndroidUpdate(update) },
-                ], { cancelable: true });
+                ]);
                 await SecureStore.setItemAsync(promptKey, `${update.version}|${Date.now()}`);
               }
             }

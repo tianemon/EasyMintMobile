@@ -3,11 +3,13 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { useMemo } from 'react';
 import { mistPalettes, themeSteps } from '../theme/theme-palettes';
 import { useSettingsColorProgress } from '../theme/SettingsThemePaint';
-import { useTheme } from '../theme/theme-context';
+import { useTheme, useThemeTransition } from '../theme/theme-context';
 
 /** 内容滚动时保持底色稳定，主题切换只混合两层纯色。 */
 export function AmbientBackground({ style }: { style?: StyleProp<ViewStyle> } = {}) {
   const { colors } = useTheme();
+  const motion = useThemeTransition();
+  if (motion?.active) return <SettingsAmbientBlend progress={motion.progress} style={style} />;
   return <AmbientArt colors={colors} style={style} />;
 }
 

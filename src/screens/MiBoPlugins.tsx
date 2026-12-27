@@ -1,3 +1,4 @@
+import { showDialog } from '../components/dialogs';
 import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as DocumentPicker from "expo-document-picker";
@@ -7,7 +8,7 @@ import { exportDelivery } from "../mibo/delivery";
 import { usePackages, usePackageSlot } from "./MiBoPackageHost";
 import type { PackagePreview } from "../mibo/mibo-package";
 import { Search, Check, Blocks, Boxes, Wrench, X, RefreshCw } from "lucide-react-native";
-import { Modal, View, ScrollView, Pressable, StyleSheet, Alert } from "react-native";
+import { Modal, View, ScrollView, Pressable, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, TextInput } from "../components/Typography";
 import { Button } from "../components/Button";
@@ -146,7 +147,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
         const old = data?.groups.find((g) => g.id === p.id);
         if (old?.source === "builtin") throw Error("内置工具只读。");
         const expected = old?.pack?.revision ?? 0;
-        Alert.alert(
+        showDialog(
           (expected ? "更新" : "安装") + "「" + p.title + "」",
           p.id +
             " · " +
@@ -416,7 +417,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
                       .map((v) => (
                         <View key={v.revision}>
                           {row("恢复版本 " + v.version, () =>
-                            Alert.alert("恢复版本 " + v.version + "？", "现有插件数据会保留。", [
+                            showDialog("恢复版本 " + v.version + "？", "现有插件数据会保留。", [
                               { text: "取消", style: "cancel" },
                               {
                                 text: "恢复",
@@ -433,7 +434,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
                         </View>
                       ))}
                     {row("卸载插件", () =>
-                      Alert.alert("卸载「" + group.title + "」？", "将移除插件和所有版本，独立数据仍会保留。", [
+                      showDialog("卸载「" + group.title + "」？", "将移除插件和所有版本，独立数据仍会保留。", [
                         { text: "取消", style: "cancel" },
                         {
                           text: "卸载",
@@ -465,8 +466,8 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
                           {row(
                             "版本 " + v,
                             () =>
-                              Alert.alert("恢复版本 " + v + "？", tool.title, [
-                                { text: "取消" },
+                              showDialog("恢复版本 " + v + "？", tool.title, [
+                                { text: "取消", style: "cancel" },
                                 {
                                   text: "恢复",
                                   onPress: () =>
@@ -509,8 +510,8 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
                       accessibilityRole="button"
                       style={s.delete}
                       onPress={() =>
-                        Alert.alert("删除工具及全部版本？", tool.title, [
-                          { text: "取消" },
+                        showDialog("删除工具及全部版本？", tool.title, [
+                          { text: "取消", style: "cancel" },
                           {
                             text: "删除",
                             style: "destructive",

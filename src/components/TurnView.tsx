@@ -217,7 +217,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   headerLabel: { color: colors.textMuted, fontSize: fontSize.caption },
   // 展开后的过程回放：左侧竖线 + 深一档底，与桌面端 execution-transcript 的层级一致
   transcriptScroll: { flexGrow: 0, flexShrink: 0, maxHeight: TRANSCRIPT_MAX_HEIGHT },
-  transcript: { borderLeftWidth: 2, borderLeftColor: colors.border, paddingLeft: space.s2, marginTop: 2 },
+  transcript: { paddingLeft: space.s2, marginTop: 2 },
   commentary: { marginBottom: space.s2 },
   process: { marginBottom: 4 },
   processRecord: { marginBottom: 2 },
@@ -235,6 +235,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   bubble: { flexGrow: 0, flexShrink: 0, maxWidth: '88%', padding: 13, borderRadius: radius.lg, marginBottom: space.s2 },
   // Mint 正文不套气泡（桌面端 msg-conclusion 同样是透明无底），靠一条横线与上文分开
   agentBlock: { alignSelf: 'stretch', marginBottom: space.s2 },
-  conclusion: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.divider, paddingTop: 12, marginTop: 4 },
+  conclusion: { paddingTop: 12, marginTop: 4 },
   meta: { color: colors.textMuted, fontSize: fontSize.caption, marginTop: 2, marginBottom: 4 },
 });

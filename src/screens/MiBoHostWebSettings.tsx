@@ -124,6 +124,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   keyRow: { flexDirection: "row", gap: space.s2, alignItems: "center", marginTop: space.s2 },
   field: { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: space.s3, backgroundColor: colors.settingsKeyBg, borderRadius: radius.lg, color: colors.textPrimary },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 },
-  option: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.divider, paddingHorizontal: space.s3, borderRadius: radius.lg },
+  option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space.s3, borderRadius: radius.lg },
   selected: { backgroundColor: colors.selectedRowBg },
 });

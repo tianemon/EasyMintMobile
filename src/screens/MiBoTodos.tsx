@@ -195,7 +195,7 @@ const makeStyles=(colors:ThemeColors)=>StyleSheet.create({
   label:{color:colors.textPrimary,fontSize:fontSize.sm,fontWeight:'600'},
   muted:{color:colors.textSecondary,fontSize:fontSize.sm},
   error:{color:colors.danger,fontSize:fontSize.sm},
-  editor:{backgroundColor:colors.card,borderColor:colors.border,borderWidth:StyleSheet.hairlineWidth,borderRadius:radius.lg,padding:space.s2,gap:space.s2},
+  editor:{backgroundColor:colors.card,borderRadius:radius.lg,padding:space.s2,gap:space.s2},
   input:{minHeight:54,maxHeight:188,padding:space.s2,color:colors.textPrimary,fontSize:fontSize.base,textAlignVertical:'top'},
   editorActions:{flexDirection:'row',justifyContent:'flex-end',gap:space.s2},
   row:{minHeight:48,flexDirection:'row',alignItems:'center',backgroundColor:colors.card,borderRadius:radius.lg,paddingEnd:4},

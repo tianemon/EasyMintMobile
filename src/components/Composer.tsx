@@ -282,14 +282,14 @@ export const Composer = memo(function Composer(props: ComposerProps) {
         {expandedModel ? levelsFor(expandedModel).map((level) => (
           <Pressable key={level} accessibilityRole="button" disabled={selecting}
             accessibilityState={{ selected: activeModel === expandedModel.id && thinking === level }}
-            style={styles.composerOption} onPress={() => void selectModel(expandedModel.id, level)}>
+            style={({ pressed }) => [styles.composerOption, activeModel === expandedModel.id && thinking === level && styles.selectedRow, pressed && styles.optionPressed]} onPress={() => void selectModel(expandedModel.id, level)}>
             <Text style={styles.composerOptionText}>{THINKING_LABELS[level] ?? level}</Text>
             {activeModel === expandedModel.id && thinking === level && <Icon name="check" size={iconSize.nav} color={colors.accent} />}
           </Pressable>
         )) : models.map((item) => (
           <View key={item.id} style={styles.modelMenuRow}>
             <Pressable accessibilityRole="button" disabled={selecting} accessibilityState={{ selected: activeModel === item.id }}
-              style={[styles.composerOption, styles.modelMenuName]} onPress={() => void selectModel(item.id)}>
+              style={({ pressed }) => [styles.composerOption, styles.modelMenuName, activeModel === item.id && styles.selectedRow, pressed && styles.optionPressed]} onPress={() => void selectModel(item.id)}>
               <Text style={styles.composerOptionText} numberOfLines={1}>{item.name}</Text>
               {activeModel === item.id && <Icon name="check" size={iconSize.nav} color={colors.accent} />}
             </Pressable>
@@ -303,7 +303,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
       </ScrollView>
     </View>}
     {control === 'permission' && <View style={styles.composerMenu}>
-      {PERMISSION_OPTIONS.map(([value, label]) => <Pressable key={value} style={styles.composerOption} onPress={() => { props.onSelectPermission(value); props.onControlChange(null); }}>
+      {PERMISSION_OPTIONS.map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: permission === value }} style={({ pressed }) => [styles.composerOption, permission === value && styles.selectedRow, pressed && styles.optionPressed]} onPress={() => { props.onSelectPermission(value); props.onControlChange(null); }}>
         <Text style={styles.composerOptionText}>{label}</Text>{permission === value && <Icon name="check" size={iconSize.nav} color={colors.accent} />}
       </Pressable>)}
     </View>}
@@ -343,12 +343,12 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   // PC 的 .ctx-ring svg：整体旋转 -90°，让进度从 12 点方向起画
   contextRingSvg: { transform: [{ rotate: '-90deg' }] },
   // 锚在左侧向右生长：圆环左边只剩约 100px，靠右锚定会把文字撩出屏幕外
-  contextTip: { position: 'absolute', bottom: 52, left: 12, maxWidth: '85%', paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.elevated },
+  contextTip: { position: 'absolute', bottom: 52, left: 12, maxWidth: '85%', paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.lg, backgroundColor: colors.elevated },
   contextTipText: { color: colors.textPrimary, fontSize: fontSize.caption, fontWeight: '600' },
   sendButton: { marginRight: 6, width: 32, height: 32, borderRadius: radius.lg, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   stopButton: { backgroundColor: colors.dangerBg },
   sendButtonText: { color: colors.textInverse, fontSize: fontSize.title, lineHeight: 18, fontWeight: '800' },
-  composerMenu: { margin: space.s1, marginTop: 2, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.divider, paddingTop: space.s1, maxHeight: 200 },
+  composerMenu: { margin: space.s1, marginTop: 2, paddingTop: space.s1, maxHeight: 200 },
   composerMenuTitle: { paddingHorizontal: space.s2, paddingVertical: 6, color: colors.textMuted, fontSize: fontSize.caption, fontWeight: '600' },
   composerOption: { paddingHorizontal: 10, paddingVertical: 10, borderRadius: radius.lg, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   composerOptionText: { color: colors.textPrimary, fontSize: fontSize.body },
@@ -359,7 +359,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   attachmentOptionPressed: { opacity: 0.6 },
   attachmentOptionText: { color: colors.textPrimary, fontSize: fontSize.xs },
   modelRow: { padding: 14, borderRadius: radius.lg, backgroundColor: colors.elevated, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  selectedRow: { backgroundColor: colors.selectedRowBg, borderWidth: 1, borderColor: colors.selectedRowBorder },
+  optionPressed: { backgroundColor: colors.surfaceHover },
+  selectedRow: { backgroundColor: colors.selectedRowBg },
   // 左内边距必须与 composerInput 的 paddingHorizontal 同值（s3=12），否则贴图缩略图比上下两行文字左缩进 4px
   attachmentPreview: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: space.s3, paddingTop: space.s2 },
   attachmentItem: { width: 58, height: 58, borderRadius: radius.lg, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

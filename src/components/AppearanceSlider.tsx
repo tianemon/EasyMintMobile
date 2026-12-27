@@ -22,7 +22,7 @@ const THUMB_HEIGHT = HEIGHT - PADDING * 2;
 /**
  * 外观切换：三段式滑动选择器。
  *
- * 轨道沿用设置卡片的纯色与描边，只有滑块使用液态玻璃：
+ * 轨道沿用设置卡片的纯色，只有滑块使用液态玻璃：
  * 轨道内的选中块，位移带一点回弹
  * （模板是 `cubic-bezier(.18,1.35,.32,1)`，这里用 spring 近似）。
  *
@@ -160,7 +160,6 @@ export function AppearanceSlider() {
     <View style={styles.track}>
       <View ref={trackTarget} collapsable={false} pointerEvents="box-none" style={styles.opticalTarget}>
         <Animated.View style={[styles.trackInner, styles.trackFill, trackColor && { backgroundColor: trackColor }]}>
-          <View pointerEvents="none" style={styles.trackRim} />
           <View style={styles.items}>
             {ITEMS.map((item) => {
               const selected = item.mode === mode;
@@ -189,11 +188,10 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   // keeps labels and hit targets where they were, without clipping the lens.
   opticalTarget: { ...StyleSheet.absoluteFill, top: -JELLY_OVERHANG, bottom: -JELLY_OVERHANG, paddingVertical: JELLY_OVERHANG },
   trackFill: { backgroundColor: colors.glassFillStrong, borderRadius: radius.full, overflow: 'hidden' },
-  trackRim: { ...StyleSheet.absoluteFill, borderRadius: radius.full, borderWidth: 1, borderColor: colors.glassRim, opacity: 0.5 },
   trackInner: { flex: 1, padding: PADDING },
   // 选中块：与轨道内容盒齐平（模板 .ios-tab-selection 的 top/bottom 就等于 tabbar 的 padding）
   thumb: { position: 'absolute', left: PADDING, top: PADDING, bottom: PADDING },
-  thumbFallback: { ...StyleSheet.absoluteFill, borderRadius: radius.full, borderWidth: 1, borderTopColor: colors.glassRim, borderBottomColor: colors.glassRim, borderLeftColor: colors.glassShadow, borderRightColor: colors.glassShadow },
+  thumbFallback: { ...StyleSheet.absoluteFill, borderRadius: radius.full, backgroundColor: colors.composerActive },
   items: { flex: 1, flexDirection: 'row', zIndex: 1 },
   segment: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: radius.lg },
   label: { fontSize: fontSize.sm, color: colors.textSecondary },

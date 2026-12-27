@@ -49,9 +49,9 @@ export function MiBoLocalVoiceSettings(){
       <Text numberOfLines={1} style={styles.value}>{value}</Text><ChevronIcon size={15}/></Pressable>;
   }
   return <>
-      <View style={styles.divider}/>
+
       {openRow('模型',models.find(model=>model.id===selectedModel)!.name,'provider')}
-      <View style={styles.divider}/>
+
       {openRow('音色',selectedVoice?.name??'—','voice')}
       {provider==='openai'&&<>
         <Pressable style={styles.row} accessibilityRole="button" accessibilityState={{expanded:customOpen}} disabled={disabled}
@@ -78,7 +78,7 @@ export function MiBoLocalVoiceSettings(){
           </View>
         </View>}
       </>}
-      <View style={styles.divider}/>
+
       <View style={styles.editor}>
         {provider==='qwen'&&<><Text style={styles.label}>北京工作空间 ID</Text>
           <TextInput editable={!disabled} accessibilityLabel="北京工作空间 ID" placeholder="工作空间 ID" value={workspace}
@@ -123,7 +123,6 @@ const makeStyles=(c:ThemeColors)=>StyleSheet.create({
   row:{minHeight:48,flexDirection:'row',gap:space.s2,paddingVertical:space.s2,paddingHorizontal:space.s4,alignItems:'center',justifyContent:'space-between'},
   label:{fontSize:fontSize.body,color:c.textPrimary},value:{flex:1,textAlign:'right',color:c.textSecondary,fontSize:fontSize.sm},
   option:{flex:1,gap:3},sub:{color:c.textSecondary,fontSize:fontSize.caption},
-  divider:{marginHorizontal:space.s4,height:StyleSheet.hairlineWidth,backgroundColor:c.settingsDivider},
   editor:{padding:space.s4,gap:space.s2},field:{minHeight:42,paddingHorizontal:space.s3,color:c.textPrimary,backgroundColor:c.surfaceAlt,borderRadius:radius.lg},
   keyField:{backgroundColor:c.settingsKeyBg},
   actions:{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:space.s4,paddingVertical:space.s2},

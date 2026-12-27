@@ -39,7 +39,7 @@ function FrostedMessagePanel({ blurTarget, children, style, contentStyle }: {
 }) {
   const { colors } = useTheme();
   return <Glass variant="frosted" blur blurTarget={blurTarget} intensity={65} radius={radius.lg}
-    elevated={false} lens={false} rim="none" sheen={false} fill={colors.reactionPickerFill}
+    elevated={false} sheen={false} fill={colors.reactionPickerFill}
     style={style} contentStyle={contentStyle}>{children}</Glass>;
 }
 

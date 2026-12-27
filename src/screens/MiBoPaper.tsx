@@ -251,7 +251,7 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat, onRe
         )}
       </View>
     );
-  if (!source) return <ActivityIndicator style={styles.empty} />;
+  if (!source) return <ActivityIndicator color={colors.textSecondary} style={styles.empty} />;
   return (
     <View style={styles.web}>
       {/* Android's emulated GPU can reuse stale SVG tiles after a resize.
@@ -281,7 +281,7 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat, onRe
         hideKeyboardAccessoryView
         keyboardDisplayRequiresUserAction={false}
       />
-      {!loaded && <ActivityIndicator pointerEvents="none" style={StyleSheet.absoluteFill} />}
+      {!loaded && <ActivityIndicator color={colors.textSecondary} pointerEvents="none" style={StyleSheet.absoluteFill} />}
     </View>
   );
 }
