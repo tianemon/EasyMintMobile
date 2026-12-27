@@ -2,7 +2,7 @@ import { useReduceMotion } from './useReduceMotion';
 import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet } from 'react-native';
-import type { StyleProp, ViewStyle } from 'react-native';
+import type { PressableProps, StyleProp, ViewStyle } from 'react-native';
 
 type PressableScaleProps = {
   children: ReactNode | ((pressed: boolean) => ReactNode);
@@ -13,7 +13,7 @@ type PressableScaleProps = {
   scaleTo?: number;
   disabled?: boolean;
   accessibilityLabel?: string;
-  hitSlop?: number;
+  hitSlop?: PressableProps['hitSlop'];
 };
 
 const SPRING = { speed: 42, bounciness: 0, useNativeDriver: true } as const;

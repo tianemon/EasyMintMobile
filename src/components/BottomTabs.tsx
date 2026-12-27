@@ -110,7 +110,9 @@ export function BottomTabs({ active, position, miboStyle, onChange, badges, blur
       position.setValue(currentIndex);
       return;
     }
-    if (!drag.current) settle(currentIndex);
+    // 外部导航可能在拖动中改变当前页。废弃旧手势，避免松手时覆盖新页面。
+    drag.current = null;
+    settle(currentIndex);
   }, [width, currentIndex, position, settle, drag]);
 
   return (

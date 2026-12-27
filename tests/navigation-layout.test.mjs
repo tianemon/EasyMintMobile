@@ -199,6 +199,19 @@ test('drag follows the finger both ways, commits once on release and restores on
   assert.equal(mounted.anims.length, count);
 });
 
+test('a page change during a drag cancels the old gesture and restores the shared position', () => {
+  const mounted = mountBottomTabs();
+  const { slots, motion } = mounted.render('mibo');
+  slots[0].onPanResponderGrant();
+  slots[0].onPanResponderMove(null, { dx: 65 });
+  assert.ok(motion.x > 0 && motion.x < 1);
+  mounted.render('cloud-assets');
+  assert.equal(motion.x, 2);
+  slots[0].onPanResponderRelease(null, { dx: 65 });
+  assert.deepEqual(mounted.changes, []);
+  assert.equal(motion.x, 2);
+});
+
 test('MiBo tab draws the six open and smiling pairs, with the nap and legacy fallback mapped safely', async () => {
   const art = await import('../src/components/mibo-tab-art.ts');
   const source = readFileSync(new URL('../src/components/MiBoTabIcon.tsx', import.meta.url), 'utf8');

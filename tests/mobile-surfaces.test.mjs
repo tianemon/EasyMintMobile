@@ -43,13 +43,19 @@ test('native switches keep their actions and contrast without using the connecti
 });
 
 test('MiBo single-line height accommodates the existing composer lens; only padding grows', () => {
-  const { makeStyles, MIN_INPUT_HEIGHT, MAX_INPUT_HEIGHT, COMPOSER_RADIUS } = load(
+  const { makeStyles, MIN_INPUT_HEIGHT, MAX_INPUT_HEIGHT, COMPOSER_RADIUS, composerHitSlop } = load(
     'components/MiBoComposer.tsx', android,
-    '\nexport { makeStyles, MIN_INPUT_HEIGHT, MAX_INPUT_HEIGHT, COMPOSER_RADIUS };',
+    '\nexport { makeStyles, MIN_INPUT_HEIGHT, MAX_INPUT_HEIGHT, COMPOSER_RADIUS, composerHitSlop };',
   );
-  const { card, sendTarget, input } = makeStyles(tokens.darkColors);
+  const { card, sendTarget, input, voice, add } = makeStyles(tokens.darkColors);
   assert.equal(card.minHeight, 48);
   assert.equal(card.minHeight, MIN_INPUT_HEIGHT + 2 * card.paddingVertical);
+  const hits = composerHitSlop;
+  assert.ok(hits.voice.right + hits.send.left <= card.gap + sendTarget.marginLeft);
+  assert.ok(hits.add.right <= card.gap && hits.voice.left <= card.gap);
+  for (const [button, hit] of [[add,hits.add], [voice,hits.voice], [sendTarget,hits.send]]) {
+    assert.equal(hit.top + button.height + hit.bottom, card.minHeight);
+  }
   assert.equal(input.minHeight, sendTarget.height);
   assert.equal(input.maxHeight, MAX_INPUT_HEIGHT);
   assert.equal(card.borderRadius, COMPOSER_RADIUS);

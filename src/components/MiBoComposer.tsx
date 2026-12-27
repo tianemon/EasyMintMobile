@@ -20,6 +20,12 @@ import { DictationStopIcon, Icon, MicIcon, PlusIcon, SendIcon, SpinIcon } from '
 const MIN_INPUT_HEIGHT = 32;
 const MAX_INPUT_HEIGHT = 132;
 const COMPOSER_RADIUS = 24;
+// 纵向覆盖整行，横向在按钮之间分配空隙，避免发送键抢到语音和编辑区的触摸。
+const composerHitSlop = {
+  add: { top: 11, bottom: 11, left: 4, right: 5 },
+  voice: { top: 8, bottom: 8, left: 5, right: 4 },
+  send: { top: 8, bottom: 8, left: 3, right: 8 },
+} as const;
 
 type MiBoComposerProps = {
   draft: string;
@@ -140,7 +146,7 @@ export function MiBoComposer({
           <Glass variant="liquid" blur composerOptics composerCastShade blurTarget={blurTarget} radius={COMPOSER_RADIUS} intensity={8}
             sheen={false} elevated={false} fill={colors.liquidClearFill} style={StyleSheet.absoluteFill} />
           {canAttach && (
-            <Pressable accessibilityLabel="添加附件" accessibilityState={{ expanded: menuOpen }} hitSlop={6}
+            <Pressable accessibilityLabel="添加附件" accessibilityState={{ expanded: menuOpen }} hitSlop={composerHitSlop.add}
               style={({ pressed }) => [styles.add, pressed && commonStyles.dim]} onPress={() => setMenuOpen((open) => !open)}>
               <PlusIcon size={16} color={colors.textSecondary} />
             </Pressable>
@@ -155,7 +161,7 @@ export function MiBoComposer({
             style={[styles.input, { height: inputHeight }]} />}
           {!!onVoice && (
             <Pressable accessibilityLabel={voice === 'preparing' ? '正在准备麦克风' : voice === 'recording' ? '停止录音' : voice === 'transcribing' ? '正在识别语音' : '语音输入'}
-              accessibilityState={{ busy: voice === 'transcribing' || voice === 'preparing' }} disabled={voice === 'transcribing' || voice === 'preparing'} hitSlop={6}
+              accessibilityState={{ busy: voice === 'transcribing' || voice === 'preparing' }} disabled={voice === 'transcribing' || voice === 'preparing'} hitSlop={composerHitSlop.voice}
               style={({ pressed }) => [styles.voice, voice === 'recording' && styles.voiceActive, pressed && commonStyles.dim]}
               onPress={onVoice}>
               {voice === 'preparing' || voice === 'transcribing' ? <SpinIcon size={18} color={colors.accent} />
@@ -163,7 +169,7 @@ export function MiBoComposer({
                 : <MicIcon size={18} color={colors.textSecondary} />}
             </Pressable>
           )}
-          <PressableScale accessibilityLabel={stopping ? '停止' : '发送'} disabled={inert} hitSlop={8}
+          <PressableScale accessibilityLabel={stopping ? '停止' : '发送'} disabled={inert} hitSlop={composerHitSlop.send}
             style={[styles.sendTarget, inert && commonStyles.dim]} innerStyle={[styles.send, stopping && styles.stop]}
             onPress={stopping ? onStop : onSend}>
             <SendIcon stop={stopping} />
