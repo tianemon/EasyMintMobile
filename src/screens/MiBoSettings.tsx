@@ -1,3 +1,7 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HEADER_HEIGHT } from '../components/Header';
+import { BottomPull, listOverScrollMode } from '../components/BottomPull';
+import { MiBoNotice } from '../components/MiBoNotice';
 import { savedRemote } from '../mibo/remote-route';
 import { MiBoNetworkRow } from './MiBoNetworkRow';
 import { showDialog } from '../components/dialogs';
@@ -42,6 +46,7 @@ type MiBoSettingsProps = {
   revision: number;
   settingsRevision: number;
   embedded?: boolean;
+  visible?: boolean;
   /** 主机列表（原「主机」段并入这里） */
   hosts: MiBoCredential[];
   activeHostId?: string;
@@ -59,7 +64,7 @@ type MiBoSettingsProps = {
 export function MiBoSettings(props: MiBoSettingsProps) {
   return <HostSettings key={props.activeHostId ?? 'unpaired'} {...props} />;
 }
-function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded, recovery, restartingService, onRestartService }: MiBoSettingsProps) {
+function HostSettings({ visible=true, features, rpc, rpcForHost, revision, settingsRevision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded, recovery, restartingService, onRestartService }: MiBoSettingsProps) {
   const styles = useThemedStyles(makeStyles);
   const { colors, effectiveMode } = useTheme();
   const [profile, setProfile] = useState<MintBotProfile>();
@@ -72,7 +77,7 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
   const [memory, setMemory] = useState<MemoryDocument>();
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   /** 编辑态与已落盘内容放 ref：load 的依赖必须稳定，否则一进编辑就重拉四个接口 */
   const editingRef = useRef(false);
   const savedContentRef = useRef('');
@@ -110,25 +115,25 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
   const load = useCallback(async () => {
     if (!rpc) return;
     const seq = ++loadSequence.current;
-    try {
-      const [nextProfile, nextRole, nextProviders, nextMemory] = await Promise.all([
-        rpc<MintBotProfile>('profile'),
-        rpc<MintBotRoleSnapshot>('role-settings'),
-        rpc<HostModelProviders>('providers'),
-        rpc<MemoryDocument>('read-memory'),
-      ]);
-      if (seq !== loadSequence.current) return;
-      if (nextProfile) setProfile(nextProfile);
-      if (nextRole) setRole(nextRole);
-      if (nextProviders) setProviders(nextProviders);
-      setMemory(nextMemory);
-      savedContentRef.current = nextMemory?.content ?? '';
-      // 只有不在编辑态时才回填：否则一次刷新会把用户正在改的内容冲掉
+    const [nextProfile, nextRole, nextProviders, nextMemory] = await Promise.allSettled([
+      rpc<MintBotProfile>('profile'),
+      rpc<MintBotRoleSnapshot>('role-settings'),
+      rpc<HostModelProviders>('providers'),
+      rpc<MemoryDocument>('read-memory'),
+    ]);
+    if (seq !== loadSequence.current) return;
+    if (nextProfile.status==='fulfilled' && nextProfile.value) setProfile(nextProfile.value);
+    if (nextRole.status==='fulfilled' && nextRole.value) setRole(nextRole.value);
+    if (nextProviders.status==='fulfilled' && nextProviders.value) setProviders(nextProviders.value);
+    if (nextMemory.status==='fulfilled' && nextMemory.value) {
+      setMemory(nextMemory.value);
+      savedContentRef.current = nextMemory.value.content;
       if (!editingRef.current) setDraft(savedContentRef.current);
-      setError('');
-    } catch (reason) {
-      if (seq === loadSequence.current) setError(reason instanceof Error ? reason.message : String(reason));
     }
+    const labels=['主机信息','工作规则','模型','记忆'];
+    const failed=[nextProfile,nextRole,nextProviders,nextMemory]
+      .flatMap((result,i)=>result.status==='rejected'?[labels[i]]:[]);
+    setLoadError(failed.length===0?'':(failed.length===1?failed[0]:'部分设置')+'未能载入');
   }, [rpc]);
 
   async function saveModelKey() {
@@ -147,7 +152,11 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
     }
   }
 
-  useEffect(() => { void load(); return () => { ++loadSequence.current; }; }, [load, revision]);
+  useEffect(() => {
+    if (!visible) return;
+    void load();
+    return () => { ++loadSequence.current; };
+  }, [load, revision, settingsRevision, visible]);
 
   const saveMemory = useCallback(async () => {
     if (!rpc || !memory || draft === memory.content) return;
@@ -158,20 +167,23 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
       ++loadSequence.current; setMemory(saved); savedContentRef.current = saved.content;
       editingRef.current = false;
       setDraft(saved.content);
-      setError('');
+      setEditError('');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setEditError(reason instanceof Error ? reason.message : String(reason));
     } finally { setSaving(false); }
   }, [rpc, memory, draft]);
 
   const dirty = !!memory && draft !== memory.content;
   const memoryConflict = !!memory && editingRef.current && memory.hash !== memoryBaseHash.current;
 
-  const Container = embedded ? View : ScrollView;
-  const containerProps = embedded ? { style: styles.content } : {
-    style: styles.scroll, contentContainerStyle: styles.content,
-    keyboardShouldPersistTaps: 'handled' as const, showsVerticalScrollIndicator: false,
-  };
+  const insets = useSafeAreaInsets();
+  const top = embedded ? insets.top + HEADER_HEIGHT : 0;
+  const feedback = editError || modelNote || (!hostStatus && connectionError) || loadError;
+  const retryLoad = !!loadError && feedback===loadError;
+  const dismissFeedback = useCallback(()=>{
+    setEditError('');
+    setModelNote('');
+  },[]);
   const conflict = !!(canEditRole && persona && role && role.revision !== persona.base.revision);
   const [remoteKnown, setRemoteKnown]=useState<string>();
   useEffect(()=>{
@@ -203,10 +215,11 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
       </Glass>
   </>;
   return (
-    <Container {...containerProps}>
-      {!!(error || connectionError) && <Text style={styles.error}>{uiCopy((error || connectionError) ?? "")}</Text>}
-
-      {!!editError && <Text accessibilityRole="alert" style={styles.error}>{uiCopy(editError)}</Text>}
+    <View style={styles.scroll}>
+    <BottomPull>
+    <ScrollView style={styles.scroll} overScrollMode={listOverScrollMode}
+      contentContainerStyle={[styles.content,{paddingTop:top+2}]}
+      keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       {hostCard}
       {!!activeHostId && <>
         <Text style={styles.groupLabel}>个性化设置</Text>
@@ -314,7 +327,6 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
                 </View>}
               </View>
             ))}
-            {!!modelNote && <Text accessibilityLiveRegion="polite" style={styles.settingsHint}>{uiCopy(modelNote)}</Text>}
           </SettingsDisclosure>
 
           {manage&&<MiBoPlugins features={features} id={activeHostId} revision={settingsRevision} rpc={rpcForHost}/>}
@@ -323,7 +335,13 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
           </SettingsDisclosure>
         </Glass>
       </>}
-    </Container>
+    </ScrollView>
+    </BottomPull>
+    {!!feedback && <MiBoNotice text={feedback} top={top}
+      kind={feedback==='模型 API Key 已保存'?'success':'error'}
+      onDismiss={dismissFeedback}
+      action={connectionError && feedback===connectionError?{label:'重新配对',onPress:onScanHost}:retryLoad?{label:'重试',onPress:()=>{setLoadError('');void load();}}:undefined}/>}
+    </View>
   );
 }
 
@@ -508,13 +526,14 @@ function InteractionPanel({rpc,host,style,settingsRevision}:HostControls & {styl
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [reveal, setReveal] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [notice, setNotice] = useState('');
   useEffect(() => {
-    if (!reveal) return;
+    if (!reveal && !focused) return;
     const timer = setTimeout(() => setReveal(false), 7000);
-    const change = AppState.addEventListener('change', state => { if (state !== 'active') setReveal(false); });
+    const change = AppState.addEventListener('change', state => { if (state !== 'active') { if(focused)Keyboard.dismiss(); setFocused(false); setReveal(false); } });
     return () => { clearTimeout(timer); change.remove(); };
-  }, [reveal]);
+  }, [reveal, focused]);
   const dirty=JSON.stringify(draft)!==JSON.stringify(saved?.settings);
   const [reload,setReload]=useState(0);
   const adopt=(next:InteractionSnapshot)=>{
@@ -550,14 +569,15 @@ function InteractionPanel({rpc,host,style,settingsRevision}:HostControls & {styl
     </View>}
     <MiBoSettingLabel title="如何称呼你？" detail="保存后，MiBo 可以在管理设备的私人聊天和通话中这样称呼你，不用于群聊、代写或通知。留空并保存可取消。"/>
     <View style={styles.address}>
-      <TextInput style={[styles.field,styles.identityText]} placeholder="输入称呼（选填）" accessibilityLabel="私下的称呼"
-        placeholderTextColor={colors.textMuted} secureTextEntry={!reveal} autoComplete="off" autoCorrect={false}
-        editable={!busy} maxLength={28} value={draft.privateName}
+      <TextInput style={[styles.field,styles.identityText]} placeholder={!focused && !reveal && draft.privateName ? '••••••' : '输入称呼（选填）'} accessibilityLabel="私下的称呼"
+        placeholderTextColor={colors.textMuted} autoComplete="off" autoCorrect={false}
+        editable={!busy} maxLength={28} value={focused || reveal ? draft.privateName : ''}
+        onFocus={()=>setFocused(true)} onBlur={()=>{setFocused(false);setReveal(false);}}
         onChangeText={privateName => { if (!privateName) setReveal(false); setDraft({ ...draft, privateName }); }} />
-      <Pressable accessibilityRole="button" accessibilityLabel={reveal ? '隐藏称呼' : '显示称呼'} disabled={!draft.privateName}
+      {!focused && <Pressable accessibilityRole="button" accessibilityLabel={reveal ? '隐藏称呼' : '显示称呼'} disabled={!draft.privateName}
         style={({pressed})=>[styles.eye,pressed&&styles.pressed]} onPress={()=>setReveal(!reveal)}>
         {reveal ? <EyeOff size={18} color={colors.textSecondary}/> : <Eye size={18} color={colors.textSecondary}/>}
-      </Pressable>
+      </Pressable>}
     </View>
     <Text style={styles.rowLabel}>个性人设</Text>
     {saved.unavailable.includes(avatar)?<Text style={styles.error}>当前形象档案暂时无法读取</Text>:<>

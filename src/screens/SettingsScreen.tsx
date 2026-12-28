@@ -306,13 +306,13 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
       : section === key ? commonStyles.fill : styles.hidden}
     pointerEvents={section === key ? 'auto' : 'none'} accessibilityElementsHidden={section !== key}
     importantForAccessibility={section === key ? 'auto' : 'no-hide-descendants'}>
-    <BottomPull>
+    {key === 'mibo' ? body : <BottomPull>
       <ScrollView style={commonStyles.fill} overScrollMode={listOverScrollMode}
         contentContainerStyle={{ paddingTop: insets.top + HEADER_HEIGHT }}
         keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {body}
       </ScrollView>
-    </BottomPull>
+    </BottomPull>}
   </Animated.View>;
   return <SettingsThemePaint visible={section === 'general'}><PickerBlurTarget.Provider value={blurTarget}><View style={commonStyles.fill}>
     <BlurTargetView ref={blurTarget} style={commonStyles.fill}>

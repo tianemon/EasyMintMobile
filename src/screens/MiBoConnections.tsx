@@ -596,9 +596,9 @@ function WeixinPin({ challenge, run, busy }: Pick<EditorProps, 'run' | 'busy'> &
   const [pin, setPin] = useState('');
   return <View style={styles.group}>
     <Text style={styles.label}>输入微信要求的验证码</Text>
-    <TextInput accessibilityLabel="微信验证码" secureTextEntry style={styles.input} value={pin}
+    <TextInput accessibilityLabel="微信验证码" style={styles.input} value={pin}
       placeholder="1 至 12 位数字" placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode}
-      keyboardType="number-pad" autoCapitalize="none" autoCorrect={false} autoComplete="off"
+      autoCapitalize="none" autoCorrect={false} autoComplete="off"
       importantForAutofill="no" editable={!busy} onChangeText={setPin} />
     <Button compact tone="mist" label="提交验证码" disabled={busy || !/^\d{1,12}$/.test(pin)}
       onPress={() => {

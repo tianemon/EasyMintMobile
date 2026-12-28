@@ -42,11 +42,13 @@ test('the address stays masked until explicitly revealed, and never triggers a r
   }
   const field=()=>render().find(n=>n.type==='input'&&n.props.accessibilityLabel==='私下的称呼').props;
   const reveal=()=>render().find(n=>n.props.accessibilityLabel==='显示称呼').props.onPress();
-  assert.equal(field().secureTextEntry,true);
-  reveal();assert.equal(field().secureTextEntry,false);
+  assert.equal(field().value,'');
+  reveal();assert.equal(field().value,draft.privateName);
   assert(!render().some(n=>n.type==='text'&&String(n.props.children).includes(draft.privateName)));
-  assert.equal(timeout.ms,7000);timeout.fn();assert.equal(field().secureTextEntry,true);
-  reveal();render();background('background');assert.equal(field().secureTextEntry,true);
+  assert.equal(timeout.ms,7000);timeout.fn();assert.equal(field().value,'');
+  reveal();render();background('background');assert.equal(field().value,'');
+  field().onFocus();assert.equal(field().secureTextEntry,undefined);assert.equal(field().value,draft.privateName);
+  field().onBlur();assert.equal(field().value,'');
   assert.deepEqual(calls,['persona-settings']);
 });
 test('edits do not mutate saved habits and can be revoked individually', () => {

@@ -168,14 +168,23 @@ export class MiBoLink {
     const payload = maintenance ? maintenancePatch(typeof enabled === 'boolean' ? enabled : undefined) : { method, args };
     const target=this.route ? await this.route.resolve() : this.link;
     const body=JSON.stringify(payload);
-    const response = await MiBoLinkNative.request(target.url + (maintenance ? '/config' : '/chat'), 'POST',
+    const request = () => MiBoLinkNative.request(target.url + (maintenance ? '/config' : '/chat'), 'POST',
       { ...this.headers(), 'content-type': 'application/json' },
-      body, target.fingerprint, timeoutMs).catch(error=>{
-        // Confirm a transport outage with one shared read. Never replay the POST.
+      body, target.fingerprint, timeoutMs);
+    const response = await request().catch(error=>{
+      // Only pure reads can be repeated when an idle pooled connection closes mid-response.
+      if (['profile','role-settings','providers','read-memory','persona-settings','host-web-settings','unread','background-personalization'].includes(method)
+          && !args.length && !this.stopped && !this.suspended && this.route?.cached===target
+          && /unexpected end of stream|connection reset|broken pipe/i.test(String(error))) return request();
+      throw error;
+    }).catch(error=>{
+        // Confirm a transport outage with one shared read. Never replay a write.
         if (!this.checking && !this.stopped && !this.suspended && this.route?.cached===target) {
           this.checking=true;
           void this.status(true).catch(()=>{}).finally(()=>{this.checking=false;});
         }
+        if (/unexpected end of stream|connection reset|broken pipe/i.test(String(error)))
+          throw new Error('连接中断，未收到主机回执');
         throw error;
       });
     if (response.status >= 300 && response.status < 400) throw new MiBoError('MiBo 连接地址发生重定向，请核对主机地址', response.status);

@@ -174,7 +174,7 @@ test('no sender list, save credentials only on explicit save, ignore duplicate t
   assert.equal(app.calls[0].method, 'host-connections');
   app.calls[0].resolve(snapshot(channel));
   await flush();
-  assert.equal(app.render().field('密钥').secureTextEntry, true);
+  assert.equal(app.render().field('密钥').secureTextEntry, undefined);
   assert.equal(app.render().field('密钥').placeholder, '••••••••');
   assert.equal(app.render().field('密钥').value, '');
   assert.equal(app.render().field('应用 ID').value, 'demo');
@@ -235,7 +235,7 @@ test('QR login: explicit replacement, foreground-only poll, transient PIN, cance
   await flush();
   const pin = app.render().field('微信验证码');
   assert.ok(!poll());
-  assert.equal(pin.secureTextEntry, true);
+  assert.equal(pin.secureTextEntry, undefined);
   pin.onChangeText('0x');
   assert.equal(app.render().button('提交验证码').disabled, true);
   pin.onChangeText('00023');

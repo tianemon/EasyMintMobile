@@ -44,3 +44,23 @@ test('folded memory and rules retain drafts, detect remote changes and cancel to
   }
   assert.equal(closed,2);
 });
+
+test('one interrupted setting leaves other sections readable without displaying a stale chat error',async()=>{
+  const render=component('screens/MiBoSettings','MiBoSettings',{overrides:{
+    '../mibo/settings-edit':edit, '../components/SettingsDisclosure':{SettingsDisclosure:'disclosure'},
+    '../components/MiBoNotice':{MiBoNotice:'notice'},
+  }});
+  let fail=true;
+  const props={hosts:[],activeHostId:'paired',hostStatus:{instanceId:'paired',access:{manage:true}},
+    connectionError:'unexpected end of stream on https://127.0.0.1:44473/...',revision:1,rpc:async method=>{
+      if(method==='providers'&&fail)throw Error(props.connectionError);
+      if(method==='read-memory')return {content:'保留的记忆',hash:'abc'};
+    }};
+  function page(){const entry=render(props);return nodes(entry.type(entry.props));}
+  page();await setImmediate();
+  const notice=page().find(n=>n.type==='notice');
+  assert.equal(notice.props.text,'模型未能载入');
+  assert(page().some(n=>n.props.label==='MiBo 记忆'));
+  fail=false;notice.props.action.onPress();await setImmediate();
+  assert(!page().some(n=>n.type==='notice'||n.props.children===props.connectionError));
+});

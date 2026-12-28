@@ -82,6 +82,7 @@ export function useMiBo() {
   /** 动作（发送 / 打断）失败的原因：就地在输入卡上方显示，与连接诊断的 `error` 分开。 */
   const [actionError, setActionError] = useTransientNotice();
   /** 每次 `view` 成功更新就 +1：任务/设置页靠它重拉（`view.sequence` 不会因任务变化而变）。 */
+  const [memoryRevision, setMemoryRevision] = useState(0);
   const [connectionRevision, setConnectionRevision] = useState(0);
   const [revision, setRevision] = useState(0);
   /** 主机记的未读数（`unread` = replyCount − 它持久化的 repliesRead）；本地推算在重启后必错。 */
@@ -303,6 +304,7 @@ export function useMiBo() {
       onEvent: (event) => {
         // 设备事件也会改变 /status 中当前凭证的权限。
         if (linkRef.current === link && (event.channel === 'mintbot:devices-changed' || event.channel === 'mintbot:settings-changed')) void refreshStatus();
+        if (linkRef.current === link && event.channel === 'memory:changed') setMemoryRevision(value => value + 1);
         if (linkRef.current === link && event.channel === 'mintbot:settings-changed') setConnectionRevision(value => value + 1);
         if (event.channel === 'mintbot:changed' || event.channel === 'mintbot:tasks-changed'
           || event.channel === 'mintbot:companion-changed' || event.channel === 'mintbot:settings-changed'
@@ -561,7 +563,7 @@ export function useMiBo() {
     /** 底部 tab 的未读角标（主机给的数，重启后仍然准确） */
     unread: unreadCount,
     /** 任务/设置页据此重拉（view.sequence 不会因任务变化而变） */
-    revision, connectionRevision,
+    revision, connectionRevision, memoryRevision,
     reload, switchTo, remove, retry, refreshView, loadOlder, send, stopReply, markRead, setUserReaction,
     addAttachments, removeAttachment, attachmentImage, openDelivery,
     rpc: useCallback(<T,>(method: string, args: unknown[] = []) => linkRef.current?.rpc<T>(method, args), []),

@@ -194,7 +194,10 @@ class MiBoLinkModule : Module() {
         override fun onResponse(call: Call, response: Response) {
           response.use {
             // 状态码与正文都交给 JS：MiBo 的错误既走 4xx/5xx，也走 200 + { error }。
-            val text = runCatching { it.body?.string() ?: "" }.getOrDefault("")
+            val text = try { it.body?.string() ?: "" } catch (e: IOException) {
+              promise.reject("E_MIBO_REQUEST", "unexpected end of stream", e)
+              return
+            }
             promise.resolve(mapOf("status" to it.code, "body" to text))
           }
         }

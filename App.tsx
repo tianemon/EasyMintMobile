@@ -774,13 +774,13 @@ function AppContent() {
             onBack={closeSettings} onRepair={openScanner} onForget={forgetPc}
             connectionsContent={<MiBoConnections connectionRevision={mibo.connectionRevision} target={channelTarget} active={mibo.active} status={mibo.hostStatus} phase={mibo.phase}
               rpcForPairing={mibo.rpcForPairing} onManageHost={openMiBoSettings} onRetry={mibo.retry} />}
-            miboContent={<MiBoSettings features={(query, empty) => <BuiltinFeatures mibo={mibo} query={query} empty={empty} />} settingsRevision={mibo.connectionRevision} embedded key={mibo.active?.instanceId} rpc={mibo.rpc} rpcForHost={mibo.rpcForHost} revision={mibo.revision}
+            miboContent={<MiBoSettings features={(query, empty) => <BuiltinFeatures mibo={mibo} query={query} empty={empty} />} settingsRevision={mibo.connectionRevision} embedded key={mibo.active?.instanceId} rpc={mibo.rpc} rpcForHost={mibo.rpcForHost} revision={mibo.memoryRevision} visible={settingsSection==='mibo'}
               hosts={mibo.links} activeHostId={mibo.active?.instanceId} hostStatus={mibo.hostStatus}
               recovery={mibo.recovery} restartingService={mibo.restartingService} onRestartService={mibo.restartService}
               onScanHost={openScanner}
               onSwitchHost={(id) => { void mibo.switchTo(id).catch(fail); }}
               onRemoveHost={(id) => { void mibo.remove(id).catch(fail); }}
-              connectionError={mibo.error} />} />
+              connectionError={mibo.phase==='revoked'?mibo.error:undefined} />} />
           </KeyboardAvoidingView>
         </SafeAreaView>
       </Animated.View>

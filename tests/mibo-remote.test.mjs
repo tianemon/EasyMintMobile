@@ -279,3 +279,24 @@ test('a slow remote status check keeps the live socket if the same path is verif
     assert.equal(f.channels.length,1);
   }finally{stop();}
 });
+
+test('settings recover an interrupted read once, and never replay a write',async()=>{
+  const f=fixture(),link=f.open();
+  const stop=link.subscribeEvents({onEvent:()=>{},onState:()=>{},onFailure:assert.fail});
+  try{
+    await tick();
+    const original=f.native.request,attempts={};
+    f.native.request=async(...args)=>{
+      if(!args[0].endsWith('/chat'))return original(...args);
+      const {method}=JSON.parse(args[3]);
+      attempts[method]=(attempts[method]??0)+1;
+      if(method==='profile'&&attempts[method]===2)return {status:200,body:'{"result":{"name":"MiBo"}}'};
+      throw Error('unexpected end of stream on https://127.0.0.1:44473/...');
+    };
+    assert.equal((await link.rpc('profile')).name,'MiBo');
+    await assert.rejects(link.rpc('providers'),/连接中断，未收到主机回执/);
+    await assert.rejects(link.rpc('save-profile',[{name:'test'}]));
+    await assert.rejects(link.rpc('send',[{requestId:'test'}]));
+    assert.deepEqual(attempts,{profile:2,providers:2,'save-profile':1,send:1});
+  }finally{stop();}
+});

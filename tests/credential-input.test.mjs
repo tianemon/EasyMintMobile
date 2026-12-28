@@ -56,7 +56,7 @@ test('host secrets: dots are placeholder only, saved key has no eye, draft previ
   const draft = { ...host, value: 'example-draft' };
   await render(draft).show();
   assert.match(render(draft).text, /example-draft/);
-  assert.equal(render(draft).field.secureTextEntry, true);
+  assert.equal(render(draft).field.secureTextEntry, undefined);
   render(draft).hide();
   assert.doesNotMatch(render(draft).text, /example-draft/);
 });

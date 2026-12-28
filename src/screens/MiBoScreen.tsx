@@ -1,3 +1,4 @@
+import { MiBoNotice } from '../components/MiBoNotice';
 import { liveGlass } from '../components/LensBackdrop';
 import { GlassProbe, ProbeImage } from '../components/GlassProbe';
 import type {TypedVoiceInput} from '../mibo/live-direct';
@@ -63,7 +64,7 @@ const Transcript = memo(function Transcript({ children }: { active: boolean; chi
 
 const NOTICES: Partial<Record<MiBoPhase, string>> = {
   connecting: '正在连接 MiBo 主机…',
-  offline: '未连接 MiBo 主机，无法发送',
+  offline: '连接已断开，正在重连',
   'needs-model': 'MiBo 还没有可用模型，无法发送',
   revoked: '这台手机已从主机移除，无法发送',
 };
@@ -481,7 +482,6 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
           <Animated.View style={[StyleSheet.absoluteFill, { top: bodyTop, bottom: bottomInset }, page.panel]}
             pointerEvents={segment === 'chat' ? 'none' : 'auto'} accessibilityElementsHidden={segment === 'chat'}
             importantForAccessibility={segment === 'chat' ? 'no-hide-descendants' : 'auto'}>
-            {page.displayed === 'tasks' && !!notice && <MiBoNotice text={notice} action={action} />}
             {/* key 绑主机：换主机后两页不会自己重拉；revision 是「view 更新过几次」，任务变化也推动它 */}
             {page.displayed === 'tasks' && (
               <MiBoTasks key={mibo.active?.instanceId} rpc={mibo.rpc} revision={mibo.revision} initialTopicId={topicJump}
@@ -555,7 +555,6 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
               </View>
             </View>
           )}
-          {!!notice && <MiBoNotice text={notice} action={action} />}
           <MiBoComposer draft={uploadingPaste && pastePreview?.value === draft ? pastePreview.remaining : draft} busy={!!mibo.view?.busy} supportsContinuousChat={mibo.view?.supportsContinuousChat}
             uploadingPaste={uploadingPaste} sendDisabled={uploadingPaste || !mibo.canSend || (mibo.view?.supportsContinuousChat !== true && mibo.sending)}
             attachments={mibo.attachments}
@@ -615,19 +614,11 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
           )}
         </View>
       </Modal>
+      {!!notice && !coveredBySettings && !pluginOpen && segment!=='todos' &&
+        <MiBoNotice top={bodyTop} text={notice} action={action}
+          kind={temporaryNotice ? (deliveryNotice && /已保存/.test(deliveryNotice) && !voiceError && !attachmentNotice?'success':'error') : reconnecting?'network':'error'}/>}
     </View>
     </ChatViewport>
-  );
-}
-
-/** 状态条：贴在内容上方的一行小字，带一个可选动作。 */
-function MiBoNotice({ text, action }: { text: string; action?: { label: string; onPress: () => void } }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.notice}>
-      <Text numberOfLines={2} accessibilityLiveRegion="polite" style={styles.noticeText}>{uiCopy(text)}</Text>
-      {!!action && <Pressable hitSlop={8} onPress={action.onPress}><Text style={styles.noticeAction}>{action.label}</Text></Pressable>}
-    </View>
   );
 }
 
@@ -642,14 +633,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   empty: { paddingHorizontal: space.s6 },
   // bottom 由 floaterBottom 动态给（键盘弹起时不能再让开底栏）
   floating: { position: 'absolute', left: 0, right: 0 },
-  notice: {
-    alignSelf: 'center', maxWidth: '88%',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s3,
-    marginBottom: space.s2,
-    paddingVertical: 6, paddingHorizontal: space.s3, borderRadius: radius.full, backgroundColor: colors.surfaceAlt,
-  },
-  noticeText: { flexShrink: 1, color: colors.textSecondary, fontSize: fontSize.caption },
-  noticeAction: { color: colors.accent, fontSize: fontSize.caption, fontWeight: '600' },
   quoteLane: { paddingHorizontal: chatInset, marginBottom: space.s2 },
   quoteRow: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s1, maxWidth: '100%' },
   quote: { flexShrink: 1, minWidth: 0, paddingVertical: 6, paddingHorizontal: space.s3,

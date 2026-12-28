@@ -53,7 +53,7 @@ export function CredentialEye({ label, readLocal, draft, disabled }: EyeProps) {
 export function CredentialInput({ configured, readLocal, inline, style, placeholder, ...input }:
   TextInputProps & { configured: boolean; readLocal?: ReadLocal; inline?: boolean }) {
   return <View style={[styles.row, inline && styles.input]}>
-    <TextInput {...input} style={[style, styles.input]} secureTextEntry autoComplete="off" importantForAutofill="no"
+    <TextInput {...input} style={[style, styles.input]} autoCorrect={false} autoCapitalize="none" autoComplete="off" importantForAutofill="no"
       placeholder={configured ? '••••••••' : placeholder} />
     <CredentialEye label={input.accessibilityLabel ?? '密钥'} disabled={input.editable === false}
       draft={input.value} readLocal={configured ? readLocal : undefined} />
