@@ -8,5 +8,5 @@ export const library = {
   icon: "FolderOpen",
   tone: "accent",
   surface: "paper",
-  defaultEnabled: true,
+  defaultEnabled: false,
 } as const;

@@ -18,7 +18,7 @@ function load(file, modules={}) {
 const registry=load('mibo/mibo-features.ts',Object.fromEntries(['notes','journal','ledger','library'].map(id=>[
   '../extensions/'+id+'/manifest', load('extensions/'+id+'/manifest.ts')
 ])));
-function mount(){
+function mount(extensions=registry.featureDefaults){
   let slot=0, chats=0;
   const state=[], calls=[];
   const modules = {
@@ -39,7 +39,7 @@ function mount(){
   };
   const {FeatureHubScreen}=load('screens/CloudAssetsScreen.tsx',modules);
   function appDirectory(){return mibo.directory}
-  const mibo={active:{instanceId:'A'},view:{extensions:{...registry.featureDefaults}},hostStatus:{access:{manage:true}},
+  const mibo={active:{instanceId:'A'},view:{extensions:{...extensions}},hostStatus:{access:{manage:true}},
     rpcForPairing:async(pair,action,[change])=>{calls.push([pair,action,change]);return change.enabled;},
     refreshView:async()=>{const change=calls.at(-1)[2];mibo.view.extensions[change.id]=change.enabled;}};
   function render(){
@@ -49,8 +49,21 @@ function mount(){
   }
   return {render,mibo,calls,chats:()=>chats};
 }
-test('third tab has four square launchers, stays in hub on back and goes to chat only on request',()=>{
+const allFeatures = {notes:true,journal:true,ledger:true,library:true};
+test('notes start enabled and optional features can be added independently',async()=>{
   const app=mount();
+  const visible=()=>app.render().all('tile').map(n=>n.accessibilityLabel);
+  assert.deepEqual(visible(),['笔记']);
+  app.render().find('header').right.onPress();
+  for (const index of [2,1,3]) {
+    app.render().all('switch')[index].onValueChange(true);
+    await new Promise(r=>setImmediate(r));
+    assert.equal(visible().length,1+app.calls.length);
+  }
+  assert.deepEqual(visible(),['笔记','手账','记账','资料库']);
+});
+test('third tab honors four enabled launchers, stays in hub on back and goes to chat only on request',()=>{
+  const app=mount(allFeatures);
   const initial=app.render();
   assert.equal(initial.find('header').title,'功能');
   assert.equal(initial.all('folder').length,1);
@@ -70,7 +83,7 @@ test('third tab has four square launchers, stays in hub on back and goes to chat
   assert.equal(app.chats(),1);
 });
 test('turning off all retains management, disabling one leaves the other available',async()=>{
-  const app=mount();
+  const app=mount(allFeatures);
   const manage=()=>app.render().find('header').right.onPress();
   manage();
   for(const i of [0,1,2,3]) {
@@ -104,7 +117,7 @@ test("two newly installed pages share the native grid without taking over built-
  assert.deepEqual(seen,["单位换算"])
  assert.equal(app.calls.length,0)
  app.mibo.entries=[]
- assert.equal(app.render().all("tile").filter(t=>t.accessibilityLabel).length,4)
+ assert.deepEqual(app.render().all("tile").map(t=>t.accessibilityLabel),["笔记"])
 })
 test("a shipped package is managed by its feature switch and never impersonates a single native tool",async()=>{
  const app=mount(),requests=[]

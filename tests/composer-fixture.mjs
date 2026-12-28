@@ -44,6 +44,7 @@ export function component(file, name, { os = 'android', version = 34, target, mo
       readLocalVoiceSettings: async () => ({ provider: 'openai', profile: {} }),
       voiceSelectionKey: () => 'openai', mobileVoiceOptions: () => [{ name: 'Example', id: 'a' }],
     },
+    '../hooks/useComposerFocus': { useComposerFocus: () => useRef(null) },
     './Glass': { Glass: 'Glass' },
     './useTransientNotice': { useTransientNotice: () => ['', notice] },
     './icons': { iconSize: { nav: 14 } },

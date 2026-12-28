@@ -8,5 +8,5 @@ export const journal = {
   icon: "BookHeart",
   tone: "warning",
   surface: "paper",
-  defaultEnabled: true,
+  defaultEnabled: false,
 } as const;
