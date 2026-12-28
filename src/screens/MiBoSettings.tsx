@@ -11,7 +11,6 @@ import { AppState, Keyboard, Linking, PermissionsAndroid, Platform, Pressable, S
 import { Text, TextInput } from '../components/Typography';
 import { Glass } from '../components/Glass';
 import { SettingsDisclosure } from '../components/SettingsDisclosure';
-import { ChevronIcon } from '../components/icons';
 import { Button } from '../components/Button';
 import { MiBoAvatar } from '../components/MiBoAvatar';
 import { MiBoMotionSetting } from '../components/MiBoAppearance';
@@ -72,7 +71,6 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
   const [modelNote, setModelNote] = useState("");
   const [memory, setMemory] = useState<MemoryDocument>();
   const [draft, setDraft] = useState('');
-  const [editingMemory, setEditingMemory] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   /** 编辑态与已落盘内容放 ref：load 的依赖必须稳定，否则一进编辑就重拉四个接口 */
@@ -159,7 +157,7 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
       if (!saved) throw new Error('未连接 MiBo，记忆未保存');
       ++loadSequence.current; setMemory(saved); savedContentRef.current = saved.content;
       editingRef.current = false;
-      setEditingMemory(false);
+      setDraft(saved.content);
       setError('');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -167,6 +165,7 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
   }, [rpc, memory, draft]);
 
   const dirty = !!memory && draft !== memory.content;
+  const memoryConflict = !!memory && editingRef.current && memory.hash !== memoryBaseHash.current;
 
   const Container = embedded ? View : ScrollView;
   const containerProps = embedded ? { style: styles.content } : {
@@ -210,7 +209,7 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
       {!!editError && <Text accessibilityRole="alert" style={styles.error}>{uiCopy(editError)}</Text>}
       {hostCard}
       {!!activeHostId && <>
-        <Text style={styles.groupLabel}>个性化</Text>
+        <Text style={styles.groupLabel}>个性化设置</Text>
         <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
           {identity && manage && profile ? <View style={styles.roleEditor}>
             <Text style={styles.rowLabel}>MiBo 昵称</Text>
@@ -238,64 +237,58 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
             </SettingsDisclosure>}
 
           </>}
-          {persona ? <View style={styles.roleEditor}>
-            <Text style={styles.rowLabel}>工作规则</Text>
-            <TextInput accessibilityLabel="工作规则" multiline editable={canEditRole && !savingPart} value={persona.rules}
-              style={styles.roleInput} placeholder="MiBo 做事时要遵循的规则" placeholderTextColor={colors.textMuted}
-              keyboardAppearance={effectiveMode} onChangeText={rules => editPersona({ ...persona, rules })} />
-            {conflict && <Text accessibilityRole="alert" style={styles.error}>其他设备已修改设置，取消后重新打开可查看新版</Text>}
-            <View style={styles.actions}>
-              <Button compact secondary label={canEditRole ? '取消' : '收起'} disabled={!!savingPart}
-                onPress={() => { Keyboard.dismiss(); editPersona(undefined); setEditError(''); }} />
-              {canEditRole && <Button compact tone="mist" label={savingPart === 'role' ? '保存中…' : '保存'} disabled={!!savingPart || conflict}
-                onPress={() => { Keyboard.dismiss(); void savePart('role'); }} />}
-            </View>
-          </View> : <Pressable accessibilityRole="button" disabled={!role} accessibilityState={{ disabled: !role }}
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => {
-              if (!role) return;
-              setEditError('');
-              editPersona({ base: role, rules: role.rules });
-            }}>
-            <Text style={styles.rowLabel}>工作规则</Text>
-            {!role ? <Text style={styles.rowValue}>未载入</Text> : <ChevronIcon color={colors.textSecondary} size={15} />}
-          </Pressable>}
-
-          {editingMemory ? (
-              <>
-                <Text style={[styles.rowLabel,styles.memoryTitle]}>记忆</Text>
-                <TextInput accessibilityLabel="MiBo 的记忆内容" editable={!saving} value={draft} onChangeText={setDraft} multiline
-                  style={styles.memoryInput} placeholder="MiBo 的记忆内容"
-                  placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode} />
-                <View style={styles.memoryActions}>
-                  <Button compact secondary label="取消" disabled={saving}
-                    onPress={() => { setDraft(savedContentRef.current); editingRef.current = false; setEditingMemory(false); }} />
-                  <Button compact label={saving ? '保存中…' : '保存'} disabled={!dirty || saving} onPress={() => void saveMemory()} />
-                </View>
-              </>
-            ) : (
-              <Pressable accessibilityRole="button" accessibilityLabel="编辑记忆" disabled={!memory}
-                style={({pressed})=>[styles.row,pressed&&styles.pressed]}
-                onPress={() => { if (!memory) return; memoryBaseHash.current = memory.hash; editingRef.current = true; setEditingMemory(true); }}>
-                <Text style={styles.rowLabel}>记忆</Text>
-                {!memory ? <Text style={styles.rowValue}>未载入</Text> : <ChevronIcon size={15} color={colors.textSecondary}/>}
-              </Pressable>
-          )}
+          <SettingsDisclosure label="工作规则" summary={!role ? '未载入' : persona ? '未保存' : undefined}>
+            {collapse => role && <View style={styles.editor}>
+              <TextInput accessibilityLabel="工作规则" multiline editable={canEditRole && !savingPart}
+                value={persona?.rules ?? role.rules} style={styles.roleInput}
+                placeholder="可选，写下希望助手在聊天和办事时遵守的约定" placeholderTextColor={colors.textMuted}
+                keyboardAppearance={effectiveMode} onChangeText={rules => {
+                  editPersona(rules === role.rules ? undefined : { base: persona?.base ?? role, rules });
+                }} />
+              {conflict && <Text accessibilityRole="alert" style={styles.error}>其他设备已修改工作规则，取消后重新打开可查看新版</Text>}
+              <View style={styles.actions}>
+                <Button compact secondary label={canEditRole ? '取消' : '收起'} disabled={!!savingPart}
+                  onPress={() => { editPersona(undefined); setEditError(''); collapse(); }} />
+                {canEditRole && <Button compact tone="mist" label={savingPart === 'role' ? '保存中…' : '保存'}
+                  disabled={!persona || !!savingPart || conflict} onPress={() => { Keyboard.dismiss(); void savePart('role'); }} />}
+              </View>
+            </View>}
+          </SettingsDisclosure>
+          <SettingsDisclosure label="MiBo 记忆" summary={!memory ? '未载入' : dirty ? '未保存' : undefined}>
+            {collapse => memory && <View style={styles.editor}>
+              <TextInput accessibilityLabel="MiBo 记忆" editable={!saving} value={draft} multiline
+                onChangeText={value => {
+                  if (!editingRef.current) memoryBaseHash.current = memory.hash;
+                  editingRef.current = value !== memory.content;
+                  setDraft(value);
+                }}
+                style={[styles.roleInput, styles.memoryInput]} placeholder="MiBo 的记忆内容"
+                placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode} />
+              {memoryConflict && <Text accessibilityRole="alert" style={styles.error}>其他设备已修改记忆，取消后重新打开可查看新版</Text>}
+              <View style={styles.actions}>
+                <Button compact secondary label="取消" disabled={saving}
+                  onPress={() => { setDraft(savedContentRef.current); editingRef.current = false; collapse(); }} />
+                <Button compact tone="mist" label={saving ? '保存中…' : '保存'} disabled={!dirty || saving || memoryConflict}
+                  onPress={() => { Keyboard.dismiss(); void saveMemory(); }} />
+              </View>
+            </View>}
+          </SettingsDisclosure>
         </Glass>
       </>}
 
       {Platform.OS === 'android' && <NotificationSettings host={hosts.find(item => item.instanceId === activeHostId)} />}
 
-      <Text style={styles.groupLabel}>通话设置</Text>
+      <Text style={styles.groupLabel}>本机语音</Text>
       <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
         <MiBoLocalVoiceSettings />
       </Glass>
       {!!activeHostId && <>
-        <Text style={styles.groupLabel}>模型与服务</Text>
+        <Text style={styles.groupLabel}>服务配置</Text>
         <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
 
-          <SettingsDisclosure label="文本模型" summary={[profile?.model?.provider, profile?.model?.id].filter(Boolean).join(" · ")}>
+          <SettingsDisclosure label="模型供应商" summary={[profile?.model?.provider, profile?.model?.id].filter(Boolean).join(" · ")}>
             {profile && <View style={styles.row}>
-              <Text style={styles.rowLabel}>思考程度</Text>
+              <Text style={styles.rowLabel}>思考等级</Text>
               <Text style={styles.rowValue}>{THINKING_LABELS[profile.chatThinking ?? 'low'] ?? profile.chatThinking ?? '低'}</Text>
             </View>}
             {!Object.keys(providers?.configs ?? {}).length && <View style={styles.row}><Text style={styles.rowLabel}>{providers ? '未配置' : '未载入模型'}</Text></View>}
@@ -496,8 +489,8 @@ function BackgroundPersonalization({rpc,host,revision}:HostControls & {revision:
   }
   return <View>
     <View style={styles.row}>
-      <MiBoSettingLabel title="后台个性化" detail="有新聊天时，主机会在后台整理记忆，并更新已开启自由成长的形象。所有连接这台主机的设备共用此设置。调用模型可能产生费用。"/>
-      <Switch accessibilityLabel="后台个性化" value={!!state?.configured}
+      <MiBoSettingLabel title="自动整理记忆" detail="主机会在空闲时整理私人聊天中待记忆的内容。所有连接这台主机的设备共用此设置。调用模型可能产生费用。"/>
+      <Switch accessibilityLabel="自动整理记忆" value={!!state?.configured}
         disabled={busy||failed||!state||(!state.memoryEnabled&&!state.configured)} onValueChange={enabled=>void toggle(enabled)}/>
     </View>
     {state&&!state.memoryEnabled&&<Text style={styles.settingsHint}>主机关闭了记忆，后台整理已暂停。</Text>}
@@ -555,7 +548,7 @@ function InteractionPanel({rpc,host,style,settingsRevision}:HostControls & {styl
       <Text style={styles.error}>无法同步，草稿已保留。可重试或放弃草稿并载入主机设置。</Text>
       <Button compact secondary label="重新载入" onPress={()=>{setDraft(saved.settings);setReload(n=>n+1);}}/>
     </View>}
-    <MiBoSettingLabel title="希望 MiBo 怎么称呼你" detail="保存后，MiBo 可以在管理设备的私人聊天和通话中这样称呼你，不用于群聊、代写或通知。留空并保存可取消。"/>
+    <MiBoSettingLabel title="如何称呼你？" detail="保存后，MiBo 可以在管理设备的私人聊天和通话中这样称呼你，不用于群聊、代写或通知。留空并保存可取消。"/>
     <View style={styles.address}>
       <TextInput style={[styles.field,styles.identityText]} placeholder="输入称呼（选填）" accessibilityLabel="私下的称呼"
         placeholderTextColor={colors.textMuted} secureTextEntry={!reveal} autoComplete="off" autoCorrect={false}
@@ -570,12 +563,12 @@ function InteractionPanel({rpc,host,style,settingsRevision}:HostControls & {styl
     {saved.unavailable.includes(avatar)?<Text style={styles.error}>当前形象档案暂时无法读取</Text>:<>
       {character?.mode==='detailed'||character?.baseOnly&&character.description?
         <Text style={styles.subtitle}>{character.baseOnly?'已暂停手动定制':'详细定制'} · 请在电脑端编辑分项和模式</Text>:
-        <TextInput accessibilityLabel="自由编辑" multiline maxLength={2000} editable={!busy} style={styles.roleInput}
+        <TextInput accessibilityLabel="个性人设" multiline maxLength={2000} editable={!busy} style={styles.roleInput}
           placeholder="用自己的话描述整体个性" value={character?.description??''}
           onChangeText={description=>setDraft(editCharacter(draft,avatar,{description}))}/>}
       <View style={[styles.row,styles.flush]}>
-        <MiBoSettingLabel title="自由成长" detail="允许当前形象根据相处经历逐渐调整个性。后台整理还需要开启「后台个性化」。"/>
-        <Switch accessibilityLabel="自由成长" disabled={busy} value={!!character?.enabled&&character.growing}
+        <MiBoSettingLabel title="角色成长" detail="MiBo 会根据私人聊天中的反馈逐渐调整相处方式，不修改手写人设，也不依赖记忆。"/>
+        <Switch accessibilityLabel="角色成长" disabled={busy} value={!!character?.enabled&&character.growing}
           onValueChange={growing=>setDraft(editCharacter(draft,avatar,{growing}))}/>
       </View>
       {!!character?.growthText&&<Text style={styles.memoryPreview}>{character.growthText}</Text>}
@@ -594,7 +587,7 @@ function InteractionPanel({rpc,host,style,settingsRevision}:HostControls & {styl
     </View>)}
     {!dirty && !!notice && <Text style={styles.subtitle}>{notice}</Text>}
     <View style={styles.actions}>
-      <Button compact label="保存到主机" disabled={busy||!dirty} onPress={() => void apply({ action: 'save', revision, settings: draft })} />
+      <Button compact label="保存" disabled={busy||!dirty} onPress={() => void apply({ action: 'save', revision, settings: draft })} />
     </View>
   </View>;
 }
@@ -628,19 +621,11 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   rowLabel: { flexShrink: 1, color: colors.textPrimary, fontSize: fontSize.base },
   rowValue: { flexShrink: 2, color: colors.textSecondary, fontSize: fontSize.sm, textAlign: 'right' },
-  memoryTitle: { paddingHorizontal:space.s4, paddingTop:space.s3 },
   flush: { paddingHorizontal:0 },
   address: { flexDirection:'row', alignItems:'center', backgroundColor:colors.surfaceAlt, borderRadius:radius.lg },
   eye: { width:44, height:44, alignItems:'center', justifyContent:'center', borderRadius:radius.lg },
   memoryPreview: { color: colors.textPrimary, fontSize: fontSize.body, lineHeight: 22 },
-  memoryInput: {
-    minHeight: 160, maxHeight: 320, padding: space.s4,
-    color: colors.textPrimary, fontSize: fontSize.body, lineHeight: 22, textAlignVertical: 'top',
-  },
-  memoryActions: {
-    flexDirection: 'row', justifyContent: 'flex-end', gap: space.s4,
-    paddingHorizontal: space.s4, paddingBottom: space.s3,
-  },
+  memoryInput: { minHeight: 160, maxHeight: 320 },
   settingsHint: { color: colors.textSecondary, fontSize: fontSize.sm, paddingHorizontal: space.s4, paddingBottom: space.s3 },
   error: { color: colors.fail, fontSize: fontSize.caption, paddingTop: space.s3 },
 });

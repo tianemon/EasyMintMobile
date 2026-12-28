@@ -10,7 +10,7 @@ import { useTheme, useThemedStyles } from '../theme/theme-context';
 /** 首次展开时才加载配置；临时收起保留编辑中的内容。 */
 export function SettingsDisclosure({ label, summary, children, defaultOpen, adjacentChevron, toggle }: {
   toggle?: { value: boolean; disabled: boolean; onValueChange: (value: boolean) => void };
-  label: string; adjacentChevron?: boolean; defaultOpen?: boolean; summary?: ReactNode; children: ReactNode;
+  label: string; adjacentChevron?: boolean; defaultOpen?: boolean; summary?: ReactNode; children: ReactNode | ((collapse: () => void) => ReactNode);
 }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -75,7 +75,7 @@ export function SettingsDisclosure({ label, summary, children, defaultOpen, adja
         if (!open) return;
         bodyHeight.setValue(nativeEvent.layout.height);
         if (!measured) setMeasured(true);
-      }}>{children}</View>
+      }}>{typeof children === "function" ? children(() => expand(false)) : children}</View>
     </Animated.View>}
   </>;
 }

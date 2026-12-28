@@ -155,3 +155,16 @@ test('reaction picker animates page switches but not typing, and respects reduce
     assert.equal(animations.length, reduced ? 0 : 3);
   }
 });
+
+test('editor disclosure supports collapsing from Cancel and reopening from the title', () => {
+  const {render}=mount('SettingsDisclosure',{label:'MiBo 记忆',children:collapse=>({cancel:collapse})},true);
+  const title=()=>render().children[0], body=()=>render().children[1];
+  title().onPress();
+  assert.equal(title().accessibilityState.expanded,true);
+  body().children.children.cancel();
+  assert.equal(title().accessibilityState.expanded,false);
+  title().onPress();
+  assert.equal(title().accessibilityState.expanded,true);
+  title().onPress();
+  assert.equal(body().pointerEvents,'none');
+});

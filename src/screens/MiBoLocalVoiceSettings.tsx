@@ -96,7 +96,7 @@ export function MiBoLocalVoiceSettings(){
   }
   return <>
 
-      {openRow('模型',models.find(model=>model.id===selectedModel)!.name,'provider')}
+      {openRow('全双工模型',models.find(model=>model.id===selectedModel)!.name,'provider')}
 
       {openRow('音色',selectedVoice ? (provider==='qwen' ? selectedVoice.name+' · '+selectedVoice.detail : selectedVoice.name) : '—','voice')}
       {provider==='openai'&&<>

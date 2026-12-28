@@ -21,6 +21,11 @@ export function component(file, name, { os = 'android', version = 34, target, mo
   const jsx = (type, props, key) => ({ type, props, key });
   const modules = {
     react: {
+      useCallback(fn, deps) {
+        const slot = useRef();
+        if (!slot.current || deps.some((v,i)=>!Object.is(v,slot.current.deps[i]))) slot.current={fn,deps};
+        return slot.current.fn;
+      },
       memo: fn => fn, useRef, useEffect: effect, useLayoutEffect: effect,
       createContext: () => ({}), useContext: () => target,
       useState(value) {
