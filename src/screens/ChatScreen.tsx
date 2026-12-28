@@ -23,7 +23,6 @@ import { MistNeutralScope, useThemedStyles } from '../theme/theme-context';
 import type { AskAnswer, ConnectionStatus } from '../types';
 
 type ChatScreenProps = {
-  title: string;
   connection: ConnectionStatus;
   /** 消息流，最新在前（与 MessageList 的 inverted 顺序一致） */
   messages: DisplayMessage[];
@@ -47,7 +46,7 @@ type ChatScreenProps = {
   onBack: () => void;
 };
 
-/** 聊天页：标题栏 + 消息流（尾部含提问卡与状态行）+ 后台任务条 + 输入卡 */
+/** 聊天页：悬浮导航按钮 + 消息流（尾部含提问卡与状态行）+ 后台任务条 + 输入卡 */
 export function ChatScreen(props: ChatScreenProps) {
   return <MistNeutralScope><ChatScreenBody {...props} /></MistNeutralScope>;
 }
@@ -87,7 +86,7 @@ function ChatScreenBody(props: ChatScreenProps) {
         </>)}
       </BlurTargetView>
       {liveGlass && <GlassProbe blurTarget={blurTarget} top={insets.top + HEADER_HEIGHT} bottom={floatingHeight + floaterBottom} />}
-      <FloatingHeader solidSettings chatTint topInset={insets.top} blurTarget={blurTarget} title={props.title}
+      <FloatingHeader solidSettings chatTint topInset={insets.top} blurTarget={blurTarget}
         onBack={props.onBack} onOpenSettings={props.onOpenSettings} />
       {chatImePlane('dock', <>
       {awayFromBottom && floatingHeight > 0 && <ChatJumpButton blurTarget={blurTarget}
