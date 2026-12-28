@@ -3,7 +3,10 @@ import { CredentialInput } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import { Button } from '../components/Button';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { Play, Square } from 'lucide-react-native';
+import { voiceSample } from '../mibo/voice-samples';
+import { AppState, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PickerSurface } from '../components/PickerSurface';
@@ -24,6 +27,47 @@ export function MiBoLocalVoiceSettings(){
   const [current,update]=useState<LocalVoiceSettings>(),[draft,setDraft]=useState(''),[workspace,setWorkspace]=useState('');
   const [picker,setPicker]=useState<'provider'|'voice'>(),[hint,setHint]=useState(''),[busy,setBusy]=useState(false);
   const [customOpen,setCustomOpen]=useState(false),[voiceName,setVoiceName]=useState(''),[voiceId,setVoiceId]=useState('');
+  const [playing,setPlaying]=useState<string>(),[previewError,setPreviewError]=useState(false);
+  const preview=useRef<{player:AudioPlayer; unsubscribe:()=>void} | null>(null);
+  function stopPreview(){
+    const active=preview.current;
+    if(!active)return;
+    preview.current=null;
+    active.unsubscribe();
+    active.player.release();
+    setPlaying(undefined);
+  }
+  function closePicker(){
+    stopPreview();
+    setPreviewError(false);
+    setPicker(undefined);
+  }
+  function togglePreview(id:string,source:number){
+    stopPreview();
+    setPreviewError(false);
+    if(playing===id)return;
+    try{
+      const player=createAudioPlayer(source);
+      preview.current={player,unsubscribe:()=>{}};
+      const sub=player.addListener('playbackStatusUpdate',status=>{
+        if(preview.current?.player!==player)return;
+        if(status.didJustFinish||status.error){
+          stopPreview();
+          setPreviewError(!!status.error);
+        }
+      });
+      preview.current.unsubscribe=()=>sub.remove();
+      setPlaying(id);
+      player.play();
+    }catch{
+      stopPreview();
+      setPreviewError(true);
+    }
+  }
+  useEffect(()=>{
+    const sub=AppState.addEventListener('change',state=>{if(state!=='active')stopPreview();});
+    return ()=>{sub.remove();stopPreview();};
+  },[]);
   const clearEditor=()=>{setVoiceName('');setVoiceId('');};
   const alive=useRef(false),saving=useRef(false);
   useEffect(()=>{alive.current=true;let keep=true;
@@ -33,7 +77,7 @@ export function MiBoLocalVoiceSettings(){
   },[]);
   async function change(action:()=>Promise<void>,message:string,resetDraft=false){
     if(!current||saving.current)return;
-    saving.current=true;setBusy(true);setHint('');setPicker(undefined);
+    saving.current=true;setBusy(true);setHint('');closePicker();
     try{await action();const next=await readLocalVoiceSettings();if(alive.current){
       update(next);if(resetDraft){setDraft('');setWorkspace(next.profile.workspaceId??'');setCustomOpen(false);clearEditor();}setHint(message);
     }}catch{if(alive.current)setHint('未能保存到手机安全存储，请重试');}
@@ -52,7 +96,7 @@ export function MiBoLocalVoiceSettings(){
 
       {openRow('模型',models.find(model=>model.id===selectedModel)!.name,'provider')}
 
-      {openRow('音色',selectedVoice?.name??'—','voice')}
+      {openRow('音色',selectedVoice ? (provider==='qwen' ? selectedVoice.name+' · '+selectedVoice.detail : selectedVoice.name) : '—','voice')}
       {provider==='openai'&&<>
         <Pressable style={styles.row} accessibilityRole="button" accessibilityState={{expanded:customOpen}} disabled={disabled}
           onPress={()=>setCustomOpen(!customOpen)}><Text style={styles.label}>自定义音色</Text><ChevronIcon size={15} direction={customOpen?'down':'right'}/></Pressable>
@@ -101,25 +145,42 @@ export function MiBoLocalVoiceSettings(){
           }} /></View>
         <Text accessibilityLiveRegion="polite" style={styles.sub}>{uiCopy(hint)||'密钥仅保存在本机，通话时直连语音服务'}</Text>
       </View>
-    {picker&&<Modal transparent animationType="fade" onRequestClose={()=>setPicker(undefined)}>
-      <View style={styles.overlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="关闭选项" onPress={()=>setPicker(undefined)}/>
+    {picker&&<Modal transparent animationType="fade" onRequestClose={closePicker}>
+      <View style={styles.overlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="关闭选项" onPress={closePicker}/>
         <PickerSurface radius={24} neutral style={[styles.sheet,{marginBottom:Math.max(10,insets.bottom)}]} contentStyle={{flexShrink:1}}>
           <View style={styles.row}><Text accessibilityRole="header" style={styles.label}>{picker==='provider'?'全双工模型':'通话音色'}</Text>
-            <Button compact secondary label="完成" onPress={()=>setPicker(undefined)} />
+            <Button compact secondary label="完成" onPress={closePicker} />
           </View>
+          {previewError&&<Text accessibilityLiveRegion="polite" style={[styles.sub,styles.failure]}>无法播放试听音频，请重试</Text>}
           <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">{options.map(v=>{
             const checked=v.id===(picker==='provider'?selectedModel:profile?.voice);
-            return <Pressable key={v.id} accessibilityRole="radio" accessibilityState={{checked}} style={styles.row}
-              onPress={()=>{if(checked){setPicker(undefined);return;}if(picker==='provider')void change(()=>selectLocalVoiceProvider(v.id as LocalVoiceSelection),'下次通话使用所选模型',true);
+            const source=picker==='voice'?voiceSample(provider,v.id):undefined;
+            const active=playing===v.id;
+            const Icon=active?Square:Play;
+            return <View key={v.id} style={styles.choice}>
+              <Pressable accessibilityRole="radio" accessibilityState={{checked}}
+                style={({pressed})=>[styles.row,styles.select,pressed&&styles.pressed]}
+              onPress={()=>{if(checked){closePicker();return;}if(picker==='provider')void change(()=>selectLocalVoiceProvider(v.id as LocalVoiceSelection),'下次通话使用所选模型',true);
                 else void change(()=>saveLocalVoice(provider,v.id),'下次通话使用所选音色');}}>
               <View style={styles.option}><Text style={styles.label}>{v.name}</Text>{v.detail?<Text style={styles.sub}>{v.detail}</Text>:null}</View>
               {checked&&<CheckIcon size={17} color={colors.textPrimary}/>}
-            </Pressable>;})}</ScrollView>
+              </Pressable>
+              {source!==undefined&&<Pressable accessibilityRole="button"
+                accessibilityLabel={(active?'停止试听 ':'试听 ')+v.name}
+                onPress={()=>togglePreview(v.id,source)}
+                style={({pressed})=>[styles.play,(active||pressed)&&styles.pressed]}>
+                <Icon size={16} color={active?colors.textPrimary:colors.textSecondary} fill={active?colors.textPrimary:'none'}/>
+              </Pressable>}
+            </View>;})}</ScrollView>
         </PickerSurface></View>
     </Modal>}
   </>;
 }
 const makeStyles=(c:ThemeColors)=>StyleSheet.create({
+  choice:{flexDirection:'row',alignItems:'center',paddingRight:space.s2},
+  select:{flex:1,borderRadius:radius.lg},
+  play:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22},
+  pressed:{backgroundColor:c.surfaceAlt},failure:{paddingHorizontal:space.s4},
   row:{minHeight:48,flexDirection:'row',gap:space.s2,paddingVertical:space.s2,paddingHorizontal:space.s4,alignItems:'center',justifyContent:'space-between'},
   label:{fontSize:fontSize.body,color:c.textPrimary},value:{flex:1,textAlign:'right',color:c.textSecondary,fontSize:fontSize.sm},
   option:{flex:1,gap:3},sub:{color:c.textSecondary,fontSize:fontSize.caption},

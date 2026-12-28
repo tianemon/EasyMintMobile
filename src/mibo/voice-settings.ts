@@ -54,16 +54,17 @@ export const mobileVoiceCatalog:Record<"openai"|"qwen",readonly MobileVoiceOptio
     {"id":"orkun","name":"Orkun","detail":"土耳其语 · 地区官方未公布 · 男声"},
     {"id":"sandeul","name":"Sandeul","detail":"韩语 · 地区官方未公布 · 男声"},
   ],
+  // 与桌面端一致，千问的声线标注来自试听反馈。
   qwen:[
-    {"id":"zhixia","name":"知夏","detail":"官方推荐 · 地区、性别官方未公布"},
-    {"id":"yunshu","name":"云舒","detail":"地区、性别官方未公布"},
-    {"id":"xiaoman","name":"小满","detail":"地区、性别官方未公布"},
-    {"id":"wanfeng","name":"晚风","detail":"地区、性别官方未公布"},
-    {"id":"qingyou","name":"青柚","detail":"地区、性别官方未公布"},
-    {"id":"poxiao","name":"破晓","detail":"地区、性别官方未公布"},
-    {"id":"maiya","name":"麦芽","detail":"地区、性别官方未公布"},
-    {"id":"wulong","name":"乌龙","detail":"地区、性别官方未公布"},
-    {"id":"xuesong","name":"雪松","detail":"地区、性别官方未公布"},
+    {"id":"zhixia","name":"知夏","detail":"女声"},
+    {"id":"yunshu","name":"云舒","detail":"女声"},
+    {"id":"xiaoman","name":"小满","detail":"女声"},
+    {"id":"wanfeng","name":"晚风","detail":"女声"},
+    {"id":"qingyou","name":"青柚","detail":"女声"},
+    {"id":"poxiao","name":"破晓","detail":"男声"},
+    {"id":"maiya","name":"麦芽","detail":"女声"},
+    {"id":"wulong","name":"乌龙","detail":"男声"},
+    {"id":"xuesong","name":"雪松","detail":"男声"},
   ],
 };
 

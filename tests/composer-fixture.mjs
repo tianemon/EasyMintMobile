@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 const compiled = new Map();
-export function component(file, name, { os = 'android', version = 34, target, mode = 'light', insets = 0, notice } = {}) {
+export function component(file, name, { os = 'android', version = 34, target, mode = 'light', insets = 0, notice, overrides = {} } = {}) {
   const slots = [];
   let index;
   function useRef(value) {
@@ -40,6 +40,7 @@ export function component(file, name, { os = 'android', version = 34, target, mo
       useThemedStyles: () => new Proxy({}, { get: (_, key) => key }) },
     '../components/PickerSurface': { PickerSurface: 'PickerSurface' },
     '../components/ui-copy': { uiCopy: text => text },
+    '../mibo/voice-samples': { voiceSample: () => undefined },
     '../mibo/voice-settings': {
       readLocalVoiceSettings: async () => ({ provider: 'openai', profile: {} }),
       voiceSelectionKey: () => 'openai', mobileVoiceOptions: () => [{ name: 'Example', id: 'a' }],
@@ -60,7 +61,7 @@ export function component(file, name, { os = 'android', version = 34, target, mo
     compiled.set(file, new vm.Script(js, { filename: file }));
   }
   const exports = {};
-  compiled.get(file).runInNewContext({ exports, require: key => modules[key] ?? {}, AbortController });
+  compiled.get(file).runInNewContext({ exports, require: key => overrides[key] ?? modules[key] ?? {}, AbortController });
   return (props = {}) => {
     index = 0;
     return exports[name](props);
