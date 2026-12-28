@@ -1,6 +1,8 @@
 import { liveGlass } from '../components/LensBackdrop';
 import { GlassProbe, ProbeImage } from '../components/GlassProbe';
 import type {TypedVoiceInput} from '../mibo/live-direct';
+import { MiBoHelp } from './MiBoHosts';
+import { ScanLine } from 'lucide-react-native';
 import { Button } from '../components/Button';
 import { uiCopy } from '../components/ui-copy';
 import * as Clipboard from 'expo-clipboard';
@@ -398,14 +400,15 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
       <View style={[commonStyles.fill, { paddingTop: insets.top }]}>
         <Header chatTint title="MiBo" onOpenSettings={onOpenSettings} />
         <ScrollView contentContainerStyle={[styles.state, { paddingBottom: bottomInset + space.s4 }]}>
-          <Text style={styles.stateTitle}>连接我的 MiBo</Text>
-          <Text style={commonStyles.help}>{pcConnected
-            ? '电脑已连接。在电脑的「MiBo 设置 → 设备与权限」打开「手机扫码连接」，扫码后在电脑上允许，即可进入个人对话。'
+          <View style={{flexDirection:'row',alignItems:'center',justifyContent:'center'}}>
+            <Text style={styles.stateTitle}>连接我的 MiBo</Text>
+            <MiBoHelp title="连接我的 MiBo" detail={pcConnected
+            ? '电脑已连接。在电脑的「设置 → MiBo → 主机与设备」打开「手机扫码连接」，扫码后在电脑上允许，即可进入个人对话。'
             : hasPc ? '先在「项目」里连上已接入 MiBo 的电脑，再回这里扫 MiBo 码。'
-            : '和电脑连同一局域网。先扫电脑「工具箱 → 连接手机」的码，核对六位数字。配对后回到这里，再扫 MiBo 码进入个人对话。'}</Text>
-          <Button label={pcConnected ? '扫 MiBo 码' : hasPc ? '选择已配对的电脑' : '先扫码配对电脑'}
+            : '和电脑连同一局域网。先扫电脑「工具箱 → 连接手机」的码，核对六位数字。配对后回到这里，再扫 MiBo 码进入个人对话。'}/>
+          </View>
+          <Button leading={pcConnected || !hasPc ? <ScanLine size={19} color={colors.textInverse}/> : undefined} label={pcConnected ? '扫 MiBo 码' : hasPc ? '选择已配对的电脑' : '先扫码配对电脑'}
             onPress={!pcConnected && hasPc ? onProjects : onScan} />
-          <Text style={styles.projectHint}>只想继续电脑上的项目会话？不用连接 MiBo。</Text>
           <Button secondary label="接续电脑项目" onPress={onProjects} />
         </ScrollView>
       </View>
@@ -634,7 +637,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   backAction: { position: 'absolute', left: 0, top: 0 },
   state: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: space.s6, gap: space.s3 },
   stateTitle: { color: colors.textPrimary, fontSize: fontSize.title, fontWeight: '700' },
-  projectHint: { marginTop: space.s6, textAlign: 'center', color: colors.textMuted, fontSize: fontSize.sm },
   // 模糊目标裁到自己的边界：里面那份环境底是外扩铺的（对齐窗口坐标），不裁会盖到标题条上
   blurTarget: { overflow: 'hidden' },
   empty: { paddingHorizontal: space.s6 },

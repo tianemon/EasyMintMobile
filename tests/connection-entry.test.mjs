@@ -19,7 +19,7 @@ function fixture(source, globals) {
 test('first-use controls guide an unpaired phone to the computer first, then to MiBo', () => {
   const body = screen.slice(screen.indexOf("if (mibo.phase === 'unpaired')"), screen.indexOf('// Temporary feedback'));
   const { render } = fixture('export function render(hasPc, pcConnected) {' + body + '}', {
-    View:'view', Header:'header', Text:'text', ScrollView:'scroll', Button:'button',
+    MiBoHelp:'help', ScanLine:'scan-icon', colors:{}, View:'view', Header:'header', Text:'text', ScrollView:'scroll', Button:'button',
     mibo:{ phase:'unpaired' }, commonStyles:{}, styles:{}, insets:{ top:0 }, bottomInset:0, space:{ s4:16 },
     onOpenSettings:null, onScan:() => 'scan', onProjects:() => 'projects',
   });
@@ -27,7 +27,7 @@ test('first-use controls guide an unpaired phone to the computer first, then to 
   assert.equal(controls(false,false)[0].onPress(), 'scan');
   assert.equal(controls(false,false)[1].onPress(), 'projects');
   assert.equal(controls(true,false)[0].onPress(), 'projects');
-  assert.equal(controls(true,true)[0].label, '扫 MiBo 码');
+  assert.equal(controls(true,true)[0].leading.type, 'scan-icon'); assert.equal(controls(true,true)[0].label, '扫 MiBo 码');
   assert.equal(controls(true,true)[0].onPress(), 'scan');
 });
 
@@ -71,4 +71,26 @@ test('cancelling the scanner returns to the original page without consuming the 
   assert.equal(goBack(),true);
   assert.equal(restored,'sessions');
   assert.equal(scanReturnPage.current,null);
+});
+
+test('MiBo host list separates switch, scan and help actions',()=>{
+  const source=readFileSync(new URL('../src/screens/MiBoHosts.tsx',import.meta.url),'utf8');
+  const body=source.slice(source.indexOf('export function MiBoHelp'),source.indexOf('const makeStyles'));
+  const actions=[];
+  const {MiBoHosts,MiBoHelp}=fixture(body,{
+    View:'view',Text:'text',Pressable:'press',ScanLine:'scan',ArrowRightLeft:'switch',Check:'check',CircleHelp:'help',
+    useTheme:()=>({colors:{}}),useThemedStyles:()=>({}),makeStyles:{},showDialog:title=>actions.push(title)
+  });
+  const view=MiBoHosts({activeId:'a',links:['a','b'].map(instanceId=>({instanceId,url:instanceId})),
+    onScan:()=>actions.push('scan'),onSwitch:id=>actions.push(id)});
+  const [hosts,row]=view.children;
+  assert.equal(hosts[0].children[0].disabled,true);
+  assert.equal(hosts[1].children[0].accessibilityRole,'button');
+  hosts[1].children[0].onPress();
+  assert.equal(row.children[0].children[0].type,'scan');
+  row.children[0].onPress();
+  const help=MiBoHelp(row.children[1]);
+  assert.equal(help.children.type,'help');
+  help.onPress();
+  assert.deepEqual(actions,['b','scan','扫码连接 MiBo 主机']);
 });

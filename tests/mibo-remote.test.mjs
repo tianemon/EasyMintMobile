@@ -223,3 +223,39 @@ test('profile access denied ends retries until another status update',async t=>{
   assert.deepEqual(f.writes,[]);
   route.close();
 });
+
+test('a dead HTTP path recovers while the event socket still looks open without replaying sends',async()=>{
+  const f=fixture();
+  f.storage.set(f.key,JSON.stringify(f.profile));
+  f.status.remoteAccess.acknowledged=true;
+  let selected=0,sends=0,checks=0;
+  f.native.remoteEndpoint=async()=>++selected===1?f.endpoint:f.host;
+  const link=f.open(),stop=link.subscribeEvents({onEvent:()=>{},onState:()=>{},onFailure:assert.fail});
+  try{
+    await tick();
+    const request=f.native.request;
+    f.native.request=async(...args)=>{
+      if(args[0].endsWith('/chat')){sends++;throw Error('lost response');}
+      if(args[0].startsWith(f.endpoint.url)){checks++;throw Error('dead tunnel');}
+      return request(...args);
+    };
+    await assert.rejects(link.rpc('send',[{requestId:'one'}]),/lost response/);
+    await tick();
+    assert.equal(selected,2);assert.equal(checks,1);assert.equal(sends,1);
+    assert.equal(f.channels.at(-1).url,'wss://192.168.1.2:47779/events?after=0');
+  }finally{stop();}
+});
+
+test('socket loss reconnects immediately and resumes at the last event',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=fixture(),link=f.open();
+  const stop=link.subscribeEvents({onEvent:()=>{},onState:()=>{},onFailure:()=>{}});
+  try{
+    await tick();
+    f.listeners.onMessage({data:JSON.stringify({id:47,channel:'mintbot:changed'})});
+    f.listeners.onFailure({message:'ping timeout'});
+    t.mock.timers.tick(0);await tick();
+    assert.equal(f.channels.length,2);
+    assert.match(f.channels.at(-1).url,/after=47$/);
+  }finally{stop();}
+});

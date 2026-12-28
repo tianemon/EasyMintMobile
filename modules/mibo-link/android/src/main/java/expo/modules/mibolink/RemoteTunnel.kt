@@ -51,6 +51,7 @@ internal class RemoteProfile(raw: String) {
 }
 
 internal class RemoteTunnel(val profile: RemoteProfile) {
+  val health = TunnelHealth()
   private val name = "mobile-" + UUID.randomUUID()
   private var port = 0
   @Volatile private var closed = false
@@ -70,8 +71,8 @@ internal class RemoteTunnel(val profile: RemoteProfile) {
     return JSONObject(raw).optJSONObject("map")?.optJSONObject(name)
   }
   fun failed(): Boolean {
-    val snapshot = info() ?: return true
-    return !snapshot.optBoolean("running") || snapshot.optString("error_msg","").isNotBlank()
+    val snapshot = info() ?: return closed || port == 0
+    return !snapshot.optBoolean("running",true) || (!snapshot.isNull("error_msg") && snapshot.optString("error_msg").isNotBlank())
   }
   fun path(): String {
     val routes = info()?.optJSONArray("routes") ?: return "remote"

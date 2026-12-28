@@ -52,7 +52,7 @@ export function MiBoNetworkRow({device,remote,offline}:{device:string;remote:boo
       <Pressable style={[StyleSheet.absoluteFill,s.mask]} accessibilityRole="button" accessibilityLabel="关闭说明" onPress={close}/>
       <ScrollView style={[s.popover,position]} contentContainerStyle={s.copy} accessibilityViewIsModal>
         <Text style={s.heading}>{remote && !offline && route!=='remote'?labels[route]:'联网方式'}</Text>
-        <Text style={s.text}>在 Mac 的「设置 → MiBo → MiBo 主机」打开「远程访问」，局域网接入会自动开启。首次在同一网络配对，已配对的打开一次 App 即可。</Text>
+        <Text style={s.text}>在 Mac 的「设置 → MiBo → 主机与设备」打开「远程访问」，局域网接入会自动开启。首次在同一网络配对，已配对的打开一次 App 即可。</Text>
         <Text style={s.text}>两端正常联网，电脑保持唤醒并运行 EasyMint 和 MiBo。无需公网 IP 或系统 VPN。</Text>
         <Text style={s.text}>优先使用局域网。外出时 EasyTier 尝试直连，必要时通过免费公共节点转发加密数据。节点不可用时可能连不上。</Text>
         <Pressable accessibilityRole="button" onPress={close} style={({pressed})=>[s.close,pressed&&s.pressed]}>

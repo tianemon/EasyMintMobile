@@ -92,18 +92,30 @@ internal object RemotePaths {
       if(!preferRemote)Thread.sleep(250)
       val deadline=SystemClock.elapsedRealtime()+11000
       var rebuilt=false
+      val began=SystemClock.elapsedRealtime()
       while(!result.isDone && SystemClock.elapsedRealtime()<deadline){
         val t=tunnel(p)
+        val observed=t.health.snapshot()
         try{
           val endpoint=t.start()
           if(probe(endpoint,token,p.host,true)){
+            t.health.success()
             if(!result.isDone)result.complete(endpoint)
             break
           }
         }catch(e:Revoked){throw e}
         catch(_:Exception){
-          if(!rebuilt && !result.isDone && runCatching{t.failed()}.getOrDefault(true)){
-            discard(p.device,t);rebuilt=true
+          // A running JNI instance can still have a dead forwarding path.
+        }
+        if(!result.isDone && !rebuilt){
+          val now=SystemClock.elapsedRealtime()
+          val stopped=runCatching{t.failed()}.getOrDefault(false)
+          synchronized(this){
+            if(!result.isDone && tunnels[p.device]===t &&
+              t.health.replace(observed,now,now-began,stopped)){
+              discard(p.device,t)
+              rebuilt=true
+            }
           }
         }
         if(!result.isDone)Thread.sleep(240)

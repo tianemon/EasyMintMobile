@@ -300,7 +300,13 @@ class MiBoLinkModule : Module() {
       val settled = AtomicBoolean(false)
       val builder = Request.Builder().url(url)
       headers.forEach { (name, value) -> builder.header(name, value) }
-      socket = clientFor(fingerprint).newWebSocket(builder.build(), object : WebSocketListener() {
+      // Bound the HTTP upgrade as well as detecting a half-open event stream.
+      // OkHttp removes the socket read timeout after a successful upgrade.
+      val events = clientFor(fingerprint).newBuilder()
+        .readTimeout(8, TimeUnit.SECONDS)
+        .pingInterval(6, TimeUnit.SECONDS)
+        .build()
+      socket = events.newWebSocket(builder.build(), object : WebSocketListener() {
         private fun stale() = mine != generation
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -374,7 +380,7 @@ internal fun pinnedMiBoClient(fingerprint: String, notification: Boolean = false
     val builder = OkHttpClient.Builder()
       .sslSocketFactory(context.socketFactory, trust)
       .connectTimeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-      // WebSocket 是长连：读超时必须为 0（OkHttp 的 0 表示不超时），由心跳与对端 close 负责。
+      // HTTP 请求各自设置总时限，前台事件通道另设握手时限和心跳。
       .readTimeout(0, TimeUnit.MILLISECONDS)
     builder.followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
     if (notification) builder.pingInterval(45, TimeUnit.SECONDS)

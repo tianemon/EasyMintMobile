@@ -4,7 +4,17 @@ import { Text } from '../components/Typography';
 import type { MiBoCredential } from '../mibo/credential-store';
 import type { ThemeColors } from '../theme/tokens';
 import { fontSize, radius, space } from '../theme/tokens';
-import { useThemedStyles } from '../theme/theme-context';
+import { ArrowRightLeft, Check, ScanLine, CircleHelp } from "lucide-react-native";
+import { useTheme, useThemedStyles } from '../theme/theme-context';
+
+export function MiBoHelp({ title, detail }: { title: string; detail: string }) {
+  const { colors } = useTheme();
+  return <Pressable accessibilityRole="button" accessibilityLabel={title+'说明'}
+    onPress={() => showDialog(title, detail)}
+    style={({pressed})=>({width:40,minHeight:44,alignItems:'center',justifyContent:'center',opacity:pressed?0.55:1})}>
+    <CircleHelp size={17} color={colors.textSecondary} />
+  </Pressable>;
+}
 
 type MiBoHostsProps = {
   links: MiBoCredential[];
@@ -21,18 +31,22 @@ type MiBoHostsProps = {
  * 连不上的那台照常显示它自己的聊天缓存，切换只是换当前主机，不动别的。
  */
 export function MiBoHosts({ links, activeId, onSwitch, onRemove, onScan }: MiBoHostsProps) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.group}>
       {links.map(link => {
         const current = link.instanceId === activeId;
         return (
-          <View key={link.instanceId}>
-
-            <View style={styles.row}>
-              <Pressable style={styles.pick} disabled={current} onPress={() => onSwitch(link.instanceId)}>
-                <Text numberOfLines={1} style={styles.host}>{link.url}</Text>
-                <Text style={[styles.state, current && styles.stateActive]}>{current ? '当前主机' : '点按切换'}</Text>
+          <View key={link.instanceId} style={styles.row}>
+              <Pressable style={({pressed})=>[styles.pick,pressed && styles.pressed]} disabled={current}
+                accessibilityRole={current?'text':'button'} accessibilityLabel={(current?'当前主机 ':'切换到 ')+link.url}
+                onPress={() => onSwitch(link.instanceId)}>
+                <Text numberOfLines={1} ellipsizeMode="middle" style={styles.host}>{link.url}</Text>
+                <View style={[styles.action,!current && styles.switch]}>
+                  {current?<Check size={15} color={colors.textSecondary}/>:<ArrowRightLeft size={15} color={colors.accent}/>}
+                  <Text style={[styles.state,!current && styles.switchText]}>{current ? '当前' : '切换'}</Text>
+                </View>
               </Pressable>
               <Pressable hitSlop={8} onPress={() => showDialog('移除这台主机？', '移除后需要重新扫码配对', [
                 { text: '取消', style: 'cancel' },
@@ -40,15 +54,17 @@ export function MiBoHosts({ links, activeId, onSwitch, onRemove, onScan }: MiBoH
               ])}>
                 <Text style={styles.remove}>移除</Text>
               </Pressable>
-            </View>
           </View>
         );
       })}
 
-      <Pressable style={styles.addRow} onPress={onScan} accessibilityRole="button">
-        <Text style={styles.add}>扫码连接 MiBo 主机</Text>
-        <Text style={styles.addHint}>先连接电脑，再扫电脑「MiBo 设置 → 设备与权限」里的 MiBo 码</Text>
-      </Pressable>
+      <View style={styles.row}>
+        <Pressable style={({pressed})=>[styles.addRow,pressed && styles.pressed]} onPress={onScan} accessibilityRole="button">
+          <ScanLine size={20} color={colors.accent}/>
+          <Text style={styles.add}>扫码连接 MiBo 主机</Text>
+        </Pressable>
+        <MiBoHelp title="扫码连接 MiBo 主机" detail="先在「项目」里连接电脑，再打开电脑的「设置 → MiBo → 主机与设备 → 手机扫码连接」。扫这里的二维码，在电脑上确认即可。"/>
+      </View>
     </View>
   );
 }
@@ -59,12 +75,14 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: space.s3,
     paddingHorizontal: space.s4, paddingVertical: space.s2,
   },
-  pick: { flexGrow: 1, flexShrink: 1, gap: 2 },
-  host: { color: colors.textPrimary, fontSize: fontSize.body },
-  state: { color: colors.textMuted, fontSize: fontSize.xs },
-  stateActive: { color: colors.textPrimary, fontWeight: '600' },
+  pick: { flex:1, minHeight:44, flexDirection:'row',alignItems:'center',gap:space.s2,borderRadius:radius.lg },
+  pressed:{opacity:0.55},
+  action:{flexDirection:'row',alignItems:'center',gap:4,paddingHorizontal:space.s2,minHeight:34},
+  switch:{backgroundColor:colors.successSoft,borderRadius:radius.lg},
+  switchText:{color:colors.accent,fontWeight:'600'},
+  host: { flex:1,color: colors.textPrimary, fontSize: fontSize.body },
+  state: { color: colors.textSecondary, fontSize: fontSize.sm },
   remove: { color: colors.danger, fontSize: fontSize.sm },
-  addRow: { minHeight: 52, justifyContent: 'center', gap: 4, paddingHorizontal: space.s4, paddingVertical: space.s3 },
-  addHint: { color: colors.textMuted, fontSize: fontSize.xs },
+  addRow: { flex:1,minHeight:44,flexDirection:'row',alignItems:'center',gap:space.s2 },
   add: { color: colors.accent, fontSize: fontSize.body, fontWeight: '600' },
 });

@@ -58,7 +58,7 @@ export type MiBoEventHandlers = {
 };
 
 /** 重连退避：主机不在当前网络（换了 Wi-Fi、蜂窝、离家）时，别每 2.5 秒去撞一次 12 秒超时。 */
-const RECONNECT_DELAYS_MS = [2_500, 5_000, 10_000, 30_000];
+const RECONNECT_DELAYS_MS = [0, 1_000, 2_500, 5_000, 10_000];
 
 /**
  * 一台已配对 MiBo 主机的协议客户端。
@@ -75,6 +75,7 @@ export class MiBoLink {
   /** 设备完全断网时为 true：只停重连排程，连接本身仍由对端 close / 网络失败来结束。 */
   private suspended = false;
   private attempt = 0;
+  private checking = false;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private open: (() => void) | undefined;
 
@@ -164,9 +165,17 @@ export class MiBoLink {
     if (maintenance && enabled !== undefined && typeof enabled !== 'boolean') throw new Error('后台个性化开关无效');
     const payload = maintenance ? maintenancePatch(typeof enabled === 'boolean' ? enabled : undefined) : { method, args };
     const target=this.route ? await this.route.resolve() : this.link;
+    const body=JSON.stringify(payload);
     const response = await MiBoLinkNative.request(target.url + (maintenance ? '/config' : '/chat'), 'POST',
       { ...this.headers(), 'content-type': 'application/json' },
-      JSON.stringify(payload), target.fingerprint, timeoutMs);
+      body, target.fingerprint, timeoutMs).catch(error=>{
+        // Confirm a transport outage with one shared read. Never replay the POST.
+        if (!this.checking && !this.stopped && !this.suspended && this.route?.cached===target) {
+          this.checking=true;
+          void this.status(true).catch(()=>{}).finally(()=>{this.checking=false;});
+        }
+        throw error;
+      });
     if (response.status >= 300 && response.status < 400) throw new MiBoError('MiBo 连接地址发生重定向，请核对主机地址', response.status);
     return parseResult(response.status, response.body) as T;
   }

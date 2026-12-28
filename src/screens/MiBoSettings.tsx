@@ -23,7 +23,7 @@ import { useTheme, useThemedStyles } from '../theme/theme-context';
 import MiBoLinkNative from '../../modules/mibo-link';
 import Recorder from '../../modules/voice-recorder';
 import { identityEdit, mayEditHostRole, mayEditHostSettings, roleEdit } from '../mibo/settings-edit';
-import { MiBoHosts } from './MiBoHosts';
+import { MiBoHosts, MiBoHelp } from './MiBoHosts';
 import { MiBoLocalVoiceSettings } from './MiBoLocalVoiceSettings';
 import { MiBoHostWebSettings } from './MiBoHostWebSettings';
 import { modelKeyChange, type HostModelProviders } from '../mibo/host-model-settings';
@@ -419,12 +419,11 @@ function BackgroundNotifications({ host, requirePermission }: {
       ? '' : STATUS[listener.state] ?? listener.state;
   return <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
     <View style={styles.row}>
-      <Text style={styles.rowLabel}>后台接收消息</Text>
+      <View style={{flexDirection:'row',alignItems:'center',flexShrink:1}}><Text style={styles.rowLabel}>后台接收消息</Text><MiBoHelp title="后台接收消息" detail={MESSAGE_NOTIFICATION_DESCRIPTION}/></View>
       <Switch accessibilityLabel="后台接收消息" value={!!listener.instanceId}
         disabled={busy || (!host && !listener.instanceId)}
         onValueChange={next => void run(next ? 'enable' : 'disable')} />
     </View>
-    <Text style={styles.settingsHint}>{MESSAGE_NOTIFICATION_DESCRIPTION}</Text>
     {!!status && <Text style={styles.settingsHint}>{uiCopy(status)}</Text>}
     {same && listener.state === 'paused' && <View style={styles.editor}>
       <Button compact secondary disabled={busy} label="重新连接" onPress={() => void run('enable')} />
@@ -460,11 +459,10 @@ function BackgroundCalls({ requirePermission }: { requirePermission: () => Promi
   };
   return <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
     <View style={styles.row}>
-      <Text style={styles.rowLabel}>后台通话</Text>
+      <View style={{flexDirection:'row',alignItems:'center',flexShrink:1}}><Text style={styles.rowLabel}>后台通话</Text><MiBoHelp title="后台通话" detail="锁屏或切到其他应用时，也能继续通话"/></View>
       <Switch accessibilityLabel="后台通话" value={enabled === true}
         disabled={busy || enabled === undefined} onValueChange={next => void change(next)} />
     </View>
-    <Text style={styles.settingsHint}>锁屏或切到其他应用时，也能继续通话</Text>
     {!!hint && <Text accessibilityLiveRegion="polite" style={styles.settingsHint}>{uiCopy(hint)}</Text>}
   </Glass>;
 }
