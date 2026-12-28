@@ -10,6 +10,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -389,6 +390,10 @@ internal fun pinnedMiBoClient(fingerprint: String, notification: Boolean = false
     val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(trust), SecureRandom()) }
     val builder = OkHttpClient.Builder()
       .sslSocketFactory(context.socketFactory, trust)
+      // MiBo's HTTP edge advertises a 5 s idle timeout. Retire idle sockets
+      // before that deadline even if the tunnel has not forwarded the FIN yet.
+      // This does not expire active requests or upgraded WebSockets.
+      .connectionPool(ConnectionPool(5, 3, TimeUnit.SECONDS))
       .connectTimeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
       // HTTP 请求各自设置总时限，前台事件通道另设握手时限和心跳。
       .readTimeout(0, TimeUnit.MILLISECONDS)
