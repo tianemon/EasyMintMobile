@@ -39,7 +39,7 @@ type MiBoComposerProps = {
   sendDisabled?: boolean;
   /** 主机侧草稿附件（`view.draftAttachments`）：发送时跟着这条消息一起走 */
   attachments?: MintBotAttachment[];
-  /** 选图片 / 选文档；没传就不显示「+」（离线时也不给） */
+  /** 附件入口固定占位，未连接或缺少选择器时禁用。 */
   onAddImage?: () => void;
   onAddFile?: () => void;
   onRemoveAttachment?: (id: string) => void;
@@ -114,6 +114,9 @@ export function MiBoComposer({
   const stopping = action === 'stop';
   const inert = action === 'disabled';
   const canAttach = !!onAddImage && !!onAddFile && !sendDisabled;
+  useEffect(() => {
+    if (!canAttach) setMenuOpen(false);
+  }, [canAttach]);
   const pick = (action?: () => void) => { setMenuOpen(false); action?.(); };
   return (
     <View style={styles.wrap}>
@@ -148,15 +151,14 @@ export function MiBoComposer({
         }}>
           <Glass variant="liquid" blur composerOptics composerCastShade blurTarget={blurTarget} radius={COMPOSER_RADIUS} intensity={8}
             sheen={false} elevated={false} fill={colors.liquidClearFill} style={StyleSheet.absoluteFill} />
-          {canAttach && (
-            <Pressable accessibilityLabel="添加附件" accessibilityState={{ expanded: menuOpen }} hitSlop={composerHitSlop.add}
-              style={({ pressed }) => [styles.add, pressed && commonStyles.dim]} onPress={() => setMenuOpen((open) => !open)}>
-              <PlusIcon size={16} color={colors.textSecondary} />
-            </Pressable>
-          )}
+          <Pressable accessibilityRole="button" accessibilityLabel="添加附件" disabled={!canAttach}
+            accessibilityState={{ disabled: !canAttach, expanded: canAttach && menuOpen }} hitSlop={composerHitSlop.add}
+            style={({ pressed }) => [styles.add, pressed && commonStyles.dim]} onPress={() => setMenuOpen((open) => !open)}>
+            <PlusIcon size={16} color={canAttach ? colors.textSecondary : colors.textMuted} />
+          </Pressable>
           {voice === 'recording' ? <DictationWave /> : <TextInput ref={inputRef} editable={!uploadingPaste} value={draft} onChangeText={onDraftChange}
             selection={selection} onSelectionChange={onSelectionChange}
-            placeholder={busy && supportsContinuousChat !== true ? '输入以引导当前回复…' : '给 MiBo 发送消息…'}
+            placeholder={busy && supportsContinuousChat !== true ? '输入以引导当前回复...' : '给 MiBo 发送消息...'}
             placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode}
             // 触屏键盘的回车用于换行，发送用右侧按钮；桌面 textarea 仍保留 Enter / Shift+Enter。
             multiline submitBehavior="newline" scrollEnabled={contentHeight > MAX_INPUT_HEIGHT}

@@ -50,3 +50,26 @@ test('MiBo selects XLSX including generic MIME without relaxing limits on other 
   assert.throws(() => attachmentFormat('macro.xlsm', mime, 'file'));
   assert.throws(() => attachmentFormat('report.xlsx', mime, 'image'));
 });
+
+test('MiBo keeps the add button and input position through disconnect and reconnect', async () => {
+  const { component, nodes } = await import('./composer-fixture.mjs');
+  const render = component('components/MiBoComposer', 'MiBoComposer', {
+    overrides: { '../mibo/chat-outbox': { miboComposerAction: () => 'disabled' } },
+  });
+  const props = { draft: '', busy: false, onAddImage() {}, onAddFile() {} };
+  const row = sendDisabled => {
+    const tree = nodes(render({ ...props, sendDisabled }));
+    const add = tree.find(n => n.props.accessibilityLabel === '添加附件');
+    const input = tree.find(n => n.props.placeholder === '给 MiBo 发送消息...');
+    assert(add && input);
+    assert.equal(add.props.disabled, sendDisabled);
+    const siblings = tree.find(n => Array.isArray(n.props.children) && n.props.children.includes(input)).props.children;
+    assert.equal(siblings[siblings.indexOf(input) - 1], add);
+    return add.props;
+  };
+  assert.equal(row(true).accessibilityState.expanded, false);
+  row(false).onPress();
+  assert.equal(row(false).accessibilityState.expanded, true);
+  row(true);
+  assert.equal(row(false).accessibilityState.expanded, false);
+});
