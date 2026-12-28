@@ -17,7 +17,7 @@ import type { GestureResponderEvent, ListRenderItemInfo } from 'react-native';
 import { Fragment } from "react";
 import { PackageButton } from "./MiBoPackageHost";
 import { QuoteMessageAction, ReactionMessageAction, type MessageMenuPoint } from '../components/MiBoMessageActions';
-import { MessageWindow } from '../components/markdown/MessageWindow';
+import { MiBoBody } from '../components/markdown/MessageWindow';
 import { MarkdownView } from '../components/markdown/MarkdownView';
 import { MiBoChatAvatar } from '../components/MiBoChatAvatar';
 import type { MintBotStyle } from '../mibo/types';
@@ -314,12 +314,10 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
             {!!message.reaction && <View pointerEvents="none" style={[styles.reactionBadge, styles.userBubbleBadge]}>
               <Text allowFontScaling={false} accessibilityLabel={name + ' 的表情：' + message.reaction} style={styles.reactionGlyph}>{message.reaction}</Text>
             </View>}
-            <MessageWindow gap={4}>
-              {quote}
-              {!!message.text && <MarkdownView variant="mibo" text={message.text} user />}
-              {files.map(file => renderFile(file))}
-              {!!message.issue && <Text style={styles.issue}>{message.issue}</Text>}
-            </MessageWindow>
+            {quote}
+            {!!message.text && <MiBoBody.Provider value><MarkdownView variant="mibo" text={message.text} user /></MiBoBody.Provider>}
+            {files.map(file => renderFile(file))}
+            {!!message.issue && <Text style={styles.issue}>{message.issue}</Text>}
           </Pressable>
         )}
         {read && <Text style={styles.readReceipt}>已读</Text>}
@@ -338,13 +336,11 @@ const MiBoMessageRow = memo(function MiBoMessageRow({ targets, onPreview, messag
         {!!message.userReaction && <View pointerEvents="none" style={[styles.reactionBadge, styles.assistantBubbleBadge]}>
           <Text allowFontScaling={false} accessibilityLabel={'你的表情：' + message.userReaction} style={styles.reactionGlyph}>{message.userReaction}</Text>
         </View>}
-        <MessageWindow gap={4}>
-          {quote}
-          {!!message.text && <MarkdownView variant="mibo" text={message.text} />}
-          {!!target && !!onOpenChannel && <Button compact secondary label={target.clear ? '核对记录清除范围' : '打开连接设置'}
-            onPress={() => onOpenChannel(target)} />}
-          {files.map(file => renderFile(file))}
-        </MessageWindow>
+        {quote}
+        {!!message.text && <MiBoBody.Provider value><MarkdownView variant="mibo" text={message.text} /></MiBoBody.Provider>}
+        {!!target && !!onOpenChannel && <Button compact secondary label={target.clear ? '核对记录清除范围' : '打开连接设置'}
+          onPress={() => onOpenChannel(target)} />}
+        {files.map(file => renderFile(file))}
       </View>}
       {renderPhotos(false, message.userReaction)}
       {(!!message.text || canQuote || !!onReact) && (

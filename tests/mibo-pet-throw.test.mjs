@@ -190,7 +190,7 @@ test('MiBo photo rows stay outside text scroll windows and photo-only replies ha
       useMemo: fn => fn(), useEffect() {}, useImperativeHandle() {} },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { Pressable: 'pressable', FlatList: 'list' },
-    '../components/markdown/MessageWindow': {MessageWindow:'window'},
+    '../components/markdown/MessageWindow': {MiBoBody:{Provider:'window'}},
     '../mibo/host-connections': {connectionTarget:()=>null},
     '../mibo/voice-cards': { voiceTimeline: messages => messages.map(message => ({ message })) },
     '../theme/theme-context': { useThemedStyles: () => ({}), useTheme: () => ({ colors: {} }) },

@@ -9,7 +9,7 @@ function renderModule(name, state, extra = {}) {
   const jsx = (type, props) => ({ type, props });
   const deps = {
     react: { createContext: () => ({ Provider: 'provider' }), useState: () => [state.value, v => state.value = v],
-      memo: fn => fn, useRef: () => ({}), useCallback: fn => fn, useContext: () => state.mibo, useEffect() {} },
+      memo: fn => fn, useMemo: fn => fn(), useRef: () => ({}), useCallback: fn => fn, useContext: () => state.mibo, useEffect() {} },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { ScrollView:'scroll', View:'view', useWindowDimensions: () => state,
       StyleSheet: { create: s => s }, Platform: { select: () => 'mono' } },
@@ -57,4 +57,31 @@ test('only embedded MiBo code over twenty lines adds vertical scrolling while pr
   assert.equal(long.props.children.props.children.props.children.split('\n').length,21);
   state.mibo=false;
   assert.equal(code(21).props.horizontal,true);
+});
+
+test('long prose cannot swallow later Markdown blocks in a MiBo bubble', async () => {
+  const parser = await import('../src/components/markdown/parse.ts');
+  const state = {mibo:true};
+  const { MarkdownView } = renderModule('MarkdownView', state, {
+    './MessageWindow':{MessageWindow:'window',MiBoBody:{}},
+    './CodeBlock':{CodeBlock:'code'},
+    './Formula':{UserInk:{Provider:'ink'}},
+    './inline':{InlineTokens:'inline'},
+    './parse':parser,
+    '../../theme/tokens':{chatParagraph:{fontSize:14,lineHeight:22},miboChatParagraph:{fontSize:15,lineHeight:23},
+      fontSize:{},space:{s1:4,s2:8,s3:12},radius:{}},
+    '../../theme/theme-context':{useTheme:()=>({colors:{}}),useThemedStyles:fn=>fn({})},
+  });
+  const text = ['正文\n'.repeat(35), '第二段', '~~~md\n'+'A\n'.repeat(30)+'~~~', '说明',
+    '> 引用', '后文', '~~~js\nB\n~~~', '结尾'].join('\n\n');
+  const flow = node => Array.isArray(node) ? node.flatMap(flow)
+    : typeof node?.type === 'function' ? flow(node.type(node.props))
+    : ['code','window'].includes(node?.type) ? [node] : node?.props ? flow(node.props.children) : [];
+  for (const user of [false,true]) {
+    const sections = flow(MarkdownView({variant:'mibo',user,text}));
+    assert.deepEqual(Array.from(sections,n=>n.type),['window','code','window','window','window','code','window']);
+    assert.equal(sections[0].props.children.length,2);
+    assert.equal(sections[1].props.code.split('\n').length,30);
+    assert.equal(sections[5].props.code,'B');
+  }
 });

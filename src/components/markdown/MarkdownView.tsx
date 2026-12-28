@@ -56,7 +56,8 @@ const MarkdownSegment = memo(function MarkdownSegment({ markdown, fade, trim, va
   const userInk = useContext(UserInk);
   const styles = useThemedStyles(userInk ? (variant === 'mibo' ? makeMiBoUserStyles : makeUserStyles) : (variant === 'mibo' ? makeMiBoStyles : makeStyles));
   const blocks = useMemo(() => lexMarkdown(markdown).filter(isVisible), [markdown]);
-  return <>{renderBlocks(styles, blocks, fade, false, trim)}</>;
+  const independent = useContext(MiBoBody);
+  return <>{independent ? renderSections(styles, blocks, fade) : renderBlocks(styles, blocks, fade, false, trim)}</>;
 });
 
 function buildRows(text: string, fadeTail: boolean): Row[] {
@@ -98,8 +99,31 @@ function renderBlocks(styles: MarkdownStyles, tokens: Token[], fade: boolean, qu
   return tokens.map((token, index) => renderBlock(styles, token, index, fade && index === last, quote, trim && index === last));
 }
 
-function QuoteBody({ children }: { children: ReactNode }) {
-  return useContext(MiBoBody) ? <MessageWindow>{children}</MessageWindow> : <>{children}</>;
+// Keep each continuous run of prose together. Fenced blocks are already
+// separate rows. Quotes and indented code must also sit outside prose scrolling.
+function renderSections(styles: MarkdownStyles, tokens: Token[], fade: boolean, quote = false): ReactNode[] {
+  const sections: ReactNode[] = [];
+  let start = 0;
+  function flush(end: number) {
+    if (start === end) return;
+    sections.push(<MessageWindow key={'prose-' + start}>
+      {renderBlocks(styles, tokens.slice(start, end), fade && end === tokens.length, quote, true)}
+    </MessageWindow>);
+  }
+  tokens.forEach((token, index) => {
+    if (token.type !== 'code' && token.type !== 'blockquote') return;
+    flush(index);
+    if (token.type === 'blockquote') {
+      sections.push(<View key={index} style={styles.quote}>
+        {renderSections(styles, blockTokens(token).filter(isVisible), fade && index === tokens.length - 1, true)}
+      </View>);
+    } else {
+      sections.push(renderBlock(styles, token, index, false, quote, index === tokens.length - 1));
+    }
+    start = index + 1;
+  });
+  flush(tokens.length);
+  return sections;
 }
 
 function renderBlock(styles: MarkdownStyles, token: Token, key: number, fade: boolean, quote: boolean, last: boolean): ReactNode {
@@ -121,7 +145,7 @@ function renderBlock(styles: MarkdownStyles, token: Token, key: number, fade: bo
       // 围栏代码块在 parse.ts 已摘成独立 Row；这里只会遇到缩进代码块（无语言标识）
       return <CodeBlock key={key} language={languageLabel(token.lang)} code={trimCodeBody(token.text)} />;
     case 'blockquote':
-      return <View key={key} style={styles.quote}><QuoteBody>{renderBlocks(styles, blockTokens(token).filter(isVisible), fade, true)}</QuoteBody></View>;
+      return <View key={key} style={styles.quote}>{renderBlocks(styles, blockTokens(token).filter(isVisible), fade, true)}</View>;
     case 'list':
       return <View key={key} style={styles.list}>{renderListItems(styles, token as Tokens.List, fade, quote)}</View>;
     case 'table':
