@@ -66,6 +66,36 @@ const NOTICES: Partial<Record<MiBoPhase, string>> = {
   revoked: '这台手机已从主机移除，无法发送',
 };
 
+// A retry can alternate between connecting and offline. Only a new foreground
+// interval, a different pairing or leaving both states starts a fresh wait.
+function useConnectionNoticeReady(waiting: boolean, host?: string, device?: string) {
+  const [elapsed, setElapsed] = useState(false);
+  useLayoutEffect(() => {
+    setElapsed(false);
+    if (!waiting) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let foreground = false;
+    const update = (state: typeof AppState.currentState) => {
+      const active = state === 'active';
+      if (foreground === active) return;
+      foreground = active;
+      clearTimeout(timer);
+      setElapsed(false);
+      if (active) timer = setTimeout(() => {
+        if (foreground && AppState.currentState === 'active') setElapsed(true);
+      }, 10_000);
+    };
+    const subscription = AppState.addEventListener('change', update);
+    update(AppState.currentState);
+    return () => {
+      foreground = false;
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [waiting, host, device]);
+  return waiting && elapsed;
+}
+
 type MiBoScreenProps = {
   mibo: ReturnType<typeof useMiBo>;
   /** 去扫码（MiBo 码只带电脑地址，连接信息由电脑确认后下发） */
@@ -117,6 +147,10 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
   const chatActive = segment === 'chat' && !page.displayed && !coveredBySettings && !pluginOpen;
   const [olderViewFor, setOlderViewFor] = useState<string>();
   const instanceId = mibo.active?.instanceId;
+  const reconnecting = mibo.phase === 'connecting' || mibo.phase === 'offline';
+  const connectionNoticeReady = useConnectionNoticeReady(
+    reconnecting && !coveredBySettings && !pluginOpen, instanceId, mibo.active?.deviceId,
+  );
   const phoneRpc=useCallback(<T,>(method:string,args:unknown[]=[],timeoutMs?:number)=>mibo.rpcForHost<T>(instanceId,method,args,timeoutMs),[instanceId,mibo.rpcForHost]);
   const voiceCardsRpc = useCallback(<T,>(method: string, args?: unknown[]) =>
     chatActive ? phoneRpc<T>(method, args) : undefined, [chatActive, phoneRpc]);
@@ -392,7 +426,8 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
   const recoveryNotice=mibo.recovery?.workerState==='stopped'?'MiBo 服务未运行':
     mibo.recovery?.workerState==='failed'?'MiBo 服务未能启动':
     mibo.recovery?.workerState==='starting'?'MiBo 正在启动':undefined;
-  const notice = temporaryNotice || recoveryNotice || (NOTICES[mibo.phase] ?? mibo.view?.inputError);
+  const notice = temporaryNotice || (reconnecting && !connectionNoticeReady
+    ? undefined : recoveryNotice || (NOTICES[mibo.phase] ?? mibo.view?.inputError));
   const action = temporaryNotice ? undefined
     : mibo.phase === 'offline' && mibo.recovery?.canRestart && onOpenMiBoSettings
       ? {label:'打开主机设置',onPress:onOpenMiBoSettings}

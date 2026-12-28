@@ -16,6 +16,7 @@ function mount(reduced = false) {
       pending.push(() => { old?.cleanup?.(); slots[index] = { deps, cleanup:run() }; });
     }
   };
+  const listeners = new Set();
   const rn = {
     Animated:{ View:'animated', Value:class {
       setValue(v) { this.value = v; }
@@ -24,7 +25,10 @@ function mount(reduced = false) {
       start:done => motions.push({ ...config, finish:() => done({finished:true}) }), stop() {},
     })},
     Easing:{ out:x => x, in:x => x }, StyleSheet:{ create:x=>x },
-    Platform:{OS:'android'}, Keyboard:{dismiss(){}}, AppState:{ addEventListener:()=>({ remove(){} }) },
+    Platform:{OS:'android'}, Keyboard:{dismiss(){}}, AppState:{
+      currentState:'active',
+      addEventListener:(_,fn)=>{ listeners.add(fn);return {remove:()=>listeners.delete(fn)}; },
+    },
   };
   const deps = {
     react:{ memo:f=>f, useMemo:f=>f(), useCallback:f=>f, useLayoutEffect:effect, useEffect:effect,
@@ -52,7 +56,7 @@ function mount(reduced = false) {
     const source=readFileSync(new URL('../src/screens/'+file,import.meta.url),'utf8');
     const js=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
     const exports={};
-    vm.runInNewContext(js,{exports,require:name=>deps[name]??{}});
+    vm.runInNewContext(js,{exports,setTimeout,clearTimeout,require:name=>deps[name]??{}});
     return exports;
   }
   deps['../components/panelMotion']=load('../components/panelMotion.ts');
@@ -73,10 +77,14 @@ function mount(reduced = false) {
     const find=type=>nodes.find(n=>n.type===type);
     const header=find('call').render();
     const panel=nodes.find(n=>n.type==='animated'&&n.style?.[2]?.transformOrigin);
-    return { find, panel, more:children(header.right).find(n=>n.type==='more'),
+    return { find, panel, notice:nodes.find(n=>n.type?.name==='MiBoNotice'), more:children(header.right).find(n=>n.type==='more'),
       press:label=>children(header.left).find(n=>n.label===label).onPress() };
   }
-  return { render, motions, back:()=>back(), reads:()=>reads, mibo };
+  const appState = value => {
+    rn.AppState.currentState=value;
+    for(const listener of listeners) listener(value);
+  };
+  return { render, motions, back:()=>back(), reads:()=>reads, mibo, props, appState };
 }
 
 test('the hub replaces the chat menu and the note source can return to its todo list',()=>{
@@ -150,4 +158,73 @@ test('late completion of an interrupted entrance cannot hide the composer after 
   app.motions[1].finish();
   app.motions[0].finish();
   assert.equal(app.render().find('composer').draft,'未发送');
+});
+
+
+test('MiBo waits ten visible foreground seconds across attempts and resets after background or recovery', t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {mibo,render,appState,props}=mount();
+  const notice=()=>render().notice;
+  mibo.phase='connecting';
+  assert.equal(notice(),undefined);
+  t.mock.timers.tick(6000);
+  appState('background');
+  mibo.phase='offline';
+  assert.equal(notice(),undefined);
+  t.mock.timers.tick(60000);
+  appState('active');
+  t.mock.timers.tick(5000);
+  mibo.phase='connecting';
+  assert.equal(notice(),undefined);
+  appState('active');
+  t.mock.timers.tick(4999);
+  mibo.phase='offline';
+  assert.equal(notice(),undefined);
+  t.mock.timers.tick(1);
+  assert.equal(notice().action.label,'重试');
+  appState('background');
+  appState('active');
+  assert.equal(notice(),undefined);
+  t.mock.timers.tick(9999);
+  mibo.phase='connected';
+  assert.equal(notice(),undefined);
+  t.mock.timers.tick(10000);
+  mibo.phase='connecting';
+  assert.equal(notice(),undefined);
+  t.mock.timers.tick(10000);
+  assert.match(notice().text,/正在连接/);
+  mibo.active.instanceId='two';
+  assert.equal(notice(),undefined);
+  props.coveredBySettings=true;
+  assert.equal(notice(),undefined);
+  t.mock.timers.tick(12000);
+  props.coveredBySettings=false;
+  assert.equal(notice(),undefined);
+  t.mock.timers.tick(10000);
+  assert.match(notice().text,/正在连接/);
+  mibo.phase='connected';
+  assert.equal(notice(),undefined);
+});
+
+test('reconnect delay only filters connection feedback, preserving explicit errors and recovery actions',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {mibo,render,props}=mount();
+  mibo.phase='offline';
+  props.onOpenMiBoSettings=()=>{};
+  mibo.recovery={workerState:'starting',canRestart:true};
+  assert.equal(render().notice,undefined);
+  mibo.actionError='发送失败';
+  assert.equal(render().notice.text,'发送失败');
+  mibo.actionError='';
+  t.mock.timers.tick(10000);
+  assert.equal(render().notice.action.label,'打开主机设置');
+  mibo.phase='connected';
+  mibo.recovery=undefined;
+  assert.equal(render().notice,undefined);
+  mibo.phase='offline';
+  assert.equal(render().notice,undefined);
+  mibo.phase='revoked';
+  assert.equal(render().notice.action.label,'重新配对');
+  mibo.phase='needs-model';
+  assert.match(render().notice.text,/模型/);
 });
