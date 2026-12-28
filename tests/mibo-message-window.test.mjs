@@ -90,29 +90,38 @@ test('one shared prose viewport keeps all Markdown blocks in original order', as
   }
 });
 
-test('only the first block beginning before the cutoff gets extra space', () => {
+test('only the block straddling the original cutoff extends the viewport', () => {
   const {messageLimit} = renderModule('MessageWindow',{});
-  assert.equal(messageLimit(460),460);
-  assert.equal(messageLimit(460,{y:437,height:380}),840);
-  assert.equal(messageLimit(460,{y:460,height:380}),460);
-  assert.equal(messageLimit(460,{y:525,height:380}),460);
-  assert.equal(messageLimit(460,{y:92,height:380},{y:541,height:300}),541);
-  assert.equal(messageLimit(460,{y:92,height:380},{y:900,height:300}),840);
+  const limit = (...blocks) => messageLimit(460,blocks.map((_,i)=>i),blocks);
+  assert.equal(limit(),460);
+  assert.equal(limit({y:437,height:380}),817);
+  assert.equal(limit({y:460,height:380}),460);
+  assert.equal(limit({y:80,height:380}),460);
+  assert.equal(limit({y:30,height:100},{y:200,height:80}),460);
+  assert.equal(limit({y:30,height:100},{y:240,height:300},{y:540,height:200}),540);
+  assert.equal(limit({y:30,height:100},{y:240,height:50},{y:441,height:300}),741);
 });
 
-test('multiple blocks share one scroll including when their layout arrives out of order', () => {
+test('later blocks remain visible in short messages and respond to reflow in long ones', () => {
   const state={width:390,fontScale:1};
   const {MessageWindow}=renderModule('MessageWindow',state);
-  const render=()=>MessageWindow({children:['before','code','between','quote','after'],markers:[1,3]});
+  const render=()=>MessageWindow({children:['before','code','between','quote','next','code','after'],markers:[1,3,5]});
   const body=render();
   const event=(y,height)=>({nativeEvent:{layout:{y,height,width:260}}});
-  body.props.children[3].props.onLayout(event(641,300));
+  const blocks=body.props.children;
+  blocks[3].props.onLayout(event(180,80));
+  body.props.onLayout(event(0,420));
+  blocks[1].props.onLayout(event(40,90));
+  blocks[5].props.onLayout(event(280,90));
+  assert.equal(render().type,'view');
   body.props.onLayout(event(0,1200));
-  body.props.children[1].props.onLayout(event(92,380));
+  blocks[5].props.onLayout(event(410,300));
   const viewport=render();
   assert.equal(viewport.type,'scroll');
-  assert.equal(viewport.props.style.maxHeight,641);
+  assert.equal(viewport.props.style.maxHeight,710);
   assert.equal(viewport.props.children.props.children.at(-1),'after');
-  viewport.props.children.props.children[1].props.onLayout(event(500,380));
+  blocks[5].props.onLayout(event(510,300));
   assert.equal(render().props.style.maxHeight,460);
+  blocks[3].props.onLayout(event(200,300));
+  assert.equal(render().props.style.maxHeight,500);
 });

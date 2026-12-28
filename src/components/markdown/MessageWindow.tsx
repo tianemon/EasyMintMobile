@@ -6,20 +6,23 @@ export const MiBoBody = createContext(false);
 export const visibleLines = 20;
 
 type Frame = { height: number; width: number; y: number };
-type Measurements = { body?: Frame; first?: Frame; second?: Frame; screen: number; scale: number };
+type Measurements = { body?: Frame; [index: number]: Frame; screen: number; scale: number };
 
-// Only the first block can extend the initial viewport. Stop before the next
-// block instead of exposing a clipped strip of it. All parts stay mounted.
-export function messageLimit(base: number, first?: Frame, second?: Frame) {
-  if (!first || first.y >= base) return base;
-  return Math.min(base + first.height, second?.y ?? Infinity);
+// The cutoff stays anchored to the original 20 lines. Never let one extended
+// viewport pull another block into the allowance.
+export function messageLimit(base: number, markers: readonly number[] = [], frames?: Partial<Record<number, Frame>>) {
+  for (const index of markers) {
+    const block = frames?.[index];
+    if (block && block.y < base && block.y + block.height > base) return block.y + block.height;
+  }
+  return base;
 }
 
 export function MessageWindow({ children, markers }: { children: ReactNode; markers?: number[] }) {
   const { fontScale, width } = useWindowDimensions();
   const base = Math.ceil(miboChatParagraph.lineHeight * fontScale * visibleLines);
   const [frame, setFrame] = useState<Measurements>();
-  const measure = (part: 'body' | 'first' | 'second') => ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+  const measure = (part: 'body' | number) => ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
     if (!markers?.length && !frame && layout.height <= base + 1) return;
     setFrame(old => {
       const prev = old?.[part];
@@ -28,11 +31,12 @@ export function MessageWindow({ children, markers }: { children: ReactNode; mark
       return { ...old, screen: width, scale: fontScale, [part]: layout };
     });
   };
-  const limit = messageLimit(base, frame?.first, frame?.second);
+  const limit = messageLimit(base, markers, frame);
+  const blocks = new Set(markers);
   const body = <View onLayout={measure('body')} style={{ flexShrink: 0 }}>
     {markers?.length && Array.isArray(children) ? children.map((child, index) => {
-      if (index !== markers[0] && index !== markers[1]) return child;
-      return <View key={'block-' + index} onLayout={measure(index === markers[0] ? 'first' : 'second')}>{child}</View>;
+      if (!blocks.has(index)) return child;
+      return <View key={'block-' + index} onLayout={measure(index)}>{child}</View>;
     }) : children}
   </View>;
   // Resolve the shrink-wrapped bubble width before mounting a vertical scroller.

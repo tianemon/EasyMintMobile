@@ -125,7 +125,7 @@ function MiBoMarkdown({ rows, user }: { rows: Row[]; user?: boolean }) {
     return renderBlock(styles, part, index, false, false, last || beforeBlock);
   });
   return <UserInk.Provider value={user ? colors.miboUserBubbleText : undefined}>
-    <MessageWindow key={markers.slice(0, 2).join('-')} markers={markers}>{content}</MessageWindow>
+    <MessageWindow key={markers.join('-')} markers={markers}>{content}</MessageWindow>
   </UserInk.Provider>;
 }
 
