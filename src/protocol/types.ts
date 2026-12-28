@@ -9,6 +9,7 @@ export type CommandName =
   | 'session.create'
   | 'session.snapshot'
   | 'session.generatedImages'
+  | 'session.card'
   | 'session.view'
   | 'session.send'
   | 'session.steer'
@@ -153,7 +154,7 @@ export interface BackgroundAgent {
 }
 
 export interface ModelCapabilities {
-  features?: { sessionView?: boolean; projectBrowse?: boolean; accountUsage?: boolean; promptOptimization?: boolean };
+  features?: { projectCards?: boolean; sessionView?: boolean; projectBrowse?: boolean; accountUsage?: boolean; promptOptimization?: boolean };
   currentProvider: string | null;
   providers: Array<{
     id: string;

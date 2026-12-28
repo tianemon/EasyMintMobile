@@ -1,3 +1,4 @@
+import { ProjectCards } from './ProjectCards';
 import { GeneratedImages } from './GeneratedImages';
 import { memo, useEffect, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -82,6 +83,7 @@ export const TurnRow = memo(function TurnRow({ turn, onInnerScrollGesture }: Tur
 
     {!foldable && pieces()}
 
+    <ProjectCards turn={turn} />
     <GeneratedImages turn={turn} />
     {turn.conclusion.length > 0 && <View style={styles.conclusion}>
       {turn.conclusion.map((item) => <View key={item.key} style={styles.agentBlock}>

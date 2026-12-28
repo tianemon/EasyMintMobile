@@ -37,6 +37,7 @@ function harness() {
     './icons': { ChevronIcon: 'Chevron', SpinIcon: 'Spin', ToolIcon: 'ToolIcon', iconSize: {} },
     './markdown/MarkdownView': { MarkdownView: 'MarkdownView' },
     './ToolCard': { ToolCard: 'ToolCard' },
+    './ProjectCards': { ProjectCards: 'ProjectCards' },
     './GeneratedImages': { GeneratedImages: () => null },
   };
   const exports = {};
@@ -186,4 +187,11 @@ test('historical completed replies reuse the same closed process disclosure for 
   assert.ok(render(recent).includes(secondThought));
   tap(recent, 1);
   assert.ok(!render(recent).includes(secondThought));
+});
+
+test('a stored project card is reachable without opening the folded process', () => {
+  const turn = view([{kind:'tool',id:'card',name:'render_ui',state:'done',output:'{}'}, {...prose,phase:'final_answer'}],'stop');
+  const cards = harness()(turn).filter(node => node.type === 'ProjectCards');
+  assert.equal(cards.length,1);
+  assert.equal(cards[0].props.turn,turn);
 });

@@ -382,7 +382,7 @@ export function useRemoteEvents(options: RemoteEventsOptions): void {
         }));
       } else if (type === 'user_message' && typeof data.text === 'string') {
         const details = object(data.details);
-        if (details.sourceDeviceId === deviceId) return;
+        if (details.sourceDeviceId === deviceId && details.cardSubmission !== true) return;
         const id = String(details.messageId ?? `user-${Date.now()}`);
         // 桌面端广播带 details.attachments（remote-command-router.ts:151 的 name/kind），
         // 之前只插 text → 别的终端发的附件在手机上一片空白。历史事件没有像素数据，退成占位卡。
