@@ -27,16 +27,19 @@ test('the address stays masked until explicitly revealed, and never triggers a r
     },
     setTimeout(fn,ms){timeout={fn,ms};},AppState:{addEventListener(_,fn){background=fn;}},
     View:'view',Text:'text',TextInput:'input',Pressable:'press',Eye:'eye',EyeOff:'eyeOff',Switch:'switch',
-    Button:'button',MiBoSettingLabel:'label',STYLE_LABELS:{maid:'女仆'},habitLabels:{},makeStyles:{},
+    Button:'button',MiBoSettingLabel:'label',habitLabels:{},makeStyles:{},
   });
   const rpc=async(_,method)=>{
     calls.push(method);return {settings:draft,bases:{},unavailable:[],revision:'one'};
   };
-  function render(){
+  function render(style='maid'){
     at=0;
-    return nodes(exports.InteractionPanel({style:'maid',rpc}));
+    return nodes(exports.InteractionPanel({style,rpc}));
   }
   render();await new Promise(resolve=>setImmediate(resolve));
+  for (const style of ['maid','teacher','catgirl-nap']) {
+    assert(render(style).some(n=>n.type==='text' && n.props.children==='个性人设'));
+  }
   const field=()=>render().find(n=>n.type==='input'&&n.props.accessibilityLabel==='私下的称呼').props;
   const reveal=()=>render().find(n=>n.props.accessibilityLabel==='显示称呼').props.onPress();
   assert.equal(field().secureTextEntry,true);

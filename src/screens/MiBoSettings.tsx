@@ -34,9 +34,6 @@ import { habitLabels, toggleHabit, editCharacter, maintenanceState, type Avatar,
 
 type MemoryDocument = { file: string; content: string; hash: string };
 
-const STYLE_LABELS: Record<MintBotProfile['style'], string> = {
-  maid: '女仆', energy: '活力', overtime: '加班', builder: '工匠', teacher: '老师', catgirl: '猫娘', 'catgirl-nap': '小憩',
-};
 const THINKING_LABELS: Record<string, string> = { off: '关闭', low: '轻度', medium: '中度', high: '深度' };
 
 type MiBoSettingsProps = {
@@ -569,7 +566,7 @@ function InteractionPanel({rpc,host,style,settingsRevision}:HostControls & {styl
         {reveal ? <EyeOff size={18} color={colors.textSecondary}/> : <Eye size={18} color={colors.textSecondary}/>}
       </Pressable>
     </View>
-    <Text style={styles.rowLabel}>{STYLE_LABELS[avatar]}的个性</Text>
+    <Text style={styles.rowLabel}>个性人设</Text>
     {saved.unavailable.includes(avatar)?<Text style={styles.error}>当前形象档案暂时无法读取</Text>:<>
       {character?.mode==='detailed'||character?.baseOnly&&character.description?
         <Text style={styles.subtitle}>{character.baseOnly?'已暂停手动定制':'详细定制'} · 请在电脑端编辑分项和模式</Text>:
