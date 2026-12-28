@@ -5,10 +5,13 @@ import { maintenancePatch } from './interaction';
 import { singleFlight } from './delivery-card';
 import MiBoLinkNative from '../../modules/mibo-link';
 import type { MiBoCredential } from './credential-store';
-import type { MiBoEvent, MiBoStatus, MiBoHostRecovery } from './types';
+import type { MiBoEvent, MiBoStatus, MiBoHostRecovery, MintBotView } from './types';
 import { MiBoError, normalizeMiBoUrl } from './url';
 
 export { MiBoError, normalizeMiBoUrl };
+
+// A transport failure is distinct from a rejection returned by the host.
+class InterruptedResponse extends Error {}
 
 function parseResult(status: number, body: string): unknown {
   let parsed: unknown;
@@ -184,11 +187,30 @@ export class MiBoLink {
           void this.status(true).catch(()=>{}).finally(()=>{this.checking=false;});
         }
         if (/unexpected end of stream|connection reset|broken pipe/i.test(String(error)))
-          throw new Error('连接中断，未收到主机回执');
+          throw new InterruptedResponse(method==='send'?'未确认送达':'连接中断，未收到主机回执');
         throw error;
       });
     if (response.status >= 300 && response.status < 400) throw new MiBoError('MiBo 连接地址发生重定向，请核对主机地址', response.status);
     return parseResult(response.status, response.body) as T;
+  }
+
+  // Only the chat outbox has a durable request ID and a conversation boundary.
+  // Verify the original host history first. Never replay a generic RPC.
+  async deliverChat(args:[Record<string,unknown>], current:()=>boolean) {
+    const {requestId,boundary}=args[0];
+    const generation=(boundary as {generation?:string}|undefined)?.generation;
+    const active=()=>!this.stopped && !this.suspended && current();
+    try {
+      return await this.rpc('send',args);
+    } catch (error) {
+      if (!(error instanceof InterruptedResponse) || !active() || !generation ||
+          typeof requestId!=='string' || !requestId) throw error;
+      const view=await this.rpc<MintBotView>('view',[80,true]).catch(()=>undefined);
+      if (!active() || view?.generation!==generation || !Array.isArray(view.messages)) throw error;
+      if (view.messages.some(m=>m.role==='user' && m.requestId===requestId)) return 'recorded';
+      if (view.supportsContinuousChat!==true || view.inputError) throw error;
+      return this.rpc('send',args);
+    }
   }
 
   async enablePet(generation:string, subscriptionId:string, play:(raw:unknown)=>Promise<boolean>) {

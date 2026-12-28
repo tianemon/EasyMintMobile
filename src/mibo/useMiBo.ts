@@ -409,9 +409,12 @@ export function useMiBo() {
 
   const delivery = useCallback((link: MiBoLink) => async (args: [Record<string,unknown>]) => {
     // Queued while another RPC was pending: never reroute to a replacement host/history.
-    if (linkRef.current !== link || currentOutbox.current !== outbox || phaseRef.current !== 'connected')
-      throw Error('未连接原对话');
-    try { return await link.rpc('send', args); }
+    const current=()=>linkRef.current===link && currentOutbox.current===outbox && phaseRef.current==='connected';
+    if (!current()) throw Error('未连接原对话');
+    try {
+      return await link.deliverChat(args,()=>current() &&
+        outbox.snapshot().some(row=>row.id===args[0].requestId && row.status==='pending'));
+    }
     finally { if (linkRef.current === link) void refreshView(); }
   }, [outbox,refreshView]);
 

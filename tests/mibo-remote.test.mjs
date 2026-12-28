@@ -300,3 +300,38 @@ test('settings recover an interrupted read once, and never replay a write',async
     assert.deepEqual(attempts,{profile:2,providers:2,'save-profile':1,send:1});
   }finally{stop();}
 });
+
+test('only a live chat can recover an interrupted acknowledgement, with the original ID and attachments',async()=>{
+  for(const scenario of ['missing','recorded','changed','switched','denied','unavailable','twice','legacy']){
+    const f=fixture(),link=f.open(),id=randomUUID(),sent=[];
+    const stop=link.subscribeEvents({onEvent:()=>{},onState:()=>{},onFailure:assert.fail});
+    try{
+      await tick();
+      let active=true,views=0;
+      const original=f.native.request;
+      f.native.request=async(...args)=>{
+        if(!args[0].endsWith('/chat'))return original(...args);
+        const {method,args:payload}=JSON.parse(args[3]);
+        if(method==='send'){
+          sent.push(payload[0]);
+          if(scenario==='denied')return {status:403,body:'{"error":"denied"}'};
+          if(sent.length===1||scenario==='twice')throw Error('unexpected end of stream on https://127.0.0.1:44473/...');
+          return {status:200,body:'{"result":"accepted"}'};
+        }
+        assert.equal(method,'view');views++;
+        if(scenario==='switched')active=false;
+        if(scenario==='unavailable')throw Error('offline');
+        const result={generation:scenario==='changed'?'new':'g',supportsContinuousChat:scenario!=='legacy',
+          messages:scenario==='recorded'?[{requestId:id,role:'user'}]:[]};
+        return {status:200,body:JSON.stringify({result})};
+      };
+      const input={requestId:id,text:'hello',attachmentIds:['file'],boundary:{generation:'g',sequence:4}};
+      const run=link.deliverChat([input],()=>active);
+      if(scenario==='missing')assert.equal(await run,'accepted');
+      else if(scenario==='recorded')assert.equal(await run,'recorded');
+      else await assert.rejects(run);
+      assert.equal(views,scenario==='denied'?0:1);
+      assert.deepEqual(sent,['missing','twice'].includes(scenario)?[input,input]:[input]);
+    }finally{stop();}
+  }
+});

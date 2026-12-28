@@ -76,3 +76,20 @@ test('quote is visible on the first queued frame, survives retry, and is replace
   box.reconcile(new Set(['reply']));
   assert.deepEqual(withPendingChatMessages([canonical],box.snapshot()),[canonical]);
 });
+
+test('a failed phone message stays between its original neighbours across later desktop and phone sends',async()=>{
+  const box=new ChatOutbox();
+  const old={...draft('old','失败消息'),timestamp:20};
+  await box.enqueue(old,async()=>{throw Error('未确认送达')});
+  const live=[
+    {ref:'desktop',role:'user',requestId:'d',timestamp:30},
+    {ref:'prior',role:'assistant',timestamp:10},
+  ];
+  await box.enqueue({...draft('new','新消息'),timestamp:40},async()=>'accepted');
+  const refs=()=>withPendingChatMessages(live,box.snapshot()).map(m=>m.ref);
+  assert.deepEqual(refs(),['pending:new','desktop','pending:old','prior']);
+  await box.retry('old',async()=>'recorded');
+  assert.deepEqual(refs(),['pending:new','desktop','pending:old','prior']);
+  live.unshift({ref:'delivered',role:'user',requestId:'old',timestamp:50});
+  assert.deepEqual(refs(),['delivered','pending:new','desktop','prior']);
+});

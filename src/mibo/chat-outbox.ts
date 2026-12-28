@@ -22,7 +22,9 @@ export function withPendingChatMessages(live: readonly MintBotChatMessage[], out
     ...(row.quote ? {quote:row.quote} : {}),
     ...(row.attachments.length ? {attachedFileNames:row.attachments.map(a => a.name)} : {}),
   }));
-  return [...pending, ...live];
+  // The list is inverted. A failed delivery retains its original timestamp,
+  // so subsequent desktop and mobile messages stay at the live end.
+  return pending.length ? [...pending, ...live].sort((a,b)=>b.timestamp-a.timestamp) : [...live];
 }
 
 export class ChatOutbox {

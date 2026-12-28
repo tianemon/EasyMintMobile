@@ -22,7 +22,7 @@ import { MarkdownView } from '../components/markdown/MarkdownView';
 import { MiBoChatAvatar } from '../components/MiBoChatAvatar';
 import type { MintBotStyle } from '../mibo/types';
 import { CheckIcon, CopyIcon } from '../components/icons';
-import { CornerDownRight } from 'lucide-react-native';
+import { CornerDownRight, RotateCw } from 'lucide-react-native';
 import type { MintBotChatMessage } from '../mibo/types';
 import type { ThemeColors } from '../theme/tokens';
 import { chatInset, fontSize, radius, space } from '../theme/tokens';
@@ -395,6 +395,7 @@ type MiBoChatProps = {
 /** MiBo 聊天视图：贴底的倒置列表。 */
 export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatingImage, messages, outgoing, onRetry, voiceCards, name, appearance, bottomInset, topInset, readReceiptIds, hasOlder, onLoadOlder, rpc, onReply, onUserMenu, onReact, supportsMessageReply, onOpenTopic, loadGenerated, onOpenDelivery, onSaveDelivery, onSaveImage, onOpenChannel, onPressAvatar, onAwayFromBottomChange, actionsRef }: MiBoChatProps) {
   const styles = useThemedStyles(makeStyles);
+  const {colors}=useTheme();
   const [imageOpen, setImageOpen] = useState(false);
   const targets = useMemo(fileTargets<ViewInstance>, []);
   const rows = useMemo(() => voiceTimeline(messages, voiceCards), [messages, voiceCards]);
@@ -445,8 +446,10 @@ export const MiBoChat = memo(function MiBoChat({ watchThrows, working, generatin
           const local = outgoing.find(r => r.id === item.requestId);
           if (local?.status === 'pending') return <SendingRow>{row}</SendingRow>;
           if (local?.status === 'failed') return <View>{row}<Pressable accessibilityRole="button" disabled={!onRetry}
-            accessibilityLabel="重新发送这条消息" hitSlop={6} onPress={() => onRetry?.(local.id)}>
-            <Text style={styles.readReceipt}>{local.error} · 重试</Text>
+            accessibilityLabel="重新发送这条消息" accessibilityHint={local.error} hitSlop={4}
+            style={({pressed})=>[styles.retryChip,pressed&&{opacity:0.6}]} onPress={() => onRetry?.(local.id)}>
+              <Text style={styles.retryReason}>{local.error || '未确认送达'}</Text>
+              {!!onRetry && <><RotateCw size={14} color={colors.accent}/><Text style={styles.retryAction}>重发这条</Text></>}
           </Pressable></View>;
           return row;
         }}
@@ -471,6 +474,10 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   content: { paddingHorizontal: chatInset },
   // 行与气泡按内容定高，不参与弹性分配（行内 ScrollView 的老坑）
   row: { flexGrow: 0, flexShrink: 0, paddingBottom: space.s3, gap: 4 },
+  retryChip: { alignSelf:'flex-end', maxWidth:'94%', marginTop:4, flexDirection:'row', alignItems:'center',
+    gap:6, paddingHorizontal:12, minHeight:36, paddingVertical:6, borderRadius:16, backgroundColor:colors.successSoft },
+  retryReason: { flexShrink:1, color:colors.textSecondary, fontSize:fontSize.sm },
+  retryAction: { color:colors.accent, fontSize:fontSize.sm, fontWeight:'600' },
   readReceipt: { alignSelf: 'flex-end', color: colors.textMuted, fontSize: fontSize.xxs },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { color: colors.textSecondary, fontSize: fontSize.caption },
