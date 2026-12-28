@@ -40,6 +40,8 @@ const textSelectable = Platform.OS !== 'android';
 
 export const MarkdownView = memo(function MarkdownView({ text, fadeTail, variant, user }: MarkdownViewProps) {
   const rows = useMemo(() => buildRows(text, !!fadeTail), [text, fadeTail]);
+  const chat = useContext(MiBoBody);
+  if (chat) return <MiBoMarkdown rows={rows} user={user} />;
   const last = rows.length - 1;
   const { colors } = useTheme();
   return <UserInk.Provider value={user ? (variant === 'mibo' ? colors.miboUserBubbleText : colors.userBubbleText) : undefined}>{rows.map((row, index) => row.kind === 'code'
@@ -56,8 +58,7 @@ const MarkdownSegment = memo(function MarkdownSegment({ markdown, fade, trim, va
   const userInk = useContext(UserInk);
   const styles = useThemedStyles(userInk ? (variant === 'mibo' ? makeMiBoUserStyles : makeUserStyles) : (variant === 'mibo' ? makeMiBoStyles : makeStyles));
   const blocks = useMemo(() => lexMarkdown(markdown).filter(isVisible), [markdown]);
-  const independent = useContext(MiBoBody);
-  return <>{independent ? renderSections(styles, blocks, fade) : renderBlocks(styles, blocks, fade, false, trim)}</>;
+  return <>{renderBlocks(styles, blocks, fade, false, trim)}</>;
 });
 
 function buildRows(text: string, fadeTail: boolean): Row[] {
@@ -99,31 +100,33 @@ function renderBlocks(styles: MarkdownStyles, tokens: Token[], fade: boolean, qu
   return tokens.map((token, index) => renderBlock(styles, token, index, fade && index === last, quote, trim && index === last));
 }
 
-// Keep each continuous run of prose together. Fenced blocks are already
-// separate rows. Quotes and indented code must also sit outside prose scrolling.
-function renderSections(styles: MarkdownStyles, tokens: Token[], fade: boolean, quote = false): ReactNode[] {
-  const sections: ReactNode[] = [];
-  let start = 0;
-  function flush(end: number) {
-    if (start === end) return;
-    sections.push(<MessageWindow key={'prose-' + start}>
-      {renderBlocks(styles, tokens.slice(start, end), fade && end === tokens.length, quote, true)}
-    </MessageWindow>);
-  }
-  tokens.forEach((token, index) => {
-    if (token.type !== 'code' && token.type !== 'blockquote') return;
-    flush(index);
-    if (token.type === 'blockquote') {
-      sections.push(<View key={index} style={styles.quote}>
-        {renderSections(styles, blockTokens(token).filter(isVisible), fade && index === tokens.length - 1, true)}
-      </View>);
-    } else {
-      sections.push(renderBlock(styles, token, index, false, quote, index === tokens.length - 1));
+// Preserve the order of fenced code, quotes and ordinary Markdown in one viewport.
+function MiBoMarkdown({ rows, user }: { rows: Row[]; user?: boolean }) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(user ? makeMiBoUserStyles : makeMiBoStyles);
+  const parts = useMemo(() => rows.flatMap((row): (Token | Row)[] =>
+    row.kind === 'code' ? [row] : lexMarkdown(row.text).filter(isVisible)), [rows]);
+  const markers: number[] = [];
+  const content = parts.map((part, index) => {
+    const last = index === parts.length - 1;
+    if (!('type' in part)) {
+      if (part.kind !== 'code') return null;
+      markers.push(index);
+      return <CodeBlock key={index} language={part.language} code={part.code} last={last} />;
     }
-    start = index + 1;
+    if (part.type === 'code' || part.type === 'blockquote') markers.push(index);
+    if (part.type === 'blockquote') {
+      return <View key={index} style={styles.quote}>
+        <MessageWindow>{renderBlocks(styles, blockTokens(part).filter(isVisible), false, true, true)}</MessageWindow>
+      </View>;
+    }
+    const next = parts[index + 1];
+    const beforeBlock = next && (!('type' in next) || next.type === 'blockquote' || next.type === 'code');
+    return renderBlock(styles, part, index, false, false, last || beforeBlock);
   });
-  flush(tokens.length);
-  return sections;
+  return <UserInk.Provider value={user ? colors.miboUserBubbleText : undefined}>
+    <MessageWindow key={markers.slice(0, 2).join('-')} markers={markers}>{content}</MessageWindow>
+  </UserInk.Provider>;
 }
 
 function renderBlock(styles: MarkdownStyles, token: Token, key: number, fade: boolean, quote: boolean, last: boolean): ReactNode {

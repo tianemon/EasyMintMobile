@@ -8,7 +8,7 @@ function renderModule(name, state, extra = {}) {
   const src = readFileSync(new URL('../src/components/markdown/'+name+'.tsx', import.meta.url), 'utf8');
   const jsx = (type, props) => ({ type, props });
   const deps = {
-    react: { createContext: () => ({ Provider: 'provider' }), useState: () => [state.value, v => state.value = v],
+    react: { createContext: () => ({ Provider: 'provider' }), useState: () => [state.value, v => state.value = typeof v === 'function' ? v(state.value) : v],
       memo: fn => fn, useMemo: fn => fn(), useRef: () => ({}), useCallback: fn => fn, useContext: () => state.mibo, useEffect() {} },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { ScrollView:'scroll', View:'view', useWindowDimensions: () => state,
@@ -36,7 +36,7 @@ test('wrapped MiBo content scrolls only after twenty lines, keeping width and fu
   assert.equal(render().props.showsVerticalScrollIndicator,false);
   assert.equal(render().props.style.maxHeight,460);
   assert.equal(render().props.style.width,261);
-  assert.equal(render().props.children.props.children.props.children,children);
+  assert.equal(render().props.children.props.children,children);
   state.width = 760;
   assert.equal(render().type,'view');
   state.fontScale = 1.5;
@@ -59,7 +59,7 @@ test('only embedded MiBo code over twenty lines adds vertical scrolling while pr
   assert.equal(code(21).props.horizontal,true);
 });
 
-test('long prose cannot swallow later Markdown blocks in a MiBo bubble', async () => {
+test('one shared prose viewport keeps all Markdown blocks in original order', async () => {
   const parser = await import('../src/components/markdown/parse.ts');
   const state = {mibo:true};
   const { MarkdownView } = renderModule('MarkdownView', state, {
@@ -79,9 +79,40 @@ test('long prose cannot swallow later Markdown blocks in a MiBo bubble', async (
     : ['code','window'].includes(node?.type) ? [node] : node?.props ? flow(node.props.children) : [];
   for (const user of [false,true]) {
     const sections = flow(MarkdownView({variant:'mibo',user,text}));
-    assert.deepEqual(Array.from(sections,n=>n.type),['window','code','window','window','window','code','window']);
-    assert.equal(sections[0].props.children.length,2);
-    assert.equal(sections[1].props.code.split('\n').length,30);
-    assert.equal(sections[5].props.code,'B');
+    assert.equal(sections.length,1);
+    const {markers,children}=sections[0].props;
+    assert.deepEqual(Array.from(markers),[2,4,6]);
+    assert.equal(children.length,8);
+    assert.equal(children[2].props.code.split('\n').length,30);
+    assert.equal(children[4].props.children.type,'window');
+    assert.equal(children[6].props.code,'B');
+    assert.equal(children[7].type,'text');
   }
+});
+
+test('only the first block beginning before the cutoff gets extra space', () => {
+  const {messageLimit} = renderModule('MessageWindow',{});
+  assert.equal(messageLimit(460),460);
+  assert.equal(messageLimit(460,{y:437,height:380}),840);
+  assert.equal(messageLimit(460,{y:460,height:380}),460);
+  assert.equal(messageLimit(460,{y:525,height:380}),460);
+  assert.equal(messageLimit(460,{y:92,height:380},{y:541,height:300}),541);
+  assert.equal(messageLimit(460,{y:92,height:380},{y:900,height:300}),840);
+});
+
+test('multiple blocks share one scroll including when their layout arrives out of order', () => {
+  const state={width:390,fontScale:1};
+  const {MessageWindow}=renderModule('MessageWindow',state);
+  const render=()=>MessageWindow({children:['before','code','between','quote','after'],markers:[1,3]});
+  const body=render();
+  const event=(y,height)=>({nativeEvent:{layout:{y,height,width:260}}});
+  body.props.children[3].props.onLayout(event(641,300));
+  body.props.onLayout(event(0,1200));
+  body.props.children[1].props.onLayout(event(92,380));
+  const viewport=render();
+  assert.equal(viewport.type,'scroll');
+  assert.equal(viewport.props.style.maxHeight,641);
+  assert.equal(viewport.props.children.props.children.at(-1),'after');
+  viewport.props.children.props.children[1].props.onLayout(event(500,380));
+  assert.equal(render().props.style.maxHeight,460);
 });
