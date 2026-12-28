@@ -107,9 +107,20 @@ export class MiBoLink {
     return {name:file.name,uri};
   }
 
-  async status(): Promise<MiBoStatus> {
+  async status(foreground=false): Promise<MiBoStatus> {
+    const cached=foreground && this.route?.cached;
+    const check=cached && !this.stopped && !this.suspended;
     const target = this.route ? await this.route.resolve() : this.link;
-    const response = await MiBoLinkNative.request(`${target.url}/status`, 'GET', this.headers(), null, target.fingerprint);
+    let response;
+    try {
+      response=await MiBoLinkNative.request(`${target.url}/status`, 'GET', this.headers(), null, target.fingerprint,check?1800:undefined);
+    } catch(error) {
+      // A half-open socket may still look connected on resume. Rebuild only
+      // on a failed read of the cached path. Do not retry application writes.
+      if(!check || this.stopped || this.suspended || this.route?.cached!==cached)throw error;
+      this.retryNow();
+      return this.status();
+    }
     const status=parseResult(response.status, response.body) as MiBoStatus;
     this.route?.learn(status,target);
     return this.route?.remote ? {...status,remoteRoute:true} : status;

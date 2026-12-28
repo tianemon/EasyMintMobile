@@ -33,7 +33,10 @@ export async function forgetRemote(c:MiBoCredential) {
 export class RemoteRoute {
   private current?: Endpoint;
   private pending?: Promise<Endpoint>;
-  private learned?: Promise<void>;
+  private learning?:string;
+  private retry?:ReturnType<typeof setTimeout>;
+  private delay=1500;
+  private syncEpoch=0;
   private profile:Promise<string|null>;
   private epoch=0;
   private closed=false;
@@ -59,7 +62,16 @@ export class RemoteRoute {
     void job.then(clear,clear);
     return job;
   }
+  private cancelSync(){
+    ++this.syncEpoch;
+    clearTimeout(this.retry);
+    this.retry=undefined;
+    this.learning=undefined;
+    this.delay=1500;
+  }
+  get cached(){return this.current;}
   invalidate(failed=false){
+    this.cancelSync();
     if(failed && this.current)this.preferRemote=this.current.url===this.c.url;
     else if(!failed)this.preferRemote=false;
     ++this.epoch;this.current=undefined;this.pending=undefined;
@@ -75,8 +87,9 @@ export class RemoteRoute {
   learn(status:MiBoStatus,via:Endpoint){
     if(this.closed || !MiBoLinkNative.remoteEndpoint || status.instanceId!==this.c.instanceId || via!==this.current)return;
     const offer=status.remoteAccess;
-    if(!offer || offer.version!==1)return;
+    if(!offer || offer.version!==1){this.cancelSync();return;}
     if(!offer.enabled){
+      this.cancelSync();
       if(!this.paused){
         this.paused=true;
         void MiBoLinkNative.releaseRemote?.(this.c.deviceId,true).catch(()=>{});
@@ -84,36 +97,54 @@ export class RemoteRoute {
       return;
     }
     this.paused=false;
-    if(!offer.revision || this.learned)return;
-    const job=this.sync(offer.revision,!!offer.acknowledged,via);
-    this.learned=job;
-    // A failed profile update must never take down the paired LAN session.
-    void job.catch(()=>{}).finally(()=>{this.learned=undefined;});
+    const revision=offer.revision;
+    if(!revision || this.learning===revision)return;
+    this.cancelSync();
+    const epoch=this.syncEpoch;
+    this.learning=revision;
+    const active=()=>!this.closed && !this.paused && this.current===via && this.syncEpoch===epoch;
+    // Retry only the profile exchange. A successful save followed by a lost
+    // acknowledgement only needs a new acknowledgement, never a new pairing.
+    const attempt=()=>{
+      if(!active())return;
+      void this.sync(revision,!!offer.acknowledged,via,active).then(()=>{
+        if(active())this.cancelSync();
+      },()=>{
+        if(!active())return;
+        this.retry=setTimeout(attempt,this.delay);
+        this.delay=Math.min(this.delay*2,30_000);
+      });
+    };
+    attempt();
   }
-  private async sync(revision:string,acknowledged:boolean,via:Endpoint){
+  private async sync(revision:string,acknowledged:boolean,via:Endpoint,active:()=>boolean){
     const {instanceId,deviceId,credential}=this.c;
     const post=async(ack?:string)=>{
       const r=await MiBoLinkNative.request(via.url+'/remote-access/profile','POST',
         {authorization:'Bearer '+credential,'content-type':'application/json'},
         JSON.stringify({instanceId,deviceId,ack}),via.fingerprint);
+      if(r.status===401 || r.status===403 || r.status===404){
+        if(active())this.cancelSync();
+        return;
+      }
       if(r.status!==200)throw Error('远程配置同步失败');
       return JSON.parse(r.body).result;
     };
-    const cached=await this.profile;
-    if(this.closed||this.paused)return;
-    if(!cached || JSON.parse(cached).revision!==revision) {
+    let value=await this.profile;
+    if(!active())return;
+    if(!value || JSON.parse(value).revision!==revision) {
       const next=await post();
-      if(this.closed||this.paused||!valid(this.c,next)||next.revision!==revision)return;
-      const value=JSON.stringify(next);
+      if(!active())return;
+      if(!valid(this.c,next)||next.revision!==revision)throw Error('远程配置不匹配');
+      value=JSON.stringify(next);
       await SecureStore.setItemAsync(key(this.c),value,options);
+      if(!active())return;
       this.profile=Promise.resolve(value);
-      if(this.closed||this.paused)return;
     }else if(acknowledged)return;
-    if(!this.closed&&!this.paused){
-      const profile=await this.profile;
-      if(await post(revision) && profile && !this.closed && !this.paused)
-        await MiBoLinkNative.updateRemote?.(deviceId,profile);
-    }
+    await MiBoLinkNative.updateRemote?.(deviceId,value);
+    if(!active())return;
+    const confirmed=await post(revision);
+    if(active() && confirmed!==true)throw Error('远程配置未确认');
   }
   get remote(){return !!this.current && this.current.url!==this.c.url;}
 }

@@ -16,7 +16,7 @@ export function MiBoNetworkRow({device,remote,offline}:{device:string;remote:boo
   const [at,place]=useState<{x:number;y:number;bottom:number}>();
   const [route,setRoute]=useState<keyof typeof labels>('remote');
   useEffect(()=>{
-    if(!remote||!MiBoLinkNative.remotePath)return;
+    if(!at||offline||!remote||!MiBoLinkNative.remotePath)return;
     let alive=true;
     const refresh=()=>void MiBoLinkNative.remotePath?.(device).then(value=>{
       if(alive)setRoute(value==='direct'||value==='relay'?value:'remote');
@@ -24,7 +24,7 @@ export function MiBoNetworkRow({device,remote,offline}:{device:string;remote:boo
     refresh();
     const timer=setInterval(refresh,4000);
     return ()=>{alive=false;clearInterval(timer);};
-  },[device,remote]);
+  },[at,offline,device,remote]);
   useEffect(()=>{place(undefined);},[width,height,device]);
   const close=()=>place(undefined);
   const margin=space.s4;
@@ -47,14 +47,14 @@ export function MiBoNetworkRow({device,remote,offline}:{device:string;remote:boo
       </View>
       <CircleHelp size={17} strokeWidth={1.8} color={colors.textSecondary}/>
     </Pressable>
-    <Text style={s.value}>{offline?'未连接':labels[remote?route:'local']}</Text>
+    <Text style={s.value}>{offline?'未连接':labels[remote?'remote':'local']}</Text>
     {at&&<Modal transparent visible animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
       <Pressable style={[StyleSheet.absoluteFill,s.mask]} accessibilityRole="button" accessibilityLabel="关闭说明" onPress={close}/>
       <ScrollView style={[s.popover,position]} contentContainerStyle={s.copy} accessibilityViewIsModal>
-        <Text style={s.heading}>联网方式</Text>
-        <Text style={s.text}>在电脑的「设置 → MiBo → MiBo 主机」打开「局域网接入」和「远程访问」。首次在同一网络配对，已配对的手机打开一次 App 即可同步。</Text>
-        <Text style={s.text}>之后两端正常联网即可。电脑需保持唤醒，EasyMint 和 MiBo 需运行。无需公网 IP 或系统 VPN。</Text>
-        <Text style={s.text}>优先走局域网。外出时 EasyTier 自动尝试直连，必要时通过免费公共节点转发加密数据。节点或网络受限时可能无法连接。</Text>
+        <Text style={s.heading}>{remote && !offline && route!=='remote'?labels[route]:'联网方式'}</Text>
+        <Text style={s.text}>在 Mac 的「设置 → MiBo → MiBo 主机」打开「远程访问」，局域网接入会自动开启。首次在同一网络配对，已配对的打开一次 App 即可。</Text>
+        <Text style={s.text}>两端正常联网，电脑保持唤醒并运行 EasyMint 和 MiBo。无需公网 IP 或系统 VPN。</Text>
+        <Text style={s.text}>优先使用局域网。外出时 EasyTier 尝试直连，必要时通过免费公共节点转发加密数据。节点不可用时可能连不上。</Text>
         <Pressable accessibilityRole="button" onPress={close} style={({pressed})=>[s.close,pressed&&s.pressed]}>
           <Text style={s.title}>知道了</Text>
         </Pressable>

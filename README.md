@@ -42,7 +42,7 @@ EasyMint 的手机客户端。可以在局域网接续电脑上的项目会话�
 
 ### 远程访问 MiBo
 
-Mac 本地部署与 Android arm64 支持 EasyTier 应用内组网。首次在同一网络完成 MiBo 配对，在电脑的「设置 → MiBo → MiBo 主机」开启「远程访问」，让手机打开一次 App 同步配置。「联网方式」右侧的问号提供操作说明。电脑要保持唤醒并运行 EasyMint 和 MiBo。无需系统 VPN 或自租服务器；免费中继可能拥塞或不可达，运营者可能获知网络地址、流量和连接时间，MiBo 业务仍通过 TLS 加密。
+Mac 本地部署与 Android arm64 支持 EasyTier 应用内组网。在电脑的「设置 → MiBo → MiBo 主机」开启「远程访问」会自动开启局域网接入。首次在同一网络完成 MiBo 配对，已配对的手机打开一次 App 即可同步配置。同步中断会自动重试，返回前台时会检查原连接，失效时自动换路。「联网方式」右侧的问号提供操作说明。电脑要保持唤醒并运行 EasyMint 和 MiBo。无需系统 VPN 或自租服务器；免费中继可能拥塞或不可达，运营者可能获知网络地址、流量和连接时间，MiBo 业务仍通过 TLS 加密。
 
 原生组件使用 [EasyTier 2.7.2](https://github.com/EasyTier/EasyTier/tree/v2.7.2) 的 Android JNI，关闭了系统日志输出。许可证见 [LGPL-3.0](modules/mibo-link/android/src/main/assets/easytier-license.txt)。可在 macOS 使用 [构建脚本](scripts/build-easytier-android.sh) 从固定源码重建或替换动态库，构建完成后正常构建 APK。仅 Android arm64 随附该库。
 

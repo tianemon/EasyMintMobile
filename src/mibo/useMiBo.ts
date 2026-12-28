@@ -197,12 +197,12 @@ export function useMiBo() {
   }, [pullView]);
 
   const statusSequence = useRef(0);
-  const refreshStatus = useCallback(async () => {
+  const refreshStatus = useCallback(async (foreground=false) => {
     const link = linkRef.current;
     if (!link) return;
     const sequence = ++statusSequence.current;
     try {
-      const status = await link.status();
+      const status = await link.status(foreground);
       if (linkRef.current !== link || sequence !== statusSequence.current) return;
       if(!link.matchesInstance(status.instanceId))throw new MiBoError("MiBo 主机身份已变化。");
       setHostStatus(status);
@@ -334,7 +334,7 @@ export function useMiBo() {
       if(state==='active' && linkRef.current===link && phaseRef.current!=='revoked'){
         link.resumeRemote();
         if(phaseRef.current==='offline'||phaseRef.current==='connecting')link.retryNow();
-        void refreshStatus();
+        void refreshStatus(true);
       }
     });
     return () => { foreground.remove(); subscription.remove(); stop(); linkRef.current = undefined; };

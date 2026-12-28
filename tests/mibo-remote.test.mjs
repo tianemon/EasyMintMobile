@@ -129,7 +129,9 @@ test('network label and Lucide question mark share one accessible trigger, with 
     '../theme/tokens':{space:{s1:4,s4:16}},
   };
   const exports={};vm.runInNewContext(code,{exports,require:key=>deps[key]??{}});
-  const render=()=>{index=0;return walk(exports.MiBoNetworkRow({device:'phone',remote:false,offline:false}));};
+  const render=(remote=false,offline=false)=>{index=0;return walk(exports.MiBoNetworkRow({device:'phone',remote,offline}));};
+  assert(render(true).some(n=>n.props.children==='远程连接'));
+  assert(render(true,true).some(n=>n.props.children==='未连接'));
   const first=render();
   assert(!first.some(x=>x.type==='modal'));
   const trigger=first.find(x=>x.props.accessibilityLabel==='联网方式');
@@ -141,4 +143,83 @@ test('network label and Lucide question mark share one accessible trigger, with 
   for(const label of ['EasyTier','正常联网','局域网接入','远程访问'])assert(words.includes(label));
   opened.find(n=>n.type==='modal').props.onRequestClose();
   assert(!render().some(x=>x.type==='modal'));
+});
+
+test('foreground checks keep healthy sockets, replace stale LAN and preserve the event cursor',async()=>{
+  const f=fixture();
+  f.storage.set(f.key,JSON.stringify(f.profile));
+  f.status.remoteAccess.acknowledged=true;
+  let attempts=0;
+  f.native.remoteEndpoint=async()=>++attempts===1?f.host:f.endpoint;
+  const link=f.open(),stop=link.subscribeEvents({onEvent:()=>{},onState:()=>{},onFailure:assert.fail});
+  try{
+    await link.status();await tick();
+    f.listeners.onMessage({data:JSON.stringify({id:31,channel:'mintbot:changed'})});
+    await link.status(true);
+    assert.equal(attempts,1);assert.equal(f.channels.length,1);
+    const get=f.native.request;
+    f.native.request=async(...args)=>{
+      if(args[0].startsWith(f.host.url)){assert.equal(args[5],1800);throw Error('old Wi-Fi');}
+      return get(...args);
+    };
+    link.resumeRemote();
+    assert.equal((await link.status(true)).remoteRoute,true);
+    await tick();
+    assert.equal(attempts,2);
+    assert.equal(f.channels.at(-1).url,'wss://127.0.0.1:39999/events?after=31');
+    f.native.request=async()=>({status:401,body:'{"error":"revoked"}'});
+    await assert.rejects(link.status(true));
+    assert.equal(attempts,2);
+  }finally{stop();}
+});
+
+test('profile and ACK recover independently without repeating a business request',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=fixture(),request=f.native.request;
+  let reads=0,acks=0;
+  f.native.request=async(...args)=>{
+    if(args[0].endsWith('/profile')){
+      if(JSON.parse(args[3]).ack){if(++acks===1)throw Error('ack lost');}
+      else if(++reads===1)throw Error('offline');
+    }
+    return request(...args);
+  };
+  const link=f.open();
+  await link.status();await tick();
+  await link.rpc('send',[{text:'记一笔',requestId:'test'}]);
+  await link.status();await tick();
+  assert.equal(reads,1);
+  t.mock.timers.tick(1500);await tick();
+  assert.deepEqual(f.writes,['save']);
+  t.mock.timers.tick(3000);await tick();
+  t.mock.timers.tick(60000);await tick();
+  assert.deepEqual(f.writes,['save','ack']);
+  assert.equal(reads,2);assert.equal(acks,2);
+  assert.equal(f.calls.filter(c=>c.url.endsWith('/chat')).length,1);
+});
+
+test('disable and pairing changes cancel pending profile retries',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const disable of [true,false]){
+    const f=fixture(),route=new f.RemoteRoute(f.host),via=await route.resolve();
+    let calls=0;
+    f.native.request=async()=>{calls++;throw Error('offline')};
+    route.learn(f.status,via);await tick();
+    if(disable)route.learn({...f.status,remoteAccess:{version:1,enabled:false}},via);
+    else route.close();
+    t.mock.timers.tick(30000);await tick();
+    assert.equal(calls,1);
+  }
+});
+
+test('profile access denied ends retries until another status update',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=fixture(),route=new f.RemoteRoute(f.host),via=await route.resolve();
+  let calls=0;
+  f.native.request=async()=>{calls++;return {status:403,body:'{}'};};
+  route.learn(f.status,via);await tick();
+  t.mock.timers.tick(30000);await tick();
+  assert.equal(calls,1);
+  assert.deepEqual(f.writes,[]);
+  route.close();
 });
