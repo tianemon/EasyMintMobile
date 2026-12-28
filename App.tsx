@@ -29,7 +29,7 @@ import type {
   SessionListItem, SessionSnapshot,
 } from './src/protocol/types';
 import { MiBoPackageHost } from './src/screens/MiBoPackageHost';
-import { FeatureHubScreen } from './src/screens/CloudAssetsScreen';
+import { BuiltinFeatures, FeatureHubScreen } from './src/screens/CloudAssetsScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ProjectsScreen } from './src/screens/ProjectsScreen';
@@ -772,7 +772,7 @@ function AppContent() {
             onBack={closeSettings} onRepair={openScanner} onForget={forgetPc}
             connectionsContent={<MiBoConnections connectionRevision={mibo.connectionRevision} target={channelTarget} active={mibo.active} status={mibo.hostStatus} phase={mibo.phase}
               rpcForPairing={mibo.rpcForPairing} onManageHost={openMiBoSettings} onRetry={mibo.retry} />}
-            miboContent={<MiBoSettings settingsRevision={mibo.connectionRevision} embedded key={mibo.active?.instanceId} rpc={mibo.rpc} rpcForHost={mibo.rpcForHost} revision={mibo.revision}
+            miboContent={<MiBoSettings features={(query, empty) => <BuiltinFeatures mibo={mibo} query={query} empty={empty} />} settingsRevision={mibo.connectionRevision} embedded key={mibo.active?.instanceId} rpc={mibo.rpc} rpcForHost={mibo.rpcForHost} revision={mibo.revision}
               hosts={mibo.links} activeHostId={mibo.active?.instanceId} hostStatus={mibo.hostStatus}
               recovery={mibo.recovery} restartingService={mibo.restartingService} onRestartService={mibo.restartService}
               onScanHost={openScanner}

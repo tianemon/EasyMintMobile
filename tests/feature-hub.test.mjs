@@ -33,18 +33,25 @@ function mount(extensions=registry.featureDefaults){
     '../components/Header':{FloatingHeader:'header',HeaderAction:'action',HEADER_HEIGHT:44},
     '../components/Typography':{Text:'text'},
     '../theme/theme-context':{useThemedStyles:f=>f({}),useTheme:()=>({colors:{}})},
-    '../theme/tokens':{fontSize:{},space:{}},
+    '../theme/tokens':{fontSize:{},space:{},radius:{}},
+    './MiBoPlugins':{MiBoPlugins:'manager'},
+    '../mibo/settings-edit':load('mibo/settings-edit.ts'),
     './MiBoPackageHost':{usePackages:()=>({directory:appDirectory(),rpc:mibo.packageRpc}),usePackageSlot:()=>mibo.entries??[],PackageIconView:'plugin-icon'},
     '../mibo/mibo-features':registry,'./MiBoPaper':{MiBoPaperModal:'editor'},
   };
   const {FeatureHubScreen}=load('screens/CloudAssetsScreen.tsx',modules);
   function appDirectory(){return mibo.directory}
-  const mibo={active:{instanceId:'A'},view:{extensions:{...extensions}},hostStatus:{access:{manage:true}},
+  const mibo={active:{instanceId:'A'},view:{extensions:{...extensions}},hostStatus:{instanceId:'A',access:{manage:true}},
     rpcForPairing:async(pair,action,[change])=>{calls.push([pair,action,change]);return change.enabled;},
     refreshView:async()=>{const change=calls.at(-1)[2];mibo.view.extensions[change.id]=change.enabled;}};
   function render(){
     slot=0;const tree=FeatureHubScreen({bottomInset:51,mibo,onChat:()=>chats++});
     const nodes=descendants(tree);
+    const manager=nodes.find(n=>n.type==='manager');
+    if (manager) {
+      const section=manager.features('', false);
+      nodes.push(...descendants(section.type(section)));
+    }
     return {find:t=>nodes.find(n=>n.type===t),all:t=>nodes.filter(n=>n.type===t)};
   }
   return {render,mibo,calls,chats:()=>chats};
@@ -55,6 +62,8 @@ test('notes and the library start enabled and optional features can be added ind
   const visible=()=>app.render().all('tile').map(n=>n.accessibilityLabel);
   assert.deepEqual(visible(),['笔记','资料库']);
   app.render().find('header').right.onPress();
+  assert.equal(app.render().find('manager').id,'A');
+  assert.equal(app.render().find('header').right.label,'插件管理');
   for (const index of [2,1]) {
     app.render().all('switch')[index].onValueChange(true);
     await new Promise(r=>setImmediate(r));
@@ -93,11 +102,12 @@ test('turning off all retains management, disabling one leaves the other availab
     assert.equal(app.calls.at(-1)[1],'set-extension');
     assert.equal(app.render().all('tile').filter(n=>n.accessibilityLabel).length,3-i);
   }
-  app.render().find('modal').onRequestClose();
+  app.render().find('manager').onClose();
   app.render().find('tile').onPress();
   assert.equal(app.render().all('switch').length,4);
   app.mibo.hostStatus.access.manage=false;
-  assert(app.render().all('switch').every(s=>s.disabled));
+  assert.equal(app.render().find('manager'),undefined);
+  assert.equal(app.render().find('header').right,undefined);
   app.mibo.hostStatus.access.manage=true;
   app.render().all('switch')[1].onValueChange(true);
   await new Promise(r=>setImmediate(r));

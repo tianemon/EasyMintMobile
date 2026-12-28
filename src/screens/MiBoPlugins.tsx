@@ -1,13 +1,11 @@
 import { showDialog } from '../components/dialogs';
 import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
 import { useCallback, useEffect, useRef, useState } from "react";
-import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { randomUUID } from "expo-crypto";
 import { exportDelivery } from "../mibo/delivery";
 import { usePackages, usePackageSlot } from "./MiBoPackageHost";
-import type { PackagePreview } from "../mibo/mibo-package";
-import { Search, Check, Blocks, Boxes, Wrench, X, RefreshCw } from "lucide-react-native";
+import { Search, Check, Blocks, Boxes, CircleHelp, X, RefreshCw } from "lucide-react-native";
 import { Modal, View, ScrollView, Pressable, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, TextInput } from "../components/Typography";
@@ -18,23 +16,25 @@ import { fontSize, space, radius, type ThemeColors } from "../theme/tokens";
 import type { PluginEdit, PluginSettings, PluginGroup, PluginTool } from "../mibo/plugins";
 
 type Props = {
+  features: (query: string, empty: boolean) => React.ReactNode;
   id: string;
   revision: number;
   rpc: <T>(id: string | undefined, method: string, args?: unknown[]) => Promise<T> | undefined;
 };
 type Page = { kind: "group"; id: string } | { kind: "tool" | "versions"; id: string; name: string };
-export function MiBoPlugins({ rpc, id, revision }: Props) {
+export function MiBoPlugins({ onClose, ...props }: Props & { onClose?: () => void }) {
   const [open, set] = useState(false);
-  const back = useRef<() => void>(() => set(false));
+  const close = onClose ?? (() => set(false));
+  const back = useRef<() => void>(close);
   const { colors } = useTheme(),
     s = useThemedStyles(styles);
   return (
     <>
-      <Pressable accessibilityRole="button" style={s.entry} onPress={() => set(true)}>
-        <Text style={s.label}>插件</Text>
+      {!onClose && <Pressable accessibilityRole="button" style={s.entry} onPress={() => set(true)}>
+        <Text style={s.label}>插件管理</Text>
         <ChevronIcon size={15} color={colors.textSecondary} />
-      </Pressable>
-      {open && (
+      </Pressable>}
+      {(onClose || open) && (
         <Modal
           visible
           animationType="slide"
@@ -42,13 +42,13 @@ export function MiBoPlugins({ rpc, id, revision }: Props) {
           navigationBarTranslucent
           onRequestClose={() => back.current()}
         >
-          <Panel key={id} rpc={rpc} id={id} revision={revision} back={back} close={() => set(false)} />
+          <Panel key={props.id} {...props} back={back} close={close} />
         </Modal>
       )}
     </>
   );
 }
-function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; back: { current: () => void } }) {
+function Panel({ features, rpc, id, revision, close, back }: Props & { close: () => void; back: { current: () => void } }) {
   const [data, set] = useState<PluginSettings>(),
     [busy, wait] = useState(false),
     [error, fail] = useState(""),
@@ -60,7 +60,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
     sending = useRef(false);
   const rpcRef = useRef(rpc);
   rpcRef.current = rpc;
-  const { rpc: runPlugin } = usePackages();
+  const { rpc: runPlugin, directory } = usePackages();
   const entries = usePackageSlot("mibo.settings");
   const s = useThemedStyles(styles),
     insets = useSafeAreaInsets(),
@@ -105,7 +105,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
   );
   useEffect(() => {
     void load();
-  }, [load, revision]);
+  }, [load, revision, directory?.revision]);
   useEffect(
     () => () => {
       ++serial.current;
@@ -138,39 +138,6 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
       wait(false);
     }
   };
-  const pick = async () => {
-    try {
-      const file = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
-      if (file.canceled) return;
-      const bundle = await FileSystem.readAsStringAsync(file.assets[0].uri);
-      await manage<PackagePreview>({ action: "import", bundle }, (p) => {
-        const old = data?.groups.find((g) => g.id === p.id);
-        if (old?.source === "builtin") throw Error("内置工具只读。");
-        const expected = old?.pack?.revision ?? 0;
-        showDialog(
-          (expected ? "更新" : "安装") + "「" + p.title + "」",
-          p.id +
-            " · " +
-            p.version +
-            "\n" +
-            p.tools.length +
-            " 个工具，" +
-            p.views.length +
-            " 个页面" +
-            (p.executesOnHost ? "\n包含主机程序，可使用 MiBo 服务账号运行。请确认来源可信。" : ""),
-          [
-            { text: "取消", style: "cancel" },
-            {
-              text: expected ? "更新" : "安装",
-              onPress: () => void manage({ action: "install", digest: p.digest, revision: expected }),
-            },
-          ],
-        );
-      });
-    } catch (e) {
-      fail(e instanceof Error ? e.message : String(e));
-    }
-  };
   const save = async (bundle: unknown) => {
     if (!FileSystem.cacheDirectory) throw Error("手机存储不可用。");
     const name = (group?.id ?? "plugin").replace(/[^a-z0-9_-]/gi, "_") + ".mibo.json";
@@ -200,13 +167,16 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
   const tool = page && "name" in page ? group?.tools.find((t) => t.name === page.name) : undefined;
   const builtin = group?.source === "builtin";
   const title = !page
-    ? "插件"
+    ? "插件管理"
     : page.kind === "versions"
       ? "版本记录"
       : page.kind === "tool"
         ? "工具详情"
         : (group?.title ?? "插件详情");
-  const groups = data?.groups.filter((g) => g.source !== "builtin" || show) ?? [];
+  const groups = data?.groups.filter((g) => g.source !== "builtin" || (show && g.tools.length > 0)) ?? [];
+  const mine = groups.filter((g) => g.source === "package" || g.source === "extension");
+  const local = groups.find((g) => g.source === "local");
+  const groupTitle = (g: PluginGroup) => g.source === "local" ? "独立工具" : g.title;
   const openTool = (g: PluginGroup, t: PluginTool) => go({ kind: "tool", id: g.id, name: t.name });
   const sw = (name: string, value: boolean, change: (v: boolean) => void, disabled = false) => (
     <Switch accessibilityLabel={name} disabled={busy || disabled} value={value} onValueChange={change} />
@@ -234,7 +204,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
       >
         <Text style={s.name}>{t.title}</Text>
         <Text numberOfLines={1} style={s.secondary}>
-          {q && !page ? g.title + " · " : ""}
+          {q && !page ? groupTitle(g) + " · " : ""}
           {t.enabled && g.enabled && t.effective === "hidden" ? "暂不可用" : t.description}
         </Text>
       </Pressable>
@@ -251,17 +221,17 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
     </View>
   );
   const matchingGroups = q
-    ? groups.filter((g) => g.pack && [g.title, g.id].some((t) => t.toLowerCase().includes(q)))
+    ? groups.filter((g) => g.source !== "local" && [g.title, g.id].some((t) => t.toLowerCase().includes(q)))
     : [];
   const matches = q
     ? groups.flatMap((g) =>
         g.tools
-          .filter((t) => [g.title, t.title, t.name, t.description].some((v) => v.toLowerCase().includes(q)))
+          .filter((t) => [groupTitle(g), t.title, t.name, t.description].some((v) => v.toLowerCase().includes(q)))
           .map((t) => toolRow(g, t)),
       )
     : [];
   const groupCard = (g: PluginGroup) => {
-    const Icon = g.source === "local" ? Wrench : g.pack || g.source === "extension" ? Blocks : Boxes;
+    const Icon = g.pack || g.source === "extension" ? Blocks : Boxes;
     return (
       <View key={g.id} style={s.row}>
         <Pressable
@@ -332,6 +302,7 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
             <Button secondary compact label="刷新" onPress={() => void load()} />
           </View>
         )}
+        {!data && !!error && features("", false)}
         {!data && !error && <Text style={s.footer}>正在读取插件…</Text>}
         {data &&
           (!page ? (
@@ -340,8 +311,8 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
                 <Search size={17} color={colors.textSecondary} />
                 <TextInput
                   style={s.input}
-                  placeholder="筛选插件或工具"
-                  accessibilityLabel="筛选插件或工具"
+                  placeholder="搜索插件、工具或功能"
+                  accessibilityLabel="搜索插件、工具或功能"
                   placeholderTextColor={colors.textSecondary}
                   value={query}
                   onChangeText={filter}
@@ -359,36 +330,44 @@ function Panel({ rpc, id, revision, close, back }: Props & { close: () => void; 
                   </Pressable>
                 )}
               </View>
-              <Text style={s.section}>{q ? "搜索结果" : "我的插件"}</Text>
               {q ? (
-                matches.length || matchingGroups.length ? (
-                  <View style={s.card}>
-                    {matchingGroups.map(groupCard)}
-                    {matches}
-                  </View>
-                ) : (
-                  <Text style={s.footer}>未找到匹配的工具</Text>
-                )
+                <>
+                  <Text style={s.section}>搜索结果</Text>
+                  {matches.length || matchingGroups.length ? (
+                    <View style={s.card}>{matchingGroups.map(groupCard)}{matches}</View>
+                  ) : null}
+                </>
               ) : (
                 <>
-                  <View style={s.card}>
-                    {groups.filter((g) => g.source !== "builtin").map(groupCard)}
-                    {runPlugin && data.packageRevision !== undefined && row("导入插件", () => void pick())}
-                  </View>
+                  <Text style={s.section}>我的插件</Text>
+                  {mine.length ? <View style={s.card}>{mine.map(groupCard)}</View> : (
+                    <Text style={s.footer}>可以让 MiBo 制作插件，或把插件包发给 MiBo 安装。</Text>
+                  )}
                   {!!entries.length && (
                     <View style={s.card}>
-                      {entries.map((e) => (
-                        <View key={e.key}>{row(e.title, e.run)}</View>
-                      ))}
+                      {entries.map((e) => <View key={e.key}>{row(e.title, e.run)}</View>)}
                     </View>
                   )}
-                  {!groups.some((g) => g.source !== "builtin" && (g.tools.length > 0 || g.pack)) && (
-                    <Text style={s.footer}>可以请 MiBo 制作一个工具，例如把名单按行去重。注册后会出现在这里。</Text>
+                  {!!local?.tools.length && (
+                    <>
+                      <View style={s.sectionRow}>
+                        <Text style={s.section}>独立工具</Text>
+                        <Pressable accessibilityRole="button" accessibilityLabel="什么是独立工具" hitSlop={8}
+                          style={({pressed}) => [s.help, pressed && s.pressed]}
+                          onPress={() => showDialog("独立工具", "独立工具是单独注册、可在聊天中调用的能力，例如批量重命名。你让 MiBo 做的功能如果打包成插件，会列在「我的插件」里。")}>
+                          <CircleHelp size={16} color={colors.textSecondary} />
+                        </Pressable>
+                      </View>
+                      <View style={s.card}>
+                        {!local.enabled && toggleRow("启用独立工具", false, enabled => edit({scope:"plugin", plugin:local.id, enabled}))}
+                        {local.tools.map(t => toolRow(local, t))}
+                      </View>
+                    </>
                   )}
                 </>
               )}
-              <Text style={s.section}>显示</Text>
-              <View style={s.card}>
+              {features(q, !!q && !matches.length && !matchingGroups.length)}
+              <View style={[s.card, { marginTop: space.s6 }]}>
                 {toggleRow("显示内置工具", show, toggle)}
                 {!q && groups.filter((g) => g.source === "builtin").map(groupCard)}
               </View>
@@ -563,6 +542,8 @@ const styles = (c: ThemeColors) =>
       backgroundColor: c.successSoft,
       borderRadius: radius.lg,
     },
+    sectionRow: { flexDirection: "row", alignItems: "center", gap: space.s2 },
+    help: { marginTop: space.s6, marginBottom: space.s2 },
     section: {
       fontSize: fontSize.sm,
       fontWeight: "600",

@@ -37,6 +37,7 @@ const STYLE_LABELS: Record<MintBotProfile['style'], string> = {
 const THINKING_LABELS: Record<string, string> = { off: '关闭', low: '轻度', medium: '中度', high: '深度' };
 
 type MiBoSettingsProps = {
+  features: (query: string, empty: boolean) => React.ReactNode;
   rpc: <T>(method: string, args?: unknown[]) => Promise<T> | undefined;
   rpcForHost: <T>(instanceId: string | undefined, method: string, args?: unknown[]) => Promise<T> | undefined;
   revision: number;
@@ -59,7 +60,7 @@ type MiBoSettingsProps = {
 export function MiBoSettings(props: MiBoSettingsProps) {
   return <HostSettings key={props.activeHostId ?? 'unpaired'} {...props} />;
 }
-function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded, recovery, restartingService, onRestartService }: MiBoSettingsProps) {
+function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded, recovery, restartingService, onRestartService }: MiBoSettingsProps) {
   const styles = useThemedStyles(makeStyles);
   const { colors, effectiveMode } = useTheme();
   const [profile, setProfile] = useState<MintBotProfile>();
@@ -312,7 +313,7 @@ function HostSettings({ rpc, rpcForHost, revision, settingsRevision, hosts, acti
             {!!modelNote && <Text accessibilityLiveRegion="polite" style={styles.settingsHint}>{uiCopy(modelNote)}</Text>}
           </SettingsDisclosure>
 
-          {manage&&<MiBoPlugins id={activeHostId} revision={settingsRevision} rpc={rpcForHost}/>}
+          {manage&&<MiBoPlugins features={features} id={activeHostId} revision={settingsRevision} rpc={rpcForHost}/>}
           <SettingsDisclosure label="联网服务">
             <MiBoHostWebSettings rpcForHost={rpcForHost} instanceId={activeHostId} manage={manage} />
           </SettingsDisclosure>
