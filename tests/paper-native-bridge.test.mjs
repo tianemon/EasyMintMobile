@@ -8,23 +8,23 @@ const file=readFileSync(new URL("../src/screens/MiBoPaper.tsx",import.meta.url),
 const source=file.slice(file.indexOf("  async function onMessage("),file.indexOf('  if ((section !== "schedule" && (!client'));
 const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 
-async function route(section,action,assets,connected=true) {
-  const events=[],requests=[],picks=[],pc=[];
+async function route(section,action,assets,connected=true,fail=false) {
+  const events=[],requests=[],picks=[],pc=[],deleted=[];
   const input=Object.fromEntries(assets.map(f=>[f.uri,Buffer.from(f.text)]));
   const onMessage=vm.runInNewContext(js+'\nonMessage',{
     section, partSize:3, randomUUID:()=>String(requests.length),
     DocumentPicker:{getDocumentAsync: async opts=>{picks.push(opts);return {canceled:!assets.length,assets}}},
     FileSystem:{
-      EncodingType:{Base64:'base64'},
+      EncodingType:{Base64:'base64'},cacheDirectory:'file:///cache/',deleteAsync:async uri=>deleted.push(uri),
       getInfoAsync:async uri=>({exists:true,isDirectory:false,size:input[uri].length}),
       readAsStringAsync:async (uri,{position,length})=>input[uri].subarray(position,position+length).toString('base64')
     },
     emit:value=>events.push(value),
-    client:{command:async cmd=>requests.push(cmd)},
+    client:{command:async cmd=>{if(fail)throw Error("offline");requests.push(cmd)}},
     computer:connected?{command:async name=>{pc.push(name);return [{title:"sample"}]}}:undefined
   });
   await onMessage({nativeEvent:{data:JSON.stringify({type:"command",action,id:1})}});
-  return {requests,picks,pc,result:events.at(-1)};
+  return {requests,picks,pc,deleted,result:events.at(-1)};
 }
 
 test('library uses the system document picker and sends original bytes in chunks including empty files',async()=>{
@@ -51,4 +51,15 @@ test('computer summaries are read only by the schedules page through the connect
   assert.equal(result.value[0].title,'sample');
   assert.equal((await route('library',action,[])).pc.length,0);
   assert.ok((await route('schedule',action,[],false)).result.error);
+});
+
+test("cleans the entire picker batch on success and failure without touching external paths", async()=>{
+  const action={type:"pick-files",dir:""};
+  const paths=["file:///cache/DocumentPicker/a.pdf","file:///cache/DocumentPicker/b.",
+    "file:///cache/DocumentPicker/../other","file:///original/doc.pdf","content://provider/file"];
+  for(const fail of [false,true]){
+    const result=await route("library",action,paths.map(uri=>({uri,name:"x.pdf",text:"text"})),true,fail);
+    assert.deepEqual(result.deleted,paths.slice(0,2));
+    assert.equal(result.result.error,fail?"Error: offline":undefined);
+  }
 });

@@ -27,6 +27,8 @@ interface Copy {
   modified: number;
   doc: PaperDoc;
   base?: Revision;
+  /** Local grouping only. Never sent as part of a document. */
+  recoveredFrom?: string;
   sending?: Edit;
   conflict?: Revision;
 }
@@ -326,6 +328,34 @@ export class PaperClient implements PaperPort {
     this.publish();
     return this.syncing;
   }
+  // A page may have been created offline, or copied while the deletion of
+  // its parent was still in transit. Never write back into the deleted book.
+  private recoverPage(state: Library, page: Copy, touched: string[]) {
+    const sheet = page.doc;
+    if (sheet.kind !== "sheet" || sheet.trashed || page.base || page.conflict) return;
+    const parent = state.copies[sheet.book];
+    if (!parent?.doc.purged && !parent?.conflict?.doc.purged) return;
+    let book = Object.values(state.copies).find(c => c.recoveredFrom === sheet.book &&
+      c.doc.kind === "book" && !c.doc.trashed && !c.conflict);
+    if (!book) {
+      const id = this.uuid();
+      book = { id, modified: Date.now(), recoveredFrom: sheet.book,
+        doc: {kind:"book", title:"恢复的手账", color:"#596f8f"} };
+      state.copies[id] = book;
+      touched.push(id);
+    }
+    state.copies[page.id] = { ...page, sending: undefined, doc: { ...sheet, book: book.id } };
+    touched.push(page.id);
+    this.retryAssets(state, sheet);
+  }
+
+  private retryAssets(state: Library, doc: PaperDoc) {
+    // Purging can invalidate a previous upload acknowledgement. The server
+    // checks the existing bytes on retry if another document kept the asset.
+    const ids = new Set(assets(doc).map(a => a.id));
+    if (ids.size) state.sentAssets = state.sentAssets.filter(id => !ids.has(id));
+  }
+
   private async exchange(rpc: PaperRPC) {
     await this.local;
     const hello = await this.call<Manifest>({ action: "hello" }, rpc);
@@ -380,6 +410,18 @@ export class PaperClient implements PaperPort {
         return page.entries.map((e) => e.id);
       });
       if (!page.more || this.state.cursor >= until) break;
+    }
+    // Repair already stranded copies as well as newly received deletions.
+    if (Object.values(this.state.copies).some(c => !c.base && c.doc.kind === "sheet" && this.active(c.doc))) {
+      await this.change(state => {
+        const touched: string[] = [];
+        for (const c of Object.values(state.copies)) {
+          if (this.active(c.doc)) this.recoverPage(state, c, touched);
+        }
+        if (!touched.length) return;
+        this.runAgain = true;
+        return touched;
+      });
     }
     for (const req of this.state.outbox) {
       const item = this.state.copies[req.page];
@@ -504,7 +546,9 @@ export class PaperClient implements PaperPort {
               modified: Date.now(),
               doc: { ...c.doc, trashed: false, title: c.doc.title + " (副本)" },
             };
-            touched.push(id);
+            if (c.conflict.doc.purged) this.retryAssets(state, c.doc);
+            this.recoverPage(state, state.copies[id]!, touched);
+            if (!touched.includes(id)) touched.push(id);
           }
           const base = c.conflict;
           state.copies[c.id] = {

@@ -201,16 +201,30 @@ function MiBoPaper({ client, computer, section, supported, close, back, jump, on
       } else if (cmd.type === 'pick-files') {
         if (section !== 'library') throw Error('仅支持在资料库选择文件');
         const result = await DocumentPicker.getDocumentAsync({type:'*/*', multiple:true, copyToCacheDirectory:true});
-        if (!result.canceled) for (const file of result.assets) {
-          const info = await FileSystem.getInfoAsync(file.uri);
-          if (!info.exists || info.isDirectory || !file.name || /[\\/]/.test(file.name)) throw Error('无法读取文件');
-          const path = cmd.dir ? cmd.dir + '/' + file.name : file.name;
-          const id = randomUUID();
-          for (let offset = 0; offset < info.size || offset === 0; offset += partSize) {
-            const data = info.size ? await FileSystem.readAsStringAsync(file.uri, {
-              encoding:FileSystem.EncodingType.Base64, position:offset, length:Math.min(partSize,info.size-offset),
-            }) : '';
-            await client.command({type:'remote',query:{action:'library',input:{method:'upload',path,id,offset,size:info.size,data}}});
+        if (!result.canceled) {
+          try {
+            for (const file of result.assets) {
+              const info = await FileSystem.getInfoAsync(file.uri);
+              if (!info.exists || info.isDirectory || !file.name || /[\\/]/.test(file.name)) throw Error('无法读取文件');
+              const path = cmd.dir ? cmd.dir + '/' + file.name : file.name;
+              const id = randomUUID();
+              for (let offset = 0; offset < info.size || offset === 0; offset += partSize) {
+                const data = info.size ? await FileSystem.readAsStringAsync(file.uri, {
+                  encoding:FileSystem.EncodingType.Base64, position:offset, length:Math.min(partSize,info.size-offset),
+                }) : '';
+                await client.command({type:'remote',query:{action:'library',input:{method:'upload',path,id,offset,size:info.size,data}}});
+              }
+            }
+          } finally {
+            // Only direct picker cache children, including untouched files in a failed batch.
+            const cache = FileSystem.cacheDirectory;
+            if (cache) {
+              const prefix = cache.replace(/\/?$/, "/") + "DocumentPicker/";
+              for (const {uri} of result.assets) {
+                if (!uri.startsWith(prefix) || !/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]*)?$/.test(uri.slice(prefix.length))) continue;
+                await FileSystem.deleteAsync(uri, {idempotent:true}).catch(() => {});
+              }
+            }
           }
         }
         emit({type:'result',id:message.id});
