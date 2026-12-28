@@ -1,3 +1,4 @@
+import { useComposerFocus } from '../hooks/useComposerFocus';
 import { composerGap } from '../theme/layout';
 import { PackageButton } from "../screens/MiBoPackageHost";
 import { miboComposerAction } from '../mibo/chat-outbox';
@@ -100,6 +101,7 @@ export function MiBoComposer({
   voice = 'idle', ownTurnActive = false, onVoice, selection, onSelectionChange, blurTarget, onDraftChange, onSend, onStop,
 }: MiBoComposerProps) {
   const { colors, effectiveMode } = useTheme();
+  const inputRef = useComposerFocus();
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -152,7 +154,7 @@ export function MiBoComposer({
               <PlusIcon size={16} color={colors.textSecondary} />
             </Pressable>
           )}
-          {voice === 'recording' ? <DictationWave /> : <TextInput editable={!uploadingPaste} value={draft} onChangeText={onDraftChange}
+          {voice === 'recording' ? <DictationWave /> : <TextInput ref={inputRef} editable={!uploadingPaste} value={draft} onChangeText={onDraftChange}
             selection={selection} onSelectionChange={onSelectionChange}
             placeholder={busy && supportsContinuousChat !== true ? '输入以引导当前回复…' : '给 MiBo 发送消息…'}
             placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode}

@@ -124,3 +124,28 @@ test('Android native dock does not also apply JS keyboard metrics or subscribe t
   const ios = harness('hooks/useChatDock.ts', 'ios', undefined, true);
   assert.equal(ios.exports.chatImePlane('dock', 'same native keyboard avoidance'), 'same native keyboard avoidance');
 });
+
+test('Android keyboard dismissal releases only the focused chat editor without clearing the draft', () => {
+  const h = harness('hooks/useComposerFocus.ts', 'android', undefined, true);
+  const ref = h.render(h.exports.useComposerFocus);
+  const hide = h.events.get('keyboardDidHide');
+  hide(); // voice recording can unmount the editor
+  let focused = false;
+  let blurs = 0;
+  ref.current = {
+    value: '保留草稿',
+    isFocused: () => focused,
+    blur() { focused = false; blurs++; },
+  };
+  hide();
+  assert.equal(blurs, 0);
+  focused = true;
+  hide();
+  hide();
+  assert.equal(blurs, 1);
+  assert.equal(focused, false);
+  assert.equal(ref.current.value, '保留草稿');
+  const ios = harness('hooks/useComposerFocus.ts', 'ios');
+  ios.render(ios.exports.useComposerFocus);
+  assert.equal(ios.events.size, 0);
+});

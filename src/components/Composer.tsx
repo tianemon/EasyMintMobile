@@ -1,3 +1,4 @@
+import { useComposerFocus } from '../hooks/useComposerFocus';
 import { composerGap } from '../theme/layout';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
@@ -93,6 +94,7 @@ function formatTokenWindow(tokens: number): string {
  */
 export const Composer = memo(function Composer(props: ComposerProps) {
   const { colors, shadow, effectiveMode } = useTheme();
+  const inputRef = useComposerFocus();
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);
   const { draft, running, compacting, hasSession, permission, permissionLabel, thinking, thinkingOptions, model, provider, contextPercent, contextWindow, control, attachments } = props;
@@ -194,7 +196,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     </View>)}</View>}
     {/* 占位色必须显式给：Android 主题是 DayNight，系统深色下原生 hint 色接近白，白底卡片上会看不见 */}
     {/* 占位文案与桌面端同序：压缩中 > 运行中 > 空闲（ChatInput.tsx:438） */}
-    <TextInput value={draft} onChangeText={props.onDraftChange} editable={!compacting}
+    <TextInput ref={inputRef} value={draft} onChangeText={props.onDraftChange} editable={!compacting}
       selection={voiceSelection.selection} onSelectionChange={voiceSelection.onSelectionChange}
       placeholder={compacting ? '正在整理上下文，请稍候' : running ? '输入以引导当前任务…' : '给 EasyMint 发送消息…'}
       placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode} multiline style={styles.composerInput} />
