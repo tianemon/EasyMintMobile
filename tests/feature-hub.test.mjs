@@ -50,15 +50,15 @@ function mount(extensions=registry.featureDefaults){
   return {render,mibo,calls,chats:()=>chats};
 }
 const allFeatures = {notes:true,journal:true,ledger:true,library:true};
-test('notes start enabled and optional features can be added independently',async()=>{
+test('notes and the library start enabled and optional features can be added independently',async()=>{
   const app=mount();
   const visible=()=>app.render().all('tile').map(n=>n.accessibilityLabel);
-  assert.deepEqual(visible(),['笔记']);
+  assert.deepEqual(visible(),['笔记','资料库']);
   app.render().find('header').right.onPress();
-  for (const index of [2,1,3]) {
+  for (const index of [2,1]) {
     app.render().all('switch')[index].onValueChange(true);
     await new Promise(r=>setImmediate(r));
-    assert.equal(visible().length,1+app.calls.length);
+    assert.equal(visible().length,2+app.calls.length);
   }
   assert.deepEqual(visible(),['笔记','手账','记账','资料库']);
 });
@@ -117,7 +117,7 @@ test("two newly installed pages share the native grid without taking over built-
  assert.deepEqual(seen,["单位换算"])
  assert.equal(app.calls.length,0)
  app.mibo.entries=[]
- assert.deepEqual(app.render().all("tile").map(t=>t.accessibilityLabel),["笔记"])
+ assert.deepEqual(app.render().all("tile").map(t=>t.accessibilityLabel),["笔记","资料库"])
 })
 test("a shipped package is managed by its feature switch and never impersonates a single native tool",async()=>{
  const app=mount(),requests=[]
