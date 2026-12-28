@@ -151,7 +151,7 @@ function ensurePrebuild() {
 
 ensurePrebuild();
 const build = resolveAndroidBuildVersion(projectRoot, config.version, config.android.versionCode, args[1], { reserve: true });
-const gradleArgs = ['assembleRelease'];
+const gradleArgs = ['assembleRelease', '--init-script', join(projectRoot, 'scripts', 'android-paper.init.gradle')];
 if (glassLab) gradleArgs.push('-PemGlassLab=true');
 if (build.internal) gradleArgs.push(
   '--init-script', join(projectRoot, 'scripts', 'android-internal.init.gradle'),

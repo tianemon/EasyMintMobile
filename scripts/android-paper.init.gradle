@@ -1,0 +1,25 @@
+// Metro's default incremental inputs omit HTML. Watch the exact document and
+// fail a local export if Android packaged an obsolete copy under a renamed resource.
+gradle.beforeProject { project ->
+    if (project.path != ":app") return
+    def editor = new File(project.rootDir.parentFile, "assets/mibo-pages.html")
+    project.tasks.configureEach { task ->
+        if (task.name == "createBundleReleaseJsAndAssets") {
+            task.inputs.file(editor).withPropertyName("easyMintPaperHtml")
+        }
+        if (task.name == "assembleRelease") {
+            def artifact = project.layout.buildDirectory.file("outputs/apk/release/app-release.apk")
+            task.doLast {
+                def bytes = editor.bytes
+                def matches = new java.util.zip.ZipFile(artifact.get().asFile).withCloseable { zip ->
+                    zip.entries().any { entry ->
+                        entry.name.endsWith(".html") && entry.size == bytes.length &&
+                            zip.getInputStream(entry).withCloseable { stream -> java.util.Arrays.equals(bytes, stream.bytes) }
+                    }
+                }
+                if (!matches) throw new GradleException("APK 内嵌页面与 assets/mibo-pages.html 不一致。")
+                println("已核对 APK 内嵌页面。")
+            }
+        }
+    }
+}
