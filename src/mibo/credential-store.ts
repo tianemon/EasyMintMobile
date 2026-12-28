@@ -75,6 +75,10 @@ export async function saveMiBoLink(credential: MiBoCredential, options: { activa
     activeInstanceId: options.activate === false ? current.activeInstanceId ?? credential.instanceId : credential.instanceId,
   };
   await persist(book);
+  if(existing && existing.deviceId!==credential.deviceId){
+    const {forgetRemote}=await import('./remote-route');
+    await forgetRemote(existing).catch(()=>{});
+  }
   return book;
 }
 

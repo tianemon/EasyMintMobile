@@ -1,3 +1,4 @@
+import { RemoteRoute, savedRemote, forgetRemote } from './remote-route';
 import { usePaperClient } from './paper/native-store';
 import type {TypedVoiceInput} from './live-direct';
 import { useTransientNotice } from '../components/useTransientNotice';
@@ -248,7 +249,9 @@ export function useMiBo() {
         const status = await MiBoLinkNative.backgroundNotificationsState();
         const target = notificationRestoreTarget(status, book.links);
         if (alive && target && AppState.currentState === 'active') {
-          await MiBoLinkNative.restoreBackgroundNotifications(target.url, target.instanceId, target.credential, target.fingerprint);
+          const profile=await savedRemote(target);
+          if(alive && AppState.currentState==='active')
+            await MiBoLinkNative.restoreBackgroundNotifications(target.url,target.instanceId,target.credential,target.fingerprint,profile,target.deviceId);
         }
       } catch {
         // The saved switch is retained. Native reports “暂未连接”; a later foreground entry can retry.
@@ -265,7 +268,9 @@ export function useMiBo() {
 
   const remove = useCallback(async (instanceId: string) => {
     if (Platform.OS === 'android') await MiBoLinkNative.disableBackgroundNotifications(instanceId);
+    const removed=(await loadMiBoLinks()).links.find(row=>row.instanceId===instanceId);
     setBook(await removeMiBoLink(instanceId));
+    if(removed)await forgetRemote(removed).catch(()=>setError('已移除配对，远程配置清理失败。'));
     outboxes.delete(instanceId);
     setViews((prev) => {
       const next = { ...prev };
@@ -279,7 +284,7 @@ export function useMiBo() {
     eventEpoch.current = null;
     setLiveSnapshot(undefined);
     if (!active) { setPhase('unpaired'); linkRef.current = undefined; return; }
-    const link = new MiBoLink(active);
+    const link = new MiBoLink(active, Platform.OS==='android' ? new RemoteRoute(active) : undefined);
     linkRef.current = link;
     // 换主机要把「加载更早」攒下的条数收回去：上一台的历史深度不该带到这一台
     limitRef.current = HISTORY_LIMIT;
@@ -289,7 +294,7 @@ export function useMiBo() {
     const stop = link.subscribeEvents({
       onEvent: (event) => {
         // 设备事件也会改变 /status 中当前凭证的权限。
-        if (linkRef.current === link && event.channel === 'mintbot:devices-changed') void refreshStatus();
+        if (linkRef.current === link && (event.channel === 'mintbot:devices-changed' || event.channel === 'mintbot:settings-changed')) void refreshStatus();
         if (linkRef.current === link && event.channel === 'mintbot:settings-changed') setConnectionRevision(value => value + 1);
         if (event.channel === 'mintbot:changed' || event.channel === 'mintbot:tasks-changed'
           || event.channel === 'mintbot:companion-changed' || event.channel === 'mintbot:settings-changed'
@@ -325,7 +330,14 @@ export function useMiBo() {
     const subscription = Network.addNetworkStateListener(apply);
     void Network.getNetworkStateAsync().then(apply).catch(() => { /* 读不到就按有网处理，连接失败会自己退避 */ });
 
-    return () => { subscription.remove(); stop(); linkRef.current = undefined; };
+    const foreground=AppState.addEventListener('change',state=>{
+      if(state==='active' && linkRef.current===link && phaseRef.current!=='revoked'){
+        link.resumeRemote();
+        if(phaseRef.current==='offline'||phaseRef.current==='connecting')link.retryNow();
+        void refreshStatus();
+      }
+    });
+    return () => { foreground.remove(); subscription.remove(); stop(); linkRef.current = undefined; };
   }, [active, refreshStatus, refreshView]);
 
   const retry = useCallback(() => {

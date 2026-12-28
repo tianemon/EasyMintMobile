@@ -1,3 +1,5 @@
+import { savedRemote } from '../mibo/remote-route';
+import { MiBoNetworkRow } from './MiBoNetworkRow';
 import { showDialog } from '../components/dialogs';
 import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
 import {MiBoPlugins} from "./MiBoPlugins";
@@ -175,6 +177,13 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
     keyboardShouldPersistTaps: 'handled' as const, showsVerticalScrollIndicator: false,
   };
   const conflict = !!(canEditRole && persona && role && role.revision !== persona.base.revision);
+  const [remoteKnown, setRemoteKnown]=useState<string>();
+  useEffect(()=>{
+    if(Platform.OS!=='android' || !phone)return;
+    let current=true;
+    void savedRemote(phone).then(saved=>{if(current)setRemoteKnown(saved?phone.deviceId:undefined);});
+    return ()=>{current=false;};
+  },[phone,hostStatus?.remoteAccess?.revision]);
   const hostCard = <>
       <Text style={styles.groupLabel}>MiBo 主机</Text>
       <Glass variant="frosted" radius={16} elevated={false} style={styles.card}>
@@ -192,6 +201,8 @@ function HostSettings({ features, rpc, rpcForHost, revision, settingsRevision, h
           {(recovery.canRestart||restartingService)&&onRestartService&&<Button compact secondary
             disabled={restartingService||!recovery.canRestart} label={restartingService?'正在启动 MiBo':'重启 MiBo 服务'} onPress={()=>void onRestartService()}/>}
         </View>}
+        {Platform.OS==='android' && phone && (hostStatus?.remoteAccess?.version===1 || remoteKnown===phone.deviceId) &&
+          <MiBoNetworkRow key={phone.deviceId} device={phone.deviceId} offline={!hostStatus} remote={!!hostStatus?.remoteRoute} />}
         <MiBoHosts links={hosts} activeId={activeHostId} onSwitch={onSwitchHost} onRemove={onRemoveHost} onScan={onScanHost} />
       </Glass>
   </>;
@@ -394,7 +405,7 @@ function BackgroundNotifications({ host, requirePermission }: {
     try {
       if (action === 'enable') {
         if (!host || !(await requirePermission())) return;
-        await MiBoLinkNative.enableBackgroundNotifications(host.url, host.instanceId, host.credential, host.fingerprint);
+        await MiBoLinkNative.enableBackgroundNotifications(host.url, host.instanceId, host.credential, host.fingerprint, await savedRemote(host),host.deviceId);
       } else {
         await MiBoLinkNative.disableBackgroundNotifications(null);
       }

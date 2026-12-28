@@ -40,6 +40,8 @@ class MiBoNotificationService : Service() {
   private var pending: Runnable? = null
   private var failures = 0
   private var request: Request? = null
+  private var local: Endpoint? = null
+  private var device: String? = null
   private val seen = linkedSetOf<String>()
 
   override fun onBind(intent: Intent?) = null
@@ -63,7 +65,16 @@ class MiBoNotificationService : Service() {
     failures = 0
     seen.clear()
     try {
-      client = pinnedMiBoClient(fingerprint, notification = true)
+      local = Endpoint(url, fingerprint)
+      device = intent.getStringExtra("device")
+      device?.let { id ->
+        RemotePaths.listen(id)
+        intent.getStringExtra("profile")?.let { raw ->
+          val profile = RemoteProfile(raw)
+          require(profile.host==host && profile.device==id)
+          RemotePaths.update(profile)
+        }
+      }
       request = Request.Builder().url(url + "/notifications")
         .header("Authorization", "Bearer " + credential).build()
       connect()
@@ -77,7 +88,24 @@ class MiBoNotificationService : Service() {
   private fun connect() {
     val prepared = request ?: return
     state = "connecting"
-    socket = client?.newWebSocket(prepared, object : WebSocketListener() {
+    val endpoint = local ?: return
+    val profile = RemotePaths.profile(device)
+    if (profile == null) return open(prepared,endpoint)
+    val token = prepared.header("Authorization")!!.removePrefix("Bearer ")
+    RemotePaths.resolve(endpoint,token,profile).whenComplete { path,error ->
+      main.post {
+        if(request !== prepared) return@post
+        if(error!=null) scheduleRetry(null)
+        else open(prepared,path)
+      }
+    }
+  }
+
+  private fun open(prepared: Request, endpoint: Endpoint) {
+    client?.connectionPool?.evictAll()
+    client = pinnedMiBoClient(endpoint.fingerprint, notification = true)
+    val selected=prepared.newBuilder().url(endpoint.url + "/notifications").build()
+    socket = client?.newWebSocket(selected, object : WebSocketListener() {
       override fun onOpen(webSocket: WebSocket, response: Response) {
         main.post {
           if (socket !== webSocket) return@post
@@ -130,12 +158,16 @@ class MiBoNotificationService : Service() {
     main.post {
       if (socket !== from) return@post
       socket = null
+      scheduleRetry(terminal)
+    }
+  }
+
+  private fun scheduleRetry(terminal: String?) {
       state = terminal ?: "reconnecting"
-      if (terminal != null) return@post
+      if (terminal != null) return
       val delay = (2_000L shl failures.coerceAtMost(4)) + Random.nextLong(500L)
       failures++
       pending = Runnable { pending = null; connect() }.also { main.postDelayed(it, delay) }
-    }
   }
 
   private fun createChannels() {
@@ -158,6 +190,9 @@ class MiBoNotificationService : Service() {
     socket = null
     old?.cancel()
     request = null
+    device?.let { RemotePaths.release(it,background=true) }
+    device = null
+    local = null
     client?.connectionPool?.evictAll()
     client = null
   }

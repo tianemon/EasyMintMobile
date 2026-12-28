@@ -1,3 +1,4 @@
+import type {RemoteRoute} from "./remote-route";
 import * as FileSystem from 'expo-file-system/legacy';
 import { PET_THROW, throwReceiver, validGeneration } from './pet-throw';
 import { maintenancePatch } from './interaction';
@@ -77,7 +78,7 @@ export class MiBoLink {
   private retry: ReturnType<typeof setTimeout> | undefined;
   private open: (() => void) | undefined;
 
-  constructor(private readonly link: MiBoCredential) {}
+  constructor(private readonly link: MiBoCredential, private readonly route?:RemoteRoute) {}
   matchesPairing(pairing: MiBoCredential): boolean { return this.link === pairing; }
   matchesInstance(id:string):boolean { return this.link.instanceId===id; }
 
@@ -98,7 +99,8 @@ export class MiBoLink {
     const uri = await this.downloading(key, async () => {
       const cached = this.cachedDeliveries.get(key);
       if (cached && (await FileSystem.getInfoAsync(cached)).exists) return cached;
-      const path = await MiBoLinkNative.download(`${this.link.url}/files/${encodeURIComponent(file.id)}`,this.headers(),this.link.fingerprint,file.name,file.size,file.sha256);
+      const target = this.route ? await this.route.resolve() : this.link;
+      const path = await MiBoLinkNative.download(`${target.url}/files/${encodeURIComponent(file.id)}`,this.headers(),target.fingerprint,file.name,file.size,file.sha256);
       this.cachedDeliveries.set(key,path);
       return path;
     });
@@ -106,13 +108,17 @@ export class MiBoLink {
   }
 
   async status(): Promise<MiBoStatus> {
-    const response = await MiBoLinkNative.request(`${this.link.url}/status`, 'GET', this.headers(), null, this.link.fingerprint);
-    return parseResult(response.status, response.body) as MiBoStatus;
+    const target = this.route ? await this.route.resolve() : this.link;
+    const response = await MiBoLinkNative.request(`${target.url}/status`, 'GET', this.headers(), null, target.fingerprint);
+    const status=parseResult(response.status, response.body) as MiBoStatus;
+    this.route?.learn(status,target);
+    return this.route?.remote ? {...status,remoteRoute:true} : status;
   }
 
   async recoveryStatus():Promise<MiBoHostRecovery> {
-    const response=await MiBoLinkNative.request(this.link.url+'/host-recovery/status','POST',
-      {...this.headers(),'content-type':'application/json'},JSON.stringify({instanceId:this.link.instanceId}),this.link.fingerprint,4_000);
+    const target=this.route ? await this.route.resolve() : this.link;
+    const response=await MiBoLinkNative.request(target.url+'/host-recovery/status','POST',
+      {...this.headers(),'content-type':'application/json'},JSON.stringify({instanceId:this.link.instanceId}),target.fingerprint,4_000);
     const result=parseResult(response.status,response.body) as MiBoHostRecovery;
     if(result?.instanceId!==this.link.instanceId||!['starting','ready','stopping','stopped','failed'].includes(result.workerState)||
        typeof result.canRestart!=='boolean')throw new MiBoError('无法确认原主机守护状态。');
@@ -120,8 +126,9 @@ export class MiBoLink {
   }
 
   async restartService():Promise<MiBoStatus> {
-    const response=await MiBoLinkNative.request(this.link.url+'/host-recovery/restart','POST',
-      {...this.headers(),'content-type':'application/json'},JSON.stringify({instanceId:this.link.instanceId}),this.link.fingerprint,85_000);
+    const target=this.route ? await this.route.resolve() : this.link;
+    const response=await MiBoLinkNative.request(target.url+'/host-recovery/restart','POST',
+      {...this.headers(),'content-type':'application/json'},JSON.stringify({instanceId:this.link.instanceId}),target.fingerprint,85_000);
     if(parseResult(response.status,response.body)!==true)throw new MiBoError('未确认 MiBo 服务恢复。');
     const status=await this.status();
     if(status.instanceId!==this.link.instanceId||!['connected','needs-model'].includes(status.state))
@@ -145,9 +152,10 @@ export class MiBoLink {
     const enabled = args[0];
     if (maintenance && enabled !== undefined && typeof enabled !== 'boolean') throw new Error('后台个性化开关无效');
     const payload = maintenance ? maintenancePatch(typeof enabled === 'boolean' ? enabled : undefined) : { method, args };
-    const response = await MiBoLinkNative.request(this.link.url + (maintenance ? '/config' : '/chat'), 'POST',
+    const target=this.route ? await this.route.resolve() : this.link;
+    const response = await MiBoLinkNative.request(target.url + (maintenance ? '/config' : '/chat'), 'POST',
       { ...this.headers(), 'content-type': 'application/json' },
-      JSON.stringify(payload), this.link.fingerprint, timeoutMs);
+      JSON.stringify(payload), target.fingerprint, timeoutMs);
     if (response.status >= 300 && response.status < 400) throw new MiBoError('MiBo 连接地址发生重定向，请核对主机地址', response.status);
     return parseResult(response.status, response.body) as T;
   }
@@ -192,8 +200,10 @@ export class MiBoLink {
     this.stopped = false;
     this.suspended = false;
     this.attempt = 0;
+    let sequence=0;
     const schedule = (): void => {
       if (this.stopped || this.suspended) return;
+      this.route?.invalidate(true);
       clearTimeout(this.retry);
       const delay = RECONNECT_DELAYS_MS[Math.min(this.attempt, RECONNECT_DELAYS_MS.length - 1)];
       this.attempt += 1;
@@ -202,13 +212,20 @@ export class MiBoLink {
     this.open = () => {
       if (this.stopped || this.suspended) return;
       this.stage = undefined; this.onThrow = undefined;
-      const url = `${this.link.url.replace(/^http/, 'ws')}/events?after=${this.after}`;
-      void MiBoLinkNative.connect(url, this.headers(), this.link.fingerprint).then(() => {
-        if (this.stopped) return;
+      const attempt=++sequence;
+      const stale=()=>this.stopped || this.suspended || attempt!==sequence;
+      const connect=async()=>{
+        const target=this.route ? await this.route.resolve() : this.link;
+        if(stale())return;
+        const url = `${target.url.replace(/^http/, 'ws')}/events?after=${this.after}`;
+        await MiBoLinkNative.connect(url,this.headers(),target.fingerprint);
+      };
+      void connect().then(() => {
+        if (stale()) return;
         this.attempt = 0;
         handlers.onState(true);
       }).catch((error: unknown) => {
-        if (this.stopped) return;
+        if (stale()) return;
         handlers.onState(false);
         handlers.onFailure(error instanceof Error ? error.message : String(error));
         schedule();
@@ -245,6 +262,7 @@ export class MiBoLink {
     this.open();
     return () => {
       this.stopped = true;
+      this.route?.close();
       this.stage = undefined; this.onThrow = undefined;
       this.open = undefined;
       clearTimeout(this.retry);
@@ -258,9 +276,12 @@ export class MiBoLink {
    *
    * 无条件重来：网络切换后旧 socket 可能还没被判死，但已经收不到东西了。
    */
+  resumeRemote(): void { this.route?.resume(); }
   retryNow(): void {
     if (this.stopped) return;
     this.suspended = false;
+    this.route?.resume();
+    this.route?.invalidate();
     this.attempt = 0;
     clearTimeout(this.retry);
     this.open?.();
@@ -269,6 +290,7 @@ export class MiBoLink {
   /** 设备完全断网时暂停重连排程：空转只会反复等到超时。 */
   suspend(): void {
     this.suspended = true;
+    this.route?.invalidate();
     this.stage = undefined; this.onThrow = undefined;
     clearTimeout(this.retry);
   }

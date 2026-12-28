@@ -30,8 +30,12 @@ declare class MiBoLinkModule extends NativeModule<MiBoLinkEvents> {
   subscribePetStage?(generation:string, subscriptionId:string): Promise<boolean>;
   confirmPetStart?(id:string, subscriptionId:string, started:boolean): Promise<boolean>;
   close(): void;
-  enableBackgroundNotifications(url: string, instanceId: string, credential: string, fingerprint: string): Promise<void>;
-  restoreBackgroundNotifications(url: string, instanceId: string, credential: string, fingerprint: string): Promise<void>;
+  remoteEndpoint?(url:string,fingerprint:string,credential:string,profile:string,preferRemote:boolean):Promise<{url:string;fingerprint:string}>;
+  updateRemote?(device:string,profile:string):Promise<void>;
+  remotePath?(device:string):Promise<string>;
+  releaseRemote?(device:string,forget:boolean):Promise<void>;
+  enableBackgroundNotifications(url: string, instanceId: string, credential: string, fingerprint: string, profile:string|null,device:string): Promise<void>;
+  restoreBackgroundNotifications(url: string, instanceId: string, credential: string, fingerprint: string, profile:string|null,device:string): Promise<void>;
   disableBackgroundNotifications(instanceId: string | null): Promise<void>;
   notificationsAllowed(): Promise<boolean>;
   openNotificationSettings(): Promise<void>;

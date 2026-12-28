@@ -21,6 +21,8 @@ export type MiBoDeviceAccess = { manage: boolean; projects: boolean; editRole?: 
 
 /** `GET /status` 的返回（桌面 `serviceStatus` + `ownerId` + `access`） */
 export type MiBoStatus = {
+  remoteAccess?: {version:1;enabled:boolean;revision?:string;acknowledged?:boolean};
+  remoteRoute?: boolean;
   mobilePetProtocol?: number;
   protocol: number;
   instanceId: string;

@@ -49,9 +49,10 @@ class MiBoLinkModule : Module() {
   private fun notificationPreferences(context: Context) =
     context.getSharedPreferences("mibo_notification_selection", Context.MODE_PRIVATE)
 
-  private fun startNotifications(context: Context, url: String, instanceId: String, credential: String, fingerprint: String) {
+  private fun startNotifications(context: Context, url: String, instanceId: String, credential: String, fingerprint: String, profile: String?, device: String) {
     val intent = Intent(context, MiBoNotificationService::class.java)
       .putExtra("url", url).putExtra("instanceId", instanceId)
+      .putExtra("profile", profile).putExtra("device",device)
       .putExtra("credential", credential).putExtra("fingerprint", fingerprint)
     if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
     else context.startService(intent)
@@ -75,14 +76,31 @@ class MiBoLinkModule : Module() {
 
     Events("onMessage", "onClose", "onFailure")
 
-    AsyncFunction("enableBackgroundNotifications") { url: String, instanceId: String, credential: String, fingerprint: String ->
+    AsyncFunction("remoteEndpoint") { url: String, pin: String, token: String, raw: String, preferRemote: Boolean, promise: Promise ->
+      val profile = RemotePaths.register(raw,false)
+      RemotePaths.resolve(Endpoint(url,pin),token,profile,preferRemote).whenComplete { route, error ->
+        if (error != null) promise.reject("E_MIBO_ROUTE","暂时无法连接 MiBo 主机",null)
+        else promise.resolve(mapOf("url" to route.url,"fingerprint" to route.fingerprint))
+      }
+      Unit
+    }
+    AsyncFunction("releaseRemote") { device: String, forget: Boolean -> RemotePaths.release(device,forget) }
+    AsyncFunction("updateRemote") { device: String, raw: String ->
+      val p = RemoteProfile(raw)
+      require(device == p.device)
+      RemotePaths.update(p)
+    }
+    AsyncFunction("remotePath") { device: String, promise: Promise ->
+      RemotePaths.background { promise.resolve(RemotePaths.path(device)) }
+    }
+    AsyncFunction("enableBackgroundNotifications") { url: String, instanceId: String, credential: String, fingerprint: String, profile: String?, device: String ->
       val context = requireNotNull(appContext.reactContext)
       val prefs = notificationPreferences(context)
       val previous = prefs.getString("instanceId", null)
       // Persist just the chosen host, never its credential or certificate.
       check(prefs.edit().putString("instanceId", instanceId).commit()) { "未能保存后台通知设置。" }
       try {
-        startNotifications(context, url, instanceId, credential, fingerprint)
+        startNotifications(context, url, instanceId, credential, fingerprint, profile, device)
       } catch (error: Exception) {
         prefs.edit().putString("instanceId", previous).commit()
         throw error
@@ -90,13 +108,13 @@ class MiBoLinkModule : Module() {
       Unit
     }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("restoreBackgroundNotifications") { url: String, instanceId: String, credential: String, fingerprint: String ->
+    AsyncFunction("restoreBackgroundNotifications") { url: String, instanceId: String, credential: String, fingerprint: String, profile: String?, device: String ->
       val context = requireNotNull(appContext.reactContext)
       val configured = notificationPreferences(context).getString("instanceId", null)
       // A close/unpair may have occurred since JS checked; compare again before restoring.
       if (configured == instanceId && MiBoNotificationService.instanceId == null &&
         context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
-        startNotifications(context, url, instanceId, credential, fingerprint)
+        startNotifications(context, url, instanceId, credential, fingerprint, profile, device)
       }
       Unit
     }.runOnQueue(Queues.MAIN)
@@ -358,7 +376,8 @@ internal fun pinnedMiBoClient(fingerprint: String, notification: Boolean = false
       .connectTimeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
       // WebSocket 是长连：读超时必须为 0（OkHttp 的 0 表示不超时），由心跳与对端 close 负责。
       .readTimeout(0, TimeUnit.MILLISECONDS)
-    if (notification) builder.followRedirects(false).followSslRedirects(false).pingInterval(45, TimeUnit.SECONDS)
+    builder.followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+    if (notification) builder.pingInterval(45, TimeUnit.SECONDS)
     return builder.build()
 }
 
