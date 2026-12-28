@@ -6,6 +6,8 @@ import {
   reconcile,
   same,
   type AssetRef,
+  type Book,
+  type Sheet,
   type Commit,
   type Edit,
   type Feed,
@@ -72,6 +74,7 @@ export interface PaperView {
   refreshed: number;
 }
 export type Command =
+  | { type: "new-journal"; book: Book; pageId: string; sheet: Sheet }
   | { type: "edit"; id: string; doc: PaperDoc; from?: PaperDoc }
   | { type: "draft"; id: string; doc: PaperDoc; from: PaperDoc }
   | { type: "retry-draft"; id: string }
@@ -457,6 +460,22 @@ export class PaperClient implements PaperPort {
       case "sync":
         await this.sync();
         break;
+      case "new-journal": {
+        // One local save keeps an offline retry from leaving an empty book.
+        const { book, pageId, sheet } = cmd;
+        const id = sheet.book;
+        await this.change((state) => {
+          if (book.kind !== "book" || sheet.kind !== "sheet" || !id || !pageId || id === pageId)
+            throw new Error("无效的手账或首页。");
+          if (state.copies[id] || state.copies[pageId]) throw new Error("手账或首页已经存在。");
+          const modified = Date.now();
+          state.copies[id] = { id, doc: book, modified };
+          state.copies[pageId] = { id: pageId, doc: sheet, modified };
+          return [id, pageId];
+        });
+        this.requestSync();
+        break;
+      }
       case "edit":
       case "draft":
         await this.edit(cmd.id, cmd.doc, cmd.from, cmd.type === "draft");
