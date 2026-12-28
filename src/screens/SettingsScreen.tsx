@@ -1,5 +1,6 @@
 import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
-import { CredentialInput, CredentialEye } from '../components/CredentialInput';
+import { MiBoSettingLabel } from './MiBoHosts';
+import { CredentialInput, CredentialEye, credentialMask } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import { PickerBlurTarget } from '../components/PickerSurface';
 import appConfig from '../../app.json';
@@ -138,7 +139,8 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
   /** 语音识别密钥：已配置显示固定掩码，从不回显明文 */
-  const [hasVoiceKey, setHasVoiceKey] = useState(false);
+  const [voiceKeyLength, setVoiceKeyLength] = useState(0);
+  const hasVoiceKey = voiceKeyLength > 0;
   const [editingKey, setEditingKey] = useState(false);
   const [draftKey, setDraftKey] = useState('');
   const [savingKey, setSavingKey] = useState(false);
@@ -151,7 +153,7 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
   const status = connection === 'connected' ? '已连接' : connection === 'connecting' ? '正在连接' : '未连接';
   const ip = device?.addresses.find((address) => /^\d+\./.test(address)) ?? device?.addresses[0];
 
-  useEffect(() => { void loadVoiceKey().then(value => setHasVoiceKey(!!value)); }, []);
+  useEffect(() => { void loadVoiceKey().then(value => setVoiceKeyLength(value.length)); }, []);
   useEffect(() => {
     let active = true;
     let receivedChange = false;
@@ -234,7 +236,7 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
     setSavingKey(true);
     try {
       await saveVoiceKey(next);
-      setHasVoiceKey(true);
+      setVoiceKeyLength(next.length);
       cancelKey();
     } catch {
       setKeyError('保存失败，原密钥未更改；请重试');
@@ -246,7 +248,7 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
     setSavingKey(true);
     try {
       await clearVoiceKey();
-      setHasVoiceKey(false);
+      setVoiceKeyLength(0);
       cancelKey();
     } catch {
       setKeyError('未能清除密钥，请重试');
@@ -373,11 +375,13 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
 
       <SettingsText tone="textSecondary" style={styles.groupLabel}>语音输入</SettingsText>
       <SettingsGlass variant="frosted" radius={16} elevated={false} style={styles.card}>
+        <View style={styles.voiceExplanation}>
+          <MiBoSettingLabel title="DeepSeek API 密钥" detail="语音输入密钥仅保存在这台手机上，不会同步到电脑或 MiBo 主机。"/>
+        </View>
         {editingKey ? (
           <>
-          <SettingsText tone="textPrimary" style={styles.voiceExplanation}>DeepSeek API 密钥</SettingsText>
           <View style={styles.row}>
-            <CredentialInput inline configured={hasVoiceKey} readLocal={loadVoiceKey}
+            <CredentialInput inline savedLength={voiceKeyLength} configured={hasVoiceKey} readLocal={loadVoiceKey}
               autoFocus
               value={draftKey}
               onChangeText={(value) => { setDraftKey(value); setKeyError(''); }}
@@ -406,8 +410,7 @@ function SettingsScreenBody({ section, onSectionChange, miboContent, connections
           <View style={styles.voiceRow}>
             <PressableScale style={{ flex: 1 }} disabled={savingKey} accessibilityLabel={hasVoiceKey ? 'DeepSeek API 密钥，已配置，点按更换' : 'DeepSeek API 密钥，未配置'}
               onPress={() => { setKeyError(''); setDraftKey(''); setEditingKey(true); }} innerStyle={styles.row}>
-              <SettingsText tone="textPrimary" style={styles.rowLabel}>DeepSeek API 密钥</SettingsText>
-              <SettingsText tone="textSecondary" style={styles.rowValue}>{hasVoiceKey ? '••••••••' : '未配置'}</SettingsText>
+              <SettingsText tone="textSecondary" numberOfLines={1} style={[styles.rowValue,{textAlign:'left'}]}>{hasVoiceKey ? credentialMask(voiceKeyLength) : '未配置'}</SettingsText>
               <ChevronIcon size={15} color={colors.textSecondary} />
             </PressableScale>
             {hasVoiceKey && <CredentialEye label="DeepSeek API 密钥" readLocal={loadVoiceKey} />}
@@ -477,8 +480,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: CARD_INSET, paddingVertical: space.s3, gap: space.s2 },
   pressed: { backgroundColor: colors.inputField },
   actionAccentText: { color: colors.settingsDeviceName, fontWeight: '600' },
-  voiceExplanation: { paddingHorizontal: CARD_INSET, paddingTop: space.s3,
-    color: colors.textPrimary, fontSize: fontSize.base },
+  voiceExplanation: { paddingHorizontal: CARD_INSET },
   autoUpdateLabel: { flex: 1, minWidth: 0 },
   rowLabel: { fontSize: fontSize.base, color: colors.textPrimary },
   // 与设置行同高，点进输入时不跳高度

@@ -48,15 +48,17 @@ function mount() {
 
 test('host secrets: dots are placeholder only, saved key has no eye, draft preview never updates value', async () => {
   const { render } = mount();
-  const host = { configured: true, onChangeText: () => assert.fail('preview edited the key') };
+  const host = { configured: true, savedLength: 27, onChangeText: () => assert.fail('preview edited the key') };
   assert.equal(render({}).field.placeholder, '输入');
-  assert.equal(render(host).field.placeholder, '••••••••');
+  assert.equal(render(host).field.placeholder, '•'.repeat(27));
+  assert.equal(render({ configured:true }).field.placeholder, '已配置');
+  assert.equal(render({ configured:true, savedLength:1e12 }).field.placeholder, '已配置');
   assert.equal(render(host).field.value, '');
   assert.equal(render(host).show, undefined);
   const draft = { ...host, value: 'example-draft' };
   await render(draft).show();
   assert.match(render(draft).text, /example-draft/);
-  assert.equal(render(draft).field.secureTextEntry, undefined);
+  assert.equal(render(draft).field.secureTextEntry, true);
   render(draft).hide();
   assert.doesNotMatch(render(draft).text, /example-draft/);
 });

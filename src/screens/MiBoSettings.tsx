@@ -7,7 +7,7 @@ import { MiBoNetworkRow } from './MiBoNetworkRow';
 import { showDialog } from '../components/dialogs';
 import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
 import {MiBoPlugins} from "./MiBoPlugins";
-import { CredentialInput } from '../components/CredentialInput';
+import { CredentialInput, hostKeyHelp } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import type { MiBoStatus, MiBoHostRecovery } from "../mibo/types";
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -314,7 +314,8 @@ function HostSettings({ visible=true, features, rpc, rpcForHost, revision, setti
                 </View>
                 {providers && manage && provider.authType !== "oauth" && <View style={styles.editor}>
                   {modelEdit?.id === id ? <>
-                    <CredentialInput configured={!!provider.keyConfigured} value={modelEdit.key} onChangeText={key => setModelEdit({ ...modelEdit, key })}
+                    <MiBoSettingLabel title={(provider.name ?? id) + " API Key"} detail={hostKeyHelp} />
+                    <CredentialInput configured={!!provider.keyConfigured} savedLength={provider.keyLength} value={modelEdit.key} onChangeText={key => setModelEdit({ ...modelEdit, key })}
                       style={[styles.field, styles.keyField]} placeholderTextColor={colors.textMuted} accessibilityLabel={(provider.name ?? id) + " API Key"}
                       placeholder="输入新的 API Key" autoCapitalize="none"
                       autoCorrect={false} maxLength={512} editable={!modelSaving} />

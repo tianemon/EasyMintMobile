@@ -1,5 +1,5 @@
 import { MiBoSettingLabel } from './MiBoHosts';
-import { CredentialInput } from '../components/CredentialInput';
+import { CredentialInput, hostKeyHelp } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -16,7 +16,7 @@ type Extract = Exclude<Search, 'baidu'> | 'off';
 const searchOptions: readonly Search[] = ['deepseek', 'tavily', 'baidu', 'doubao'];
 const extractOptions: readonly Extract[] = ['deepseek', 'tavily', 'doubao', 'off'];
 type Status = { instanceId: string; revision: string; provider: Search; fetchProvider: Extract;
-  configured: Record<Search, boolean> };
+  keyLengths?: Partial<Record<Search, number>>; configured: Record<Search, boolean> };
 
 export function MiBoHostWebSettings({ instanceId, manage, rpcForHost }: {
   instanceId?: string;
@@ -99,9 +99,9 @@ export function MiBoHostWebSettings({ instanceId, manage, rpcForHost }: {
         {routingChanged && <Button label={operation === "routing" ? '保存中…' : '保存服务选择'} disabled={busy} onPress={() => void save()} />}
         {result("routing")}
         {searchOptions.map(id => <View key={id}>
-          <Text style={styles.label}>{providers[id]} API Key · {saved.configured[id] ? '已配置' : '未配置'}</Text>
+          <MiBoSettingLabel title={providers[id] + ' API Key'} detail={hostKeyHelp} />
           <View style={styles.keyRow}>
-            <CredentialInput inline configured={saved.configured[id]} style={styles.field} placeholderTextColor={styles.hint.color}
+            <CredentialInput inline savedLength={saved.keyLengths?.[id]} configured={saved.configured[id]} style={styles.field} placeholderTextColor={styles.hint.color}
               accessibilityLabel={providers[id] + ' API Key'} placeholder="输入新的 API Key"
               autoCapitalize="none" autoCorrect={false} maxLength={512} editable={!busy}
               value={drafts[id] ?? ''} onChangeText={key => setDrafts(previous => ({ ...previous, [id]: key }))} />

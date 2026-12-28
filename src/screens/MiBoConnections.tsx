@@ -1,5 +1,6 @@
 import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
-import { CredentialInput } from '../components/CredentialInput';
+import { MiBoSettingLabel } from './MiBoHosts';
+import { CredentialInput, hostKeyHelp } from '../components/CredentialInput';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -407,14 +408,15 @@ function ChannelEditor({ channel, defaults, reviewClear, instanceId, run, busy, 
       };
       return <View style={styles.field} key={key}>
         <View style={styles.row}>
-          <Text style={[styles.label, styles.grow]}>{label}{field.required ? '' : '（选填）'}</Text>
+          {secret ? <MiBoSettingLabel title={label + (field.required ? '' : '（选填）')} detail={hostKeyHelp} />
+            : <Text style={[styles.label, styles.grow]}>{label}{field.required ? '' : '（选填）'}</Text>}
           {configured && <Button compact secondary danger={!clearing} label={clearing ? '撤销清除' : '清除'}
             disabled={locked} onPress={() => change({
               clearSecrets: clearing ? draft.clearSecrets.filter(k => k !== key) : [...draft.clearSecrets, key],
               values: { ...draft.values, [key]: '' },
             })} />}
         </View>
-        {secret ? <CredentialInput {...fieldProps} configured={configured && !clearing} />
+        {secret ? <CredentialInput {...fieldProps} savedLength={channel.secretLengths?.[key]} configured={configured && !clearing} />
           : <TextInput {...fieldProps} />}
         {!!field.hint && <Text style={styles.note}>{field.hint}</Text>}
       </View>;

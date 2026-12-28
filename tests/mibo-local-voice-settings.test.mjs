@@ -16,7 +16,7 @@ test('phone credentials stay per provider, selectors never rewrite secrets, and 
   await assert.rejects(s.setVoice('qwen','bossa'));await assert.rejects(s.saveCredential('qwen','sk-fixture-qwen','https://fake.example'));
   await assert.rejects(s.saveCredential('qwen','sk-fixture-qwen','other.domain'));
   await s.saveCredential('qwen',' sk-fixture-qwen ','ws-test');
-  assert.deepEqual(await s.settings(),{provider:'qwen',model:'qwen-audio-4.0-realtime-preview',profile:{voice:'qingyou',configured:true,workspaceId:'ws-test'}});
+  assert.deepEqual(await s.settings(),{provider:'qwen',model:'qwen-audio-4.0-realtime-preview',profile:{voice:'qingyou',configured:true,keyLength:'sk-fixture-qwen'.length,workspaceId:'ws-test'}});
   assert.deepEqual(await s.connection(),{provider:'qwen',model:'qwen-audio-4.0-realtime-preview',apiKey:'sk-fixture-qwen',voice:'qingyou',workspaceId:'ws-test'});
   await s.clear('qwen');assert.equal(await s.connection(),null);
   await s.select('openai');

@@ -56,7 +56,7 @@ const channelSchema = z.object({
   fields: z.array(z.object({
     key, label: z.string(), secret: z.boolean(), required: z.boolean(), hint: z.string().optional(),
   })),
-  values: z.record(key, z.string()), configuredSecrets: z.array(key), enabled: z.boolean(),
+  values: z.record(key, z.string()), configuredSecrets: z.array(key), secretLengths: z.record(key, z.number().int().nonnegative()).optional(), enabled: z.boolean(),
   revision: z.number().int().nonnegative(), allowedSenders: z.array(sender).max(128),
   autoWake: z.boolean().optional(), historyCount: instant.optional(), ownerSenderId: z.union([sender, z.literal('')]).optional(),
   status: z.enum(['disabled', 'connecting', 'connected', 'error']), error: z.string().optional(),

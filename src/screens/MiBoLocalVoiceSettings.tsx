@@ -132,7 +132,7 @@ export function MiBoLocalVoiceSettings(){
             onChangeText={v=>{setWorkspace(v);setHint('');}} autoCapitalize="none" autoCorrect={false} maxLength={63}
             style={styles.field} placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode}/></>}
         <MiBoSettingLabel title={(provider==='qwen'?'阿里云百炼':'OpenAI')+' API Key'} detail="密钥仅保存在这台手机上。通话时手机直接连接语音服务，试听内置音色不需要密钥。"/>
-        <CredentialInput key={provider} accessibilityLabel="全双工 API Key" configured={!!profile?.configured}
+        <CredentialInput key={provider} accessibilityLabel="全双工 API Key" configured={!!profile?.configured} savedLength={profile?.keyLength}
           readLocal={async () => {
             const saved = await readLocalVoiceConnection();
             return saved?.provider === provider ? saved.apiKey : '';

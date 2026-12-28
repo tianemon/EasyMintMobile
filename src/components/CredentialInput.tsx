@@ -50,11 +50,17 @@ export function CredentialEye({ label, readLocal, draft, disabled }: EyeProps) {
   </>;
 }
 
-export function CredentialInput({ configured, readLocal, inline, style, placeholder, ...input }:
-  TextInputProps & { configured: boolean; readLocal?: ReadLocal; inline?: boolean }) {
+export const hostKeyHelp = '保存在当前 MiBo 主机。保存后本机只能查看配置状态和长度，不能读回原密钥。';
+
+export function credentialMask(length?: number) {
+  return length && Number.isSafeInteger(length) && length > 0 && length <= 65536 ? '•'.repeat(length) : '已配置';
+}
+
+export function CredentialInput({ configured, savedLength, readLocal, inline, style, placeholder, ...input }:
+  TextInputProps & { configured: boolean; savedLength?: number; readLocal?: ReadLocal; inline?: boolean }) {
   return <View style={[styles.row, inline && styles.input]}>
-    <TextInput {...input} style={[style, styles.input]} autoCorrect={false} autoCapitalize="none" autoComplete="off" importantForAutofill="no"
-      placeholder={configured ? '••••••••' : placeholder} />
+    <TextInput {...input} secureTextEntry multiline={false} style={[style, styles.input]} autoCorrect={false} autoCapitalize="none" autoComplete="off" importantForAutofill="no"
+      placeholder={configured ? credentialMask(savedLength) : placeholder} />
     <CredentialEye label={input.accessibilityLabel ?? '密钥'} disabled={input.editable === false}
       draft={input.value} readLocal={configured ? readLocal : undefined} />
   </View>;

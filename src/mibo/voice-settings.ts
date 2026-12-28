@@ -79,7 +79,7 @@ export type LocalVoiceProvider = 'openai'|'qwen';
 export const localVoiceModels = {openai:'gpt-live-1.1',qwen:'qwen-audio-4.0-realtime-preview'} as const;
 export type LocalVoiceSelection = LocalVoiceProvider|'openai12';
 export const voiceSelectionKey=(p:LocalVoiceProvider,model?:string):LocalVoiceSelection=>p==='openai'&&model==='gpt-live-1.2'?'openai12':p;
-export interface LocalVoiceProfile { configured:boolean; voice:string; workspaceId?:string }
+export interface LocalVoiceProfile { configured:boolean; keyLength:number; voice:string; workspaceId?:string }
 export interface LocalVoiceSettings { model:string; provider:LocalVoiceProvider; profile:LocalVoiceProfile; customVoices?:CustomVoice[] }
 export interface LocalVoiceConnection { provider:LocalVoiceProvider; model:string; apiKey:string; voice:string; workspaceId?:string }
 type Store={get:(key:string)=>Promise<string|null>;set:(key:string,value:string)=>Promise<void>;remove:(key:string)=>Promise<void>};
@@ -123,7 +123,7 @@ export function createLocalVoiceStore(store:Store){
   return {
     async settings():Promise<LocalVoiceSettings>{
       const {provider,model,selection}=await active(),{apiKey,...profile}=await read(provider,selection);
-      return {provider,model,...(provider==='openai'?{customVoices:await customVoices()}:{}),profile:{...profile,configured:!!apiKey&&(provider==='openai'||!!profile.workspaceId)}};
+      return {provider,model,...(provider==='openai'?{customVoices:await customVoices()}:{}),profile:{...profile,keyLength:apiKey.length,configured:!!apiKey&&(provider==='openai'||!!profile.workspaceId)}};
     },
     async connection():Promise<LocalVoiceConnection|null>{
       const {provider,model,selection}=await active(),data=await read(provider,selection);

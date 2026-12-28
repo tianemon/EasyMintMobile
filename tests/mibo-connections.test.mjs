@@ -15,7 +15,7 @@ const channel = {
     { key: 'appId', label: '应用 ID', secret: false, required: true },
     { key: 'appSecret', label: '密钥', secret: true, required: true },
   ],
-  values: { appId: 'demo' }, configuredSecrets: ['appSecret'], allowedSenders: [], lastSenderId: 'user-1',
+  values: { appId: 'demo' }, configuredSecrets: ['appSecret'], secretLengths: { appSecret: 37 }, allowedSenders: [], lastSenderId: 'user-1',
 };
 const snapshot = (...channels) => ({ instanceId: 'A', channels });
 const patch = partial => channelPatch('A', channel, { ...editChannel(channel), ...partial });
@@ -98,6 +98,7 @@ function mount(overrides = {}) {
     'react-native': { Keyboard: { dismiss() {} }, AppState: { currentState: 'active',
       addEventListener: (_, callback) => { lifecycle = callback; return { remove() {} }; } } },
     'react-native-svg': { default: 'svg' }, '../components/Button': { Button: 'button' },
+    './MiBoHosts': { MiBoSettingLabel: 'key-label' },
     '../components/Typography': { TextInput: 'input' },
     '../theme/theme-context': { useTheme: () => ({ colors: {} }), useThemedStyles: () => ({}) },
     '../theme/tokens': { radius: { lg: 8 } },
@@ -174,8 +175,8 @@ test('no sender list, save credentials only on explicit save, ignore duplicate t
   assert.equal(app.calls[0].method, 'host-connections');
   app.calls[0].resolve(snapshot(channel));
   await flush();
-  assert.equal(app.render().field('密钥').secureTextEntry, undefined);
-  assert.equal(app.render().field('密钥').placeholder, '••••••••');
+  assert.equal(app.render().field('密钥').secureTextEntry, true);
+  assert.equal(app.render().field('密钥').placeholder, '•'.repeat(37));
   assert.equal(app.render().field('密钥').value, '');
   assert.equal(app.render().field('应用 ID').value, 'demo');
   assert.equal(app.render().field('显示密钥'), undefined);
