@@ -66,6 +66,7 @@ interface DraftWrite {
 }
 export interface PaperView {
   noteStationery?: boolean;
+  emptyTrash?: boolean;
   extensions?: Manifest["extensions"];
   items: PaperItem[];
   ready: boolean;
@@ -161,6 +162,7 @@ export class PaperClient implements PaperPort {
   }
   private publish() {
     this.snapshot = {
+      emptyTrash: this.state.manifest?.emptyTrash,
       noteStationery: this.state.manifest?.noteStationery,
       extensions: this.state.manifest?.extensions,
       items: Object.values(this.state.copies).filter(c => this.active(c.doc) && !c.doc.purged).map((c) => ({
@@ -365,6 +367,7 @@ export class PaperClient implements PaperPort {
         throw new Error("主机资料库已更换。本机原稿已保留，请重新核对配对。");
       if (state.cursor > hello.cursor) throw new Error("主机版本回退，本机修改已保留。");
       if (state.manifest && state.generation === this.generation &&
+          state.manifest.emptyTrash === hello.emptyTrash &&
           state.manifest.noteStationery === hello.noteStationery && same(state.manifest.extensions, hello.extensions))
         return;
       // Re-read the snapshot when a previously excluded collection reopens.

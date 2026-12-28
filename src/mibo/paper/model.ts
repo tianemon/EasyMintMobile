@@ -137,6 +137,7 @@ export function paperSection(doc: PaperDoc) {
 }
 export interface Manifest {
   noteStationery?: boolean;
+  emptyTrash?: boolean;
   extensions?: Record<import("../mibo-features").FeatureId, boolean>;
   library: string;
   cursor: number;
