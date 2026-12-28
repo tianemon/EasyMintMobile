@@ -70,11 +70,20 @@ export class RemoteRoute {
     this.delay=1500;
   }
   get cached(){return this.current;}
-  invalidate(failed=false){
+  // Probe before replacing a remote event stream. A slow HTTP request and
+  // a failed WebSocket are independent, even over the same tunnel.
+  async probeRemote(via:Endpoint):Promise<Endpoint|undefined>{
+    if(!this.remote || this.current!==via || !MiBoLinkNative.remoteEndpoint)return;
+    const profile=await this.profile;
+    if(!profile || this.current!==via || this.closed || this.paused)return;
+    const selected=await MiBoLinkNative.remoteEndpoint(this.c.url,this.c.fingerprint,this.c.credential,profile,true);
+    return this.current===via ? selected : undefined;
+  }
+  invalidate(failed=false,verified?:Endpoint){
     this.cancelSync();
     if(failed && this.current)this.preferRemote=this.current.url===this.c.url;
     else if(!failed)this.preferRemote=false;
-    ++this.epoch;this.current=undefined;this.pending=undefined;
+    ++this.epoch;this.current=verified;this.pending=undefined;
   }
   resume(){
     // An explicit foreground attempt can rediscover a host re-enabled while we were away.

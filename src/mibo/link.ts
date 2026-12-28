@@ -1,4 +1,4 @@
-import type {RemoteRoute} from "./remote-route";
+import type {Endpoint,RemoteRoute} from "./remote-route";
 import * as FileSystem from 'expo-file-system/legacy';
 import { PET_THROW, throwReceiver, validGeneration } from './pet-throw';
 import { maintenancePatch } from './interaction';
@@ -119,7 +119,9 @@ export class MiBoLink {
       // A half-open socket may still look connected on resume. Rebuild only
       // on a failed read of the cached path. Do not retry application writes.
       if(!check || this.stopped || this.suspended || this.route?.cached!==cached)throw error;
-      this.retryNow();
+      const verified=await this.route?.probeRemote(target).catch(()=>undefined);
+      if(this.stopped || this.suspended || this.route?.cached!==cached)throw error;
+      if(verified?.url!==target.url || verified.fingerprint!==target.fingerprint)this.reconnect(verified);
       return this.status();
     }
     const status=parseResult(response.status, response.body) as MiBoStatus;
@@ -297,11 +299,12 @@ export class MiBoLink {
    * 无条件重来：网络切换后旧 socket 可能还没被判死，但已经收不到东西了。
    */
   resumeRemote(): void { this.route?.resume(); }
-  retryNow(): void {
+  retryNow(): void { this.reconnect(); }
+  private reconnect(verified?:Endpoint): void {
     if (this.stopped) return;
     this.suspended = false;
     this.route?.resume();
-    this.route?.invalidate();
+    this.route?.invalidate(false,verified);
     this.attempt = 0;
     clearTimeout(this.retry);
     this.open?.();

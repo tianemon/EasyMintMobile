@@ -113,6 +113,7 @@ internal object RemotePaths {
           synchronized(this){
             if(!result.isDone && tunnels[p.device]===t &&
               t.health.replace(observed,now,now-began,stopped)){
+              android.util.Log.w("MiBoTransport","replace tunnel stopped=$stopped")
               discard(p.device,t)
               rebuilt=true
             }

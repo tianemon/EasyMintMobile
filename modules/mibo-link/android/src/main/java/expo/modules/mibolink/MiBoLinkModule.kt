@@ -45,7 +45,7 @@ class MiBoLinkModule : Module() {
   private var cached: Pair<String, OkHttpClient>? = null
   private var socket: WebSocket? = null
   /** 每次 connect 自增：旧 socket 的回调迟到时据此丢弃，避免上一条连接的事件串进新连接。 */
-  private var generation = 0
+  @Volatile private var generation = 0
   private fun notificationPreferences(context: Context) =
     context.getSharedPreferences("mibo_notification_selection", Context.MODE_PRIVATE)
 
@@ -296,6 +296,9 @@ class MiBoLinkModule : Module() {
     AsyncFunction("connect") { url: String, headers: Map<String, String>, fingerprint: String, promise: Promise ->
       // 先自增再取消：旧 socket 的回调必须已经失效，否则它的 onFailure 会与新连接的事件混在一起。
       val mine = ++generation
+      val path = if (url.startsWith("wss://127.0.0.1:")) "remote" else "host"
+      // Fixed labels only. Never log URLs, headers, message text or exception messages.
+      android.util.Log.i("MiBoTransport", "connect #$mine $path")
       socket?.cancel()
       val settled = AtomicBoolean(false)
       val builder = Request.Builder().url(url)
@@ -311,6 +314,7 @@ class MiBoLinkModule : Module() {
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
           if (stale() || !settled.compareAndSet(false, true)) return
+          android.util.Log.i("MiBoTransport", "open #$mine")
           promise.resolve(null)
         }
 
@@ -325,11 +329,14 @@ class MiBoLinkModule : Module() {
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
           if (stale()) return
+          android.util.Log.i("MiBoTransport", "closed #$mine code=$code")
           sendEvent("onClose", mapOf("code" to code, "reason" to reason))
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
           if (stale()) return
+          val category = if (t is java.net.SocketTimeoutException && t.message?.contains("ping")==true) "ping-timeout" else t.javaClass.simpleName
+          android.util.Log.w("MiBoTransport","failure #$mine $category http=${response?.code ?: 0}")
           val message = t.message ?: "MiBo 事件通道断开。"
           if (settled.compareAndSet(false, true)) promise.reject("E_MIBO_SOCKET", message, t)
           else sendEvent("onFailure", mapOf("message" to message, "status" to (response?.code ?: 0)))

@@ -259,3 +259,23 @@ test('socket loss reconnects immediately and resumes at the last event',async t=
     assert.match(f.channels.at(-1).url,/after=47$/);
   }finally{stop();}
 });
+
+test('a slow remote status check keeps the live socket if the same path is verified again',async()=>{
+  const f=fixture();
+  f.storage.set(f.key,JSON.stringify(f.profile));
+  f.status.remoteAccess.acknowledged=true;
+  const link=f.open(),stop=link.subscribeEvents({onEvent:()=>{},onState:()=>{},onFailure:assert.fail});
+  try{
+    await tick();
+    let checks=0;
+    const request=f.native.request;
+    f.native.request=async(...args)=>{
+      if(++checks===1)throw Error('timeout');
+      return request(...args);
+    };
+    assert.equal((await link.status(true)).remoteRoute,true);
+    await tick();
+    assert.equal(checks,2);
+    assert.equal(f.channels.length,1);
+  }finally{stop();}
+});

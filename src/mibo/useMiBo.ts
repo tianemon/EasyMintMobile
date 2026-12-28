@@ -202,7 +202,15 @@ export function useMiBo() {
     if (!link) return;
     const sequence = ++statusSequence.current;
     try {
-      const status = await link.status(foreground);
+      const epoch = eventEpoch.current;
+      const status = await link.status(foreground).catch(reason => {
+        // A failed HTTP read does not imply that the event stream closed.
+        // Confirm once on the same live connection, without replaying any operation.
+        if (foreground || phaseRef.current === 'offline' || !epoch || eventEpoch.current !== epoch || linkRef.current !== link ||
+            statusSequence.current !== sequence || isRevoked(reason) || isCertificateChanged(reason) ||
+            reason instanceof MiBoError) throw reason;
+        return link.status();
+      });
       if (linkRef.current !== link || sequence !== statusSequence.current) return;
       if(!link.matchesInstance(status.instanceId))throw new MiBoError("MiBo 主机身份已变化。");
       setHostStatus(status);
@@ -306,7 +314,7 @@ export function useMiBo() {
         // 凭证已失效时别被后来的断线回调打回「连不上」：那条提示会丢掉「重新配对」这个动作。
         eventEpoch.current = open ? {} : null;
         setLiveSnapshot(undefined);
-        if (!open) { if (phaseRef.current !== 'revoked') setPhase('offline'); return; }
+        if (!open) { ++statusSequence.current; if (phaseRef.current !== 'revoked') setPhase('offline'); return; }
         setConnectionRevision(value => value + 1);
         void refreshStatus();
         void refreshView();
@@ -324,7 +332,7 @@ export function useMiBo() {
       if (next === signature) return;
       const first = signature === undefined;
       signature = next;
-      if (state.isConnected === false) { eventEpoch.current = null; setLiveSnapshot(undefined); link.suspend(); if (phaseRef.current !== 'revoked') setPhase('offline'); }
+      if (state.isConnected === false) { ++statusSequence.current; eventEpoch.current = null; setLiveSnapshot(undefined); link.suspend(); if (phaseRef.current !== 'revoked') setPhase('offline'); }
       else if (!first && phaseRef.current !== 'revoked') link.retryNow();
     };
     const subscription = Network.addNetworkStateListener(apply);
@@ -354,13 +362,18 @@ export function useMiBo() {
     async function poll(){
       try {
         const status=await link!.recoveryStatus();
-        if(!disposed&&linkRef.current===link)setRecovery({link:link!,status});
+        if(disposed || linkRef.current!==link)return;
+        setRecovery({link:link!,status});
+        // A healthy socket may never emit a second open event after an HTTP timeout.
+        // Only an authenticated status read can restore the UI, not the guard alone.
+        if(status.workerState==='ready' && eventEpoch.current && phaseRef.current==='offline')
+          await refreshStatus();
       }catch{if(!disposed&&linkRef.current===link)setRecovery(undefined);}
       finally {if(!disposed)timer=setTimeout(()=>void poll(),3000);}
     }
     void poll();
     return ()=>{disposed=true;clearTimeout(timer);};
-  },[active,phase]);
+  },[active,phase,refreshStatus]);
 
   const restartService=useCallback(async ()=>{
     const link=linkRef.current;
