@@ -83,6 +83,7 @@ type MiBoScreenProps = {
   registerBack?: (handler: (() => boolean) | null) => void;
   /** 别的 App 分享进来的文字：追加到草稿 */
   sharedText?: { text: string; nonce: number };
+  paperChatRequest?: number;
   /** 草稿放在 App：扫码等全屏流程也不会丢掉。 */
   draft: string;
   onDraftChange: Dispatch<SetStateAction<string>>;
@@ -101,7 +102,7 @@ export function MiBoScreen(props: MiBoScreenProps) {
   return <MistNeutralScope><MiBoScreenBody {...props} /></MistNeutralScope>;
 }
 
-function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomInset = tabBarHeight, onOpenSettings, onOpenMiBoSettings, onOpenChannel, coveredBySettings, registerBack, sharedText, draft, onDraftChange, onSharedTextConsumed }: MiBoScreenProps) {
+function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomInset = tabBarHeight, onOpenSettings, onOpenMiBoSettings, onOpenChannel, coveredBySettings, registerBack, paperChatRequest, sharedText, draft, onDraftChange, onSharedTextConsumed }: MiBoScreenProps) {
   const styles = useThemedStyles(makeStyles);
   const commonStyles = useThemedStyles(makeCommonStyles);
   const insets = useSafeAreaInsets();
@@ -281,6 +282,14 @@ function MiBoScreenBody({ mibo, onScan, pcConnected, hasPc, onProjects, bottomIn
   const [taskDetail, setTaskDetail] = useState<MiBoTaskDetail>();
   const detailRef = useRef(taskDetail);
   detailRef.current = taskDetail;
+  // Retained tabs can still be inside tasks or todos when a paper opens chat.
+  useLayoutEffect(() => {
+    if (!paperChatRequest) return;
+    setTaskDetail(undefined);
+    setTopicJump(undefined);
+    setJump(undefined);
+    setSegment('chat');
+  }, [paperChatRequest]);
   const openPage = useCallback((next: Exclude<Segment, 'chat'>, topicId?: string) => {
     Keyboard.dismiss();
     setTopicJump(topicId);

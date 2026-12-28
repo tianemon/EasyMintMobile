@@ -463,6 +463,7 @@ function AppContent() {
   const registerMiBoBack = useCallback((handler: (() => boolean) | null) => { miBoBackRef.current = handler; }, []);
   /** 草稿留在 App 层，扫码等全屏流程也不会丢掉。 */
   const [miBoDraft, setMiBoDraft] = useState('');
+  const [paperChatRequest, openPaperChat] = useState(0);
   /** 别的 App 分享进来的文字：交给 MiBo 输入卡追加到草稿 */
   const [sharedText, setSharedText] = useState<{ text: string; nonce: number }>();
 
@@ -694,10 +695,11 @@ function AppContent() {
   const cloudTab = <FeatureHubScreen key={mibo.active?.deviceId} bottomInset={bottomNavHeight}
     mibo={mibo} onChat={draft => {
       if (draft) setMiBoDraft(before => before ? before + '\n' + draft : draft);
+      openPaperChat(n => n + 1);
       setTab('mibo');
     }} />;
   const miboTab = <MiBoScreen pcConnected={connection === 'connected'} hasPc={!!devices.length} onProjects={() => { setPage('home'); setTab('project'); }} onOpenChannel={openChannel} mibo={mibo} onScan={openScanner} bottomInset={bottomNavHeight} registerBack={registerMiBoBack} onOpenSettings={openGeneralSettings} onOpenMiBoSettings={openMiBoSettings} coveredBySettings={settingsSection !== null || tab !== 'mibo'}
-    sharedText={tab === 'mibo' ? sharedText : undefined} draft={miBoDraft} onDraftChange={setMiBoDraft}
+    paperChatRequest={paperChatRequest} sharedText={tab === 'mibo' ? sharedText : undefined} draft={miBoDraft} onDraftChange={setMiBoDraft}
     onSharedTextConsumed={() => setSharedText(undefined)} />;
   let projectTab: ReactNode;
   if (pairCode || page === 'home') projectTab = <HomeScreen
