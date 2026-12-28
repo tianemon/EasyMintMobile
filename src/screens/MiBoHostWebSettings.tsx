@@ -1,3 +1,4 @@
+import { MiBoSettingLabel } from './MiBoHosts';
 import { CredentialInput } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -90,13 +91,11 @@ export function MiBoHostWebSettings({ instanceId, manage, rpcForHost }: {
 
   return <View style={styles.section}>
     {!manage ? <Text style={styles.hint}>请在管理设备上修改 MiBo 主机设置</Text> : <>
-      <Text style={styles.hint}>配置只保存到当前 MiBo 主机</Text>
       {saved ? <>
-        <Text style={styles.label}>联网搜索</Text>
+        <MiBoSettingLabel title="联网搜索" detail="联网服务配置保存在当前 MiBo 主机。搜索和网页抓取选择同一服务时，共用一个 API Key。"/>
         {select<Search>(searchOptions, search, setSearch)}
         <Text style={styles.label}>网页抓取</Text>
         {select<Extract>(extractOptions, extract, setExtract)}
-        {extract === search && <Text style={styles.hint}>两项服务共用一个 API Key</Text>}
         {routingChanged && <Button label={operation === "routing" ? '保存中…' : '保存服务选择'} disabled={busy} onPress={() => void save()} />}
         {result("routing")}
         {searchOptions.map(id => <View key={id}>

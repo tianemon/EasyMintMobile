@@ -16,6 +16,14 @@ export function MiBoHelp({ title, detail }: { title: string; detail: string }) {
   </Pressable>;
 }
 
+export function MiBoSettingLabel({ title, detail }: { title: string; detail: string }) {
+  const { colors } = useTheme();
+  return <View style={{flexDirection:'row',alignItems:'center',flexShrink:1}}>
+    <Text style={{fontSize:fontSize.base,color:colors.textPrimary,flexShrink:1}}>{title}</Text>
+    <MiBoHelp title={title} detail={detail}/>
+  </View>;
+}
+
 type MiBoHostsProps = {
   links: MiBoCredential[];
   activeId?: string;

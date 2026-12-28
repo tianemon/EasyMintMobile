@@ -57,10 +57,6 @@ export const habitLabels: Record<InteractionHabit, string> = {
   playful: '闲聊可以接梗、发表情',
   quiet: '专注时少打扰、少追问',
 };
-export function interactionPreview(settings: InteractionSettings, reveal: boolean): string {
-  if (reveal && settings.privateName.trim()) return settings.privateName.trim()+'，我在听';
-  return tones.free[1];
-}
 export function toggleHabit(settings: InteractionSettings, habit: InteractionHabit): InteractionSettings {
   const habits = settings.habits.includes(habit) ? settings.habits.filter(h => h !== habit) : [...settings.habits, habit];
   return { ...settings, habits };

@@ -1,6 +1,8 @@
 import { getStringAsync } from 'expo-clipboard';
 import { CredentialInput } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
+import { SettingsDisclosure } from '../components/SettingsDisclosure';
+import { MiBoSettingLabel } from './MiBoHosts';
 import { Button } from '../components/Button';
 import { useEffect, useRef, useState } from 'react';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
@@ -123,12 +125,13 @@ export function MiBoLocalVoiceSettings(){
         </View>}
       </>}
 
+      <SettingsDisclosure key={provider} label="通话密钥" summary={!current ? '读取中' : profile?.configured ? '已配置' : '未配置'}>
       <View style={styles.editor}>
         {provider==='qwen'&&<><Text style={styles.label}>北京工作空间 ID</Text>
           <TextInput editable={!disabled} accessibilityLabel="北京工作空间 ID" placeholder="工作空间 ID" value={workspace}
             onChangeText={v=>{setWorkspace(v);setHint('');}} autoCapitalize="none" autoCorrect={false} maxLength={63}
             style={styles.field} placeholderTextColor={colors.textMuted} keyboardAppearance={effectiveMode}/></>}
-        <Text style={styles.label}>{provider==='qwen'?'阿里云百炼':'OpenAI'} API Key</Text>
+        <MiBoSettingLabel title={(provider==='qwen'?'阿里云百炼':'OpenAI')+' API Key'} detail="密钥仅保存在这台手机上。通话时手机直接连接语音服务，试听内置音色不需要密钥。"/>
         <CredentialInput key={provider} accessibilityLabel="全双工 API Key" configured={!!profile?.configured}
           readLocal={async () => {
             const saved = await readLocalVoiceConnection();
@@ -143,8 +146,9 @@ export function MiBoLocalVoiceSettings(){
             const problem=localVoiceCredentialProblem(provider,draft,workspace);if(problem){setHint(problem);return;}
             void change(()=>saveLocalVoiceCredential(provider,draft,workspace),'已保存到此手机',true);
           }} /></View>
-        <Text accessibilityLiveRegion="polite" style={styles.sub}>{uiCopy(hint)||'密钥仅保存在本机，通话时直连语音服务'}</Text>
       </View>
+      </SettingsDisclosure>
+      {!!hint && <Text accessibilityLiveRegion="polite" style={[styles.sub,styles.status]}>{uiCopy(hint)}</Text>}
     {picker&&<Modal transparent animationType="fade" onRequestClose={closePicker}>
       <View style={styles.overlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="关闭选项" onPress={closePicker}/>
         <PickerSurface radius={24} neutral style={[styles.sheet,{marginBottom:Math.max(10,insets.bottom)}]} contentStyle={{flexShrink:1}}>
@@ -181,7 +185,8 @@ const makeStyles=(c:ThemeColors)=>StyleSheet.create({
   select:{flex:1,borderRadius:radius.lg},
   play:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22},
   pressed:{backgroundColor:c.surfaceAlt},failure:{paddingHorizontal:space.s4},
-  row:{minHeight:48,flexDirection:'row',gap:space.s2,paddingVertical:space.s2,paddingHorizontal:space.s4,alignItems:'center',justifyContent:'space-between'},
+  status:{paddingHorizontal:space.s4,paddingBottom:space.s3},
+  row:{minHeight:52,flexDirection:'row',gap:space.s2,paddingVertical:space.s2,paddingHorizontal:space.s4,alignItems:'center',justifyContent:'space-between'},
   label:{fontSize:fontSize.body,color:c.textPrimary},value:{flex:1,textAlign:'right',color:c.textSecondary,fontSize:fontSize.sm},
   option:{flex:1,gap:3},sub:{color:c.textSecondary,fontSize:fontSize.caption},
   editor:{padding:space.s4,gap:space.s2},field:{minHeight:42,paddingHorizontal:space.s3,color:c.textPrimary,backgroundColor:c.surfaceAlt,borderRadius:radius.lg},

@@ -1,11 +1,50 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { interactionHabits, interactionPreview, toggleHabit, editCharacter, maintenancePatch, maintenanceState } from '../src/mibo/interaction.ts';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+import { nodes } from './composer-fixture.mjs';
+import { interactionHabits, toggleHabit, editCharacter, maintenancePatch, maintenanceState } from '../src/mibo/interaction.ts';
 
 const draft = { habits: [], privateName: 'For preview only', characters:{} };
-test('private names are only included when explicitly revealed', () => {
-  assert.equal(interactionPreview(draft,false).includes(draft.privateName),false);
-  assert.equal(interactionPreview(draft,true),draft.privateName+'，我在听');
+test('the address stays masked until explicitly revealed, and never triggers a reply or save', async () => {
+  const source=readFileSync(new URL('../src/screens/MiBoSettings.tsx',import.meta.url),'utf8');
+  const body=source.slice(source.indexOf('function InteractionPanel('),source.indexOf('const makeStyles'));
+  const code=ts.transpileModule('export '+body,{compilerOptions:{
+    jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+  }}).outputText;
+  const jsx=(type,props)=>({type,props});
+  const state=[],calls=[],exports={},effects=[];
+  let at, background, timeout;
+  vm.runInNewContext(code,{
+    exports, require:()=>({jsx,jsxs:jsx}), useThemedStyles:()=>({}),useTheme:()=>({colors:{}}),
+    useState(initial){const i=at++;if(!(i in state))state[i]=initial;return [state[i],v=>{state[i]=v;}];},
+    useEffect(fn,deps){
+      const i=at++;
+      if(effects[i]&&deps.every((v,j)=>Object.is(v,effects[i][j])))return;
+      effects[i]=deps;
+      fn();
+    },
+    setTimeout(fn,ms){timeout={fn,ms};},AppState:{addEventListener(_,fn){background=fn;}},
+    View:'view',Text:'text',TextInput:'input',Pressable:'press',Eye:'eye',EyeOff:'eyeOff',Switch:'switch',
+    Button:'button',MiBoSettingLabel:'label',STYLE_LABELS:{maid:'女仆'},habitLabels:{},makeStyles:{},
+  });
+  const rpc=async(_,method)=>{
+    calls.push(method);return {settings:draft,bases:{},unavailable:[],revision:'one'};
+  };
+  function render(){
+    at=0;
+    return nodes(exports.InteractionPanel({style:'maid',rpc}));
+  }
+  render();await new Promise(resolve=>setImmediate(resolve));
+  const field=()=>render().find(n=>n.type==='input'&&n.props.accessibilityLabel==='私下的称呼').props;
+  const reveal=()=>render().find(n=>n.props.accessibilityLabel==='显示称呼').props.onPress();
+  assert.equal(field().secureTextEntry,true);
+  reveal();assert.equal(field().secureTextEntry,false);
+  assert(!render().some(n=>n.type==='text'&&String(n.props.children).includes(draft.privateName)));
+  assert.equal(timeout.ms,7000);timeout.fn();assert.equal(field().secureTextEntry,true);
+  reveal();render();background('background');assert.equal(field().secureTextEntry,true);
+  assert.deepEqual(calls,['persona-settings']);
 });
 test('edits do not mutate saved habits and can be revoked individually', () => {
   let edited = draft;
