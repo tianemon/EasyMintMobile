@@ -4,6 +4,7 @@ export type PermissionMode = 'readonly' | 'standard' | 'full';
 export type CommandName =
   | 'project.listOpen'
   | 'project.list'
+  | 'schedule.list'
   | 'project.open'
   | 'session.list'
   | 'session.create'

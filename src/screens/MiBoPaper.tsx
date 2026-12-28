@@ -1,6 +1,7 @@
+import { randomUUID } from "expo-crypto";
+import * as DocumentPicker from 'expo-document-picker';
+import { partSize } from '../mibo/paper/model';
 import { Asset } from 'expo-asset';
-import * as SecureStore from 'expo-secure-store';
-import { paperAppearanceKey, readPaperAppearance, type PaperAppearance } from '../mibo/paper/appearance';
 import { isDevice } from 'expo-device';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -13,34 +14,24 @@ import type { useMiBo } from '../mibo/useMiBo';
 import { Header } from '../components/Header';
 import { Text } from '../components/Typography';
 import { exportDelivery, saveDelivery } from '../mibo/delivery';
-import type { Command, PaperClient, PaperView } from '../mibo/paper/client';
+import { emptyView, type Command, type PaperClient, type PaperView } from '../mibo/paper/client';
+import type { RemoteClient } from '../connection/remote-client';
 import type { Section } from '../mibo/paper/model';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { type ThemeColors } from '../theme/tokens';
 import { withMobilePalette } from '../theme/paper';
 
 const editorOrigin = 'https://mibo-paper.invalid/';
-// All three surfaces use the same device preference. Keep writes ordered
-// even when leaving one WebView and immediately opening another.
-let lastPreference: PaperAppearance | undefined;
-let savePreference = Promise.resolve();
-function remember(value: PaperAppearance) {
-  lastPreference = value;
-  savePreference = savePreference.then(() =>
-    SecureStore.setItemAsync(paperAppearanceKey, JSON.stringify(value), {
-      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-    }),
-  ).catch(() => {});
-}
 async function readEditor() {
   const local = await Asset.fromModule(require('../../assets/mibo-pages.html')).downloadAsync();
   if (!local.localUri) throw new Error('无法读取本机编辑器');
   return withMobilePalette(await FileSystem.readAsStringAsync(local.localUri));
 }
 
-export function MiBoPaperModal({ mibo, section, close, onChat, jump }: {
+export function MiBoPaperModal({ mibo, computer, section, close, onChat, jump }: {
   mibo: ReturnType<typeof useMiBo>;
-  section: Section;
+  computer?: RemoteClient;
+  section: Section | "schedule";
   close: () => void;
   onChat: (draft?: string) => void;
   jump?: { id: string; item: string };
@@ -48,20 +39,19 @@ export function MiBoPaperModal({ mibo, section, close, onChat, jump }: {
   const back = useRef<(() => boolean) | null>(null);
   const insets = useSafeAreaInsets();
   const [editorReady, setEditorReady] = useState(false);
-  const [mode, setMode] = useState<PaperAppearance['mode']>('auto');
   const { colors, effectiveMode } = useTheme();
-  const styled = editorReady && section !== 'library';
-  const dark = mode === 'auto' ? effectiveMode === 'dark' : mode === 'dark';
+  const styled = editorReady;
+  const dark = effectiveMode === 'dark';
   const goBack = () => { if (!back.current?.()) close(); };
-  const feature = miBoFeatures.find(item => item.id === section)!;
+  const feature = miBoFeatures.find(item => item.id === section);
   return (
     <Modal visible animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={goBack}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.content }}>
         {styled && <StatusBar style={dark ? 'light' : 'dark'} />}
         <View style={{ flex: 1, paddingTop: styled ? 0 : insets.top, paddingBottom: styled ? 0 : insets.bottom }}>
-          {!styled && <Header title={feature.title} onBack={goBack} />}
+          {!styled && <Header title={feature?.title ?? "定时任务"} onBack={goBack} />}
           <MiBoPaper key={[mibo.active?.instanceId, mibo.active?.deviceId, section].join(':')}
-            section={section} onReady={setEditorReady} onMode={setMode} back={back} client={mibo.papers} jump={jump}
+            section={section} computer={computer} onReady={setEditorReady} back={back} client={mibo.papers} jump={jump}
             supported={mibo.view ? mibo.view.paperVersion === 1 : undefined} close={close} onChat={onChat} />
         </View>
       </KeyboardAvoidingView>
@@ -71,35 +61,34 @@ export function MiBoPaperModal({ mibo, section, close, onChat, jump }: {
 
 type Props = {
   onReady: (ready: boolean) => void;
-  onMode: (mode: PaperAppearance['mode']) => void;
   onChat: (draft?: string) => void;
   client?: PaperClient;
-  section: Section;
+  computer?: RemoteClient;
+  section: Section | "schedule";
   supported?: boolean;
   close: () => void;
   back: RefObject<(() => boolean) | null>;
   jump?: { id: string; item: string };
 };
-function sectionView(view: PaperView, section: Section) {
+function sectionView(view: PaperView, section: Section | "schedule") {
   const items = view.items.filter(
-    (item) => section !== 'library' && section !== 'ledger' && (item.doc.kind === 'note' || item.doc.kind === 'folder') === (section === 'notes'),
+    (item) => section !== 'schedule' && section !== 'library' && section !== 'ledger' && (item.doc.kind === 'note' || item.doc.kind === 'folder') === (section === 'notes'),
   );
   const ids = new Set(items.map((i) => i.id));
   return { ...view, items, pending: view.pending.filter((req) => ids.has(req.page)) };
 }
-function MiBoPaper({ client, section, supported, close, back, jump, onChat, onReady, onMode }: Props) {
+function MiBoPaper({ client, computer, section, supported, close, back, jump, onChat, onReady }: Props) {
   const { colors, effectiveMode } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const web = useRef<WebView<WebViewProps>>(null);
   const [html, setHtml] = useState<string>();
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
-  const preference = useRef<PaperAppearance>(readPaperAppearance(undefined));
   const insets = useSafeAreaInsets();
   useEffect(() => {
-    onReady(Boolean(loaded && client && supported !== false && !error));
+    onReady(Boolean(loaded && (section === "schedule" || (client && supported !== false)) && !error));
     return () => onReady(false);
-  }, [loaded, client, supported, error, onReady]);
+  }, [loaded, client, supported, error, onReady, section]);
   const shown = useRef<PaperView | undefined>(undefined);
   const [epoch, setEpoch] = useState(0);
   const appearance = useMemo(
@@ -134,23 +123,20 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat, onRe
   }, []);
   useEffect(() => {
     let live = true;
-    void Promise.all([readEditor(), SecureStore.getItemAsync(paperAppearanceKey).catch(() => null)])
-      .then(([body, stored]) => {
-        if (live) {
-          preference.current = lastPreference ?? readPaperAppearance(stored);
-          onMode(preference.current.mode);
-          setHtml(body);
-        }
-      })
+    void readEditor().then(body => { if (live) setHtml(body); })
       .catch((reason) => {
         if (live) setError(String(reason));
       });
     return () => {
       live = false;
     };
-  }, [epoch, onMode]);
+  }, [epoch]);
   useEffect(() => {
-    if (!client || !loaded || error) return;
+    if (!loaded || error) return;
+    if (!client) {
+      back.current = () => { emit({type:"back"});return true; };
+      return () => { back.current = null; };
+    }
     // Keep keystrokes local to the active document. The keyboard bridge does
     // not need another copy of every unchanged page on each autosave.
     const push = () => {
@@ -185,25 +171,17 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat, onRe
     if (loaded) emit({ type: 'appearance', appearance });
   }, [emit, appearance, loaded]);
   async function onMessage(event: WebViewMessageEvent) {
-    if (!client) return;
     const message = JSON.parse(event.nativeEvent.data) as {
       type: string;
       id: number;
       value?: unknown;
       draft?: string;
-      action: Command | { type: 'export'; name: string; data: string };
+      action: Command | {type:"computer-plans"} | { type: 'pick-files'; dir: string } | { type: 'export'; name: string; data: string };
     };
     if (message.type === 'ready') {
-      shown.current = sectionView(client.view(), section);
-      emit({ type: 'init', section, jump, appearance, preference: preference.current, view: shown.current });
+      shown.current = client ? sectionView(client.view(), section) : emptyView();
+      emit({ type: 'init', section, jump, appearance, view: shown.current });
       setLoaded(true);
-      return;
-    }
-    if (message.type === 'preference') {
-      const next = readPaperAppearance(message.value);
-      preference.current = next;
-      onMode(next.mode);
-      remember(next);
       return;
     }
     if (message.type === 'chat') { onChat(typeof message.draft === 'string' ? message.draft : undefined); return; }
@@ -214,7 +192,29 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat, onRe
     if (message.type !== 'command') return;
     try {
       const cmd = message.action;
-      if (cmd.type === 'export') {
+      if (cmd.type === 'computer-plans') {
+        if (section !== 'schedule' || !computer) throw Error('请先连接项目电脑');
+        const value = await computer.command('schedule.list');
+        emit({ type:'result',id:message.id,value });
+      } else if (!client) {
+        throw Error('请先连接 MiBo 主机');
+      } else if (cmd.type === 'pick-files') {
+        if (section !== 'library') throw Error('仅支持在资料库选择文件');
+        const result = await DocumentPicker.getDocumentAsync({type:'*/*', multiple:true, copyToCacheDirectory:true});
+        if (!result.canceled) for (const file of result.assets) {
+          const info = await FileSystem.getInfoAsync(file.uri);
+          if (!info.exists || info.isDirectory || !file.name || /[\\/]/.test(file.name)) throw Error('无法读取文件');
+          const path = cmd.dir ? cmd.dir + '/' + file.name : file.name;
+          const id = randomUUID();
+          for (let offset = 0; offset < info.size || offset === 0; offset += partSize) {
+            const data = info.size ? await FileSystem.readAsStringAsync(file.uri, {
+              encoding:FileSystem.EncodingType.Base64, position:offset, length:Math.min(partSize,info.size-offset),
+            }) : '';
+            await client.command({type:'remote',query:{action:'library',input:{method:'upload',path,id,offset,size:info.size,data}}});
+          }
+        }
+        emit({type:'result',id:message.id});
+      } else if (cmd.type === 'export') {
         const name = cmd.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
         const uri = await saveDelivery({ name, base64: cmd.data });
         try {
@@ -231,7 +231,7 @@ function MiBoPaper({ client, section, supported, close, back, jump, onChat, onRe
       emit({ type: 'result', id: message.id, error: reason instanceof Error ? reason.message : String(reason) });
     }
   }
-  if (!client || supported === false || error)
+  if ((section !== "schedule" && (!client || supported === false)) || error)
     return (
       <View style={styles.empty}>
         <Text style={styles.label}>

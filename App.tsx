@@ -692,7 +692,7 @@ function AppContent() {
     </Animated.View>
   </SafeAreaProvider>;
 
-  const cloudTab = <FeatureHubScreen key={mibo.active?.deviceId} bottomInset={bottomNavHeight}
+  const cloudTab = <FeatureHubScreen computer={connection === 'connected' ? client ?? undefined : undefined} key={mibo.active?.deviceId} bottomInset={bottomNavHeight}
     mibo={mibo} onChat={draft => {
       if (draft) setMiBoDraft(before => before ? before + '\n' + draft : draft);
       openPaperChat(n => n + 1);

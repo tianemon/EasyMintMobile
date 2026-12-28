@@ -1,7 +1,7 @@
 import { NeutralSwitch as Switch } from '../components/NeutralSwitch';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { BookHeart, Wallet, NotebookPen, FolderOpen, SlidersHorizontal } from 'lucide-react-native';
+import { CalendarClock, BookHeart, Wallet, NotebookPen, FolderOpen, SlidersHorizontal } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FloatingHeader, HeaderAction, HEADER_ACTION_ICON_SIZE, HEADER_HEIGHT } from '../components/Header';
 import { Text } from '../components/Typography';
@@ -16,13 +16,13 @@ import { MiBoPaperModal } from './MiBoPaper';
 
 const icons = { FolderOpen, BookHeart, Wallet, NotebookPen };
 const idle = () => () => {};
-type Props = { bottomInset: number; mibo: ReturnType<typeof useMiBo>; onChat: (draft?: string) => void };
+type Props = { computer?: import('../connection/remote-client').RemoteClient; bottomInset: number; mibo: ReturnType<typeof useMiBo>; onChat: (draft?: string) => void };
 
-export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
+export function FeatureHubScreen({ computer, bottomInset, mibo, onChat }: Props) {
   const { top } = useSafeAreaInsets();
   const styles = useThemedStyles(makeStyles);
   const { colors } = useTheme();
-  const [selected, select] = useState<FeatureId>();
+  const [selected, select] = useState<FeatureId | 'schedule'>();
   const [manage, setManage] = useState(false);
   const cached = useSyncExternalStore(mibo.papers?.subscribe ?? idle, () => mibo.papers?.view().extensions);
   const state = mibo.view?.extensions ?? cached ?? featureDefaults;
@@ -31,9 +31,9 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
   const current = rows.find(item => item.id === selected);
   const canManage = mayEditHostSettings(mibo.hostStatus, mibo.active?.instanceId);
   useEffect(() => { if (!canManage) setManage(false); }, [canManage]);
-  useEffect(() => { if (!current) select(undefined); }, [current]);
-  function open(id: FeatureId) {
-    if (!mibo.active || mibo.phase === 'revoked') return onChat();
+  useEffect(() => { if (!current && selected !== 'schedule') select(undefined); }, [current, selected]);
+  function open(id: FeatureId | 'schedule') {
+    if (id !== 'schedule' && (!mibo.active || mibo.phase === 'revoked')) return onChat();
     select(id);
   }
   return <View style={styles.page}>
@@ -48,6 +48,13 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
           </Pressable>
         </View>;
       })}
+      {(mibo.active || computer) && <View style={styles.cell}>
+        <Pressable accessibilityRole="button" accessibilityLabel="定时任务" onPress={() => open('schedule')}
+          style={({pressed}) => [styles.tile, pressed && styles.pressed]}>
+          <CalendarClock size={34} color={colors.chatHeaderIcon} strokeWidth={1.7}/>
+          <Text style={styles.title}>定时任务</Text>
+        </Pressable>
+      </View>}
       {plugins.map(item=><View key={item.key} style={styles.cell}>
         <Pressable accessibilityRole="button" accessibilityLabel={item.title} onPress={item.run}
           style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
@@ -55,15 +62,12 @@ export function FeatureHubScreen({ bottomInset, mibo, onChat }: Props) {
           <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
         </Pressable>
       </View>)}
-      {!rows.length && !plugins.length && canManage && <Pressable accessibilityRole="button" onPress={() => setManage(true)} style={styles.empty}>
-        <SlidersHorizontal color={colors.textSecondary} size={22} /><Text style={styles.title}>插件管理</Text>
-      </Pressable>}
-      {!rows.length && !plugins.length && !canManage && <Text style={styles.hint}>请在已连接的管理设备上启用功能。</Text>}
     </ScrollView>
     <FloatingHeader solidRight topInset={top} title="功能" right={canManage ? <HeaderAction label="插件管理" onPress={() => setManage(true)}>
       <SlidersHorizontal size={HEADER_ACTION_ICON_SIZE} color={colors.textPrimary} />
     </HeaderAction> : undefined} />
-    {current?.surface === 'paper' && <MiBoPaperModal mibo={mibo} section={current.id}
+    {(selected === 'schedule' || current?.surface === 'paper') && <MiBoPaperModal mibo={mibo} computer={computer}
+      section={selected === 'schedule' ? 'schedule' : current!.id}
       close={() => select(undefined)} onChat={draft => { select(undefined); onChat(draft); }} />}
     {manage && mibo.active && canManage && <MiBoPlugins key={mibo.active.instanceId} id={mibo.active.instanceId}
       rpc={mibo.rpcForHost} revision={mibo.connectionRevision} onClose={() => setManage(false)}

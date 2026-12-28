@@ -60,24 +60,24 @@ const allFeatures = {notes:true,journal:true,ledger:true,library:true};
 test('notes and the library start enabled and optional features can be added independently',async()=>{
   const app=mount();
   const visible=()=>app.render().all('tile').map(n=>n.accessibilityLabel);
-  assert.deepEqual(visible(),['笔记','资料库']);
+  assert.deepEqual(visible(),['笔记','资料库','定时任务']);
   app.render().find('header').right.onPress();
   assert.equal(app.render().find('manager').id,'A');
   assert.equal(app.render().find('header').right.label,'插件管理');
   for (const index of [2,1]) {
     app.render().all('switch')[index].onValueChange(true);
     await new Promise(r=>setImmediate(r));
-    assert.equal(visible().length,2+app.calls.length);
+    assert.equal(visible().length,3+app.calls.length);
   }
-  assert.deepEqual(visible(),['笔记','手账','记账','资料库']);
+  assert.deepEqual(visible(),['笔记','手账','记账','资料库','定时任务']);
 });
-test('third tab honors four enabled launchers, stays in hub on back and goes to chat only on request',()=>{
+test('third tab includes schedules and enabled launchers, stays in hub on back and goes to chat only on request',()=>{
   const app=mount(allFeatures);
   const initial=app.render();
   assert.equal(initial.find('header').title,'功能');
   assert.equal(initial.all('folder').length,1);
-  assert.deepEqual(initial.all('tile').map(n=>n.accessibilityLabel),['笔记','手账','记账','资料库']);
-  for(const [index,id] of ['notes','journal','ledger','library'].entries()){
+  assert.deepEqual(initial.all('tile').map(n=>n.accessibilityLabel),['笔记','手账','记账','资料库','定时任务']);
+  for(const [index,id] of ['notes','journal','ledger','library','schedule'].entries()){
     const tile=app.render().all('tile')[index];
     assert.equal(tile.style({pressed:false})[0].aspectRatio,1);
     tile.onPress();
@@ -100,10 +100,10 @@ test('turning off all retains management, disabling one leaves the other availab
     await new Promise(r=>setImmediate(r));
     assert.equal(app.calls.at(-1)[0],app.mibo.active);
     assert.equal(app.calls.at(-1)[1],'set-extension');
-    assert.equal(app.render().all('tile').filter(n=>n.accessibilityLabel).length,3-i);
+    assert.equal(app.render().all('tile').filter(n=>n.accessibilityLabel).length,4-i);
   }
   app.render().find('manager').onClose();
-  app.render().find('tile').onPress();
+  app.render().find('header').right.onPress();
   assert.equal(app.render().all('switch').length,4);
   app.mibo.hostStatus.access.manage=false;
   assert.equal(app.render().find('manager'),undefined);
@@ -127,7 +127,7 @@ test("two newly installed pages share the native grid without taking over built-
  assert.deepEqual(seen,["单位换算"])
  assert.equal(app.calls.length,0)
  app.mibo.entries=[]
- assert.deepEqual(app.render().all("tile").map(t=>t.accessibilityLabel),["笔记","资料库"])
+ assert.deepEqual(app.render().all("tile").map(t=>t.accessibilityLabel),["笔记","资料库","定时任务"])
 })
 test("a shipped package is managed by its feature switch and never impersonates a single native tool",async()=>{
  const app=mount(),requests=[]

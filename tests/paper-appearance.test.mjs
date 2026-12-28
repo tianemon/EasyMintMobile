@@ -1,19 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readPaperAppearance, paperLooks, paperModes } from "../src/mibo/paper/appearance.ts";
+import { readFileSync } from "node:fs";
+import { assets, reconcile } from "../src/mibo/paper/model.ts";
 
-test("only the local appearance preference survives a paper editor switch", () => {
-  for (const look of paperLooks) {
-    for (const mode of paperModes) {
-      const saved = JSON.stringify(readPaperAppearance({look,mode, unrelated:"ignored", text:"not a preference"}));
-      assert.deepEqual(JSON.parse(saved),{look,mode});
-      assert.deepEqual(readPaperAppearance(saved),{look,mode});
-    }
+test("the phone follows the host instead of loading an old appearance override", () => {
+  for (const file of ["src/screens/MiBoPaper.tsx", "assets/mibo-pages.html"]) {
+    const source = readFileSync(new URL("../"+file, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /mibo\.paper\.appearance|life-swatches|paperAppearanceKey/);
   }
 });
 
-test("an empty or invalid theme preference opens in everyday mode with app brightness", () => {
-  for (const value of [undefined,null,"","not JSON",[],{look:"removed",mode:"dark"},{look:"air",mode:"invalid"}]) {
-    assert.deepEqual(readPaperAppearance(value),{look:"classic",mode:"auto"});
-  }
+test("stationery belongs to its own note and merges with concurrent text edits", () => {
+  const note = {kind:"note",title:"A",body:{type:"doc",content:[]}};
+  const stationery = {id:"picture",size:4,name:"photo.png",mime:"image/png"};
+  const updated = {...note,stationery};
+  assert.deepEqual(assets(note), []);
+  assert.deepEqual(assets(updated), [stationery]);
+  assert.deepEqual(reconcile(note,updated,{...note,title:"B"}), {...updated,title:"B"});
 });

@@ -63,6 +63,7 @@ interface DraftWrite {
   latest: NonNullable<PaperItem["draft"]>;
 }
 export interface PaperView {
+  noteStationery?: boolean;
   extensions?: Manifest["extensions"];
   items: PaperItem[];
   ready: boolean;
@@ -86,7 +87,7 @@ export type Command =
   | { type: "withdraw"; id: string }
   | {
       type: "remote";
-      query: Extract<PaperRequest, { action: "previous" | "jobs" | "cancel" | "plan" | "deliveries" | "import" | "ledger" | "library" }>;
+      query: Extract<PaperRequest, { action: "schedule-list" | "schedule-reminder" | "schedule-state" | "empty-trash" | "previous" | "jobs" | "cancel" | "plan" | "deliveries" | "import" | "ledger" | "library" }>;
     };
 export interface PaperPort {
   view: () => PaperView;
@@ -109,6 +110,9 @@ const empty = (): Library => ({ version: 0, cursor: 0, copies: {}, outbox: [], s
 function incoming(local: Copy | undefined, row: Revision): Copy {
   if (!local) return { id: row.id, modified: row.modified, doc: row.doc, base: row };
   if (row.rev <= (local.conflict?.rev ?? local.base?.rev ?? 0)) return local;
+  if (row.doc.purged) return dirty(local)
+    ? { ...local, conflict: row }
+    : { id: row.id, modified: row.modified, doc: row.doc, base: row };
   const merged = reconcile(local.base?.doc, local.doc, row.doc);
   if (!merged) return { ...local, conflict: row };
   return { id: row.id, modified: same(merged, row.doc) ? row.modified : local.modified, doc: merged, base: row };
@@ -155,8 +159,9 @@ export class PaperClient implements PaperPort {
   }
   private publish() {
     this.snapshot = {
+      noteStationery: this.state.manifest?.noteStationery,
       extensions: this.state.manifest?.extensions,
-      items: Object.values(this.state.copies).filter(c => this.active(c.doc)).map((c) => ({
+      items: Object.values(this.state.copies).filter(c => this.active(c.doc) && !c.doc.purged).map((c) => ({
         id: c.id,
         doc: c.doc,
         modified: c.modified,
@@ -329,7 +334,8 @@ export class PaperClient implements PaperPort {
       if (state.manifest && state.manifest.library !== hello.library)
         throw new Error("主机资料库已更换。本机原稿已保留，请重新核对配对。");
       if (state.cursor > hello.cursor) throw new Error("主机版本回退，本机修改已保留。");
-      if (state.manifest && state.generation === this.generation && same(state.manifest.extensions, hello.extensions))
+      if (state.manifest && state.generation === this.generation &&
+          state.manifest.noteStationery === hello.noteStationery && same(state.manifest.extensions, hello.extensions))
         return;
       // Re-read the snapshot when a previously excluded collection reopens.
       const prior = state.manifest?.extensions;
@@ -490,6 +496,7 @@ export class PaperClient implements PaperPort {
           const c = state.copies[cmd.id];
           if (this.drafts.has(cmd.id) || !c?.conflict || !same(c.conflict.doc, cmd.expected)) throw new Error("版本已变化，请重新比较。");
           const touched = [cmd.id];
+          if (cmd.choice === "mine" && c.conflict.doc.purged) throw Error("原稿已永久删除，请另存副本。");
           if (cmd.choice === "both") {
             const id = this.uuid();
             state.copies[id] = {
