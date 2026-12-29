@@ -58,9 +58,26 @@ export function credentialMask(length?: number) {
 
 export function CredentialInput({ configured, savedLength, readLocal, inline, style, placeholder, ...input }:
   TextInputProps & { configured: boolean; savedLength?: number; readLocal?: ReadLocal; inline?: boolean }) {
+  // Keep the normal IME and its paste menu. Dots are display-only, never editable or saved.
+  const field = useRef<TextInput>(null);
+  const [focused, setFocused] = useState(false);
+  const editing = focused && input.editable !== false;
+  useEffect(() => {
+    if (!focused) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') {
+        field.current?.blur();
+        setFocused(false);
+      }
+    });
+    return () => subscription.remove();
+  }, [focused]);
+  const hint = input.value ? credentialMask(input.value.length) : configured ? credentialMask(savedLength) : placeholder;
   return <View style={[styles.row, inline && styles.input]}>
-    <TextInput {...input} secureTextEntry multiline={false} style={[style, styles.input]} autoCorrect={false} autoCapitalize="none" autoComplete="off" importantForAutofill="no"
-      placeholder={configured ? credentialMask(savedLength) : placeholder} />
+    <TextInput {...input} ref={field} multiline={false} style={[style, styles.input]} autoCorrect={false} autoCapitalize="none" autoComplete="off" importantForAutofill="no"
+      value={editing ? input.value : ''} placeholder={editing ? placeholder : hint}
+      onFocus={event => { setFocused(true); input.onFocus?.(event); }}
+      onBlur={event => { setFocused(false); input.onBlur?.(event); }} />
     <CredentialEye label={input.accessibilityLabel ?? '密钥'} disabled={input.editable === false}
       draft={input.value} readLocal={configured ? readLocal : undefined} />
   </View>;

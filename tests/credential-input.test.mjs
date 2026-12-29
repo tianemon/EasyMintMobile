@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
@@ -11,7 +11,8 @@ const compiled = ts.transpileModule(readFileSync(new URL('../src/components/Cred
 function mount() {
   const jsx = (type, props) => ({ type, props });
   const slots = [], exports = {};
-  let index, timeout, change;
+  let index, timeout;
+  const listeners = new Set();
   const deps = {
     react: {
       useState(initial) {
@@ -28,7 +29,7 @@ function mount() {
     },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { StyleSheet: { create: x => x }, Modal: 'modal', Pressable: 'button',
-      AppState: { currentState: 'active', addEventListener(_, cb) { change = cb; return { remove() { change = null; } }; } } },
+      AppState: { currentState: 'active', addEventListener(_, cb) { listeners.add(cb); return { remove() { listeners.delete(cb); } }; } } },
     '../theme/theme-context': { useTheme: () => ({ colors: {} }) },
     './Typography': { TextInput: 'input', Text: 'text' },
   };
@@ -42,7 +43,7 @@ function mount() {
       const [button, modal] = eye.type(eye.props)?.props.children ?? [];
       return { field: input.props, show: button?.props.onPress, hide: modal?.props?.onRequestClose, text: JSON.stringify(modal) };
     },
-    expire: () => timeout(), background: () => change('background'),
+    expire: () => timeout(), background: () => listeners.forEach(cb => cb('background')),
   };
 }
 
@@ -58,7 +59,7 @@ test('host secrets: dots are placeholder only, saved key has no eye, draft previ
   const draft = { ...host, value: 'example-draft' };
   await render(draft).show();
   assert.match(render(draft).text, /example-draft/);
-  assert.equal(render(draft).field.secureTextEntry, true);
+  assert.equal(render(draft).field.secureTextEntry, undefined);
   render(draft).hide();
   assert.doesNotMatch(render(draft).text, /example-draft/);
 });
@@ -83,4 +84,54 @@ test('local saved key is revealed explicitly and hidden on background, dismissal
   resolve('too-late');
   await pending;
   assert.doesNotMatch(app.render(props).text, /too-late/);
+});
+
+test('ordinary text editing preserves pasted drafts across blur, without putting masks in the value', () => {
+  const app = mount();
+  const events = [];
+  const props = {
+    configured: true, savedLength: 42, value: '',
+    onFocus: e => events.push(e), onBlur: e => events.push(e),
+    onChangeText: value => { props.value = value; },
+    readLocal: () => assert.fail('focus must not read a saved key'),
+  };
+  const field = () => app.render(props).field;
+  field().onFocus('focus');
+  assert.equal(field().value, '');
+  assert.equal(field().secureTextEntry, undefined);
+  assert.notEqual(field().contextMenuHidden, true);
+  assert.equal(field().autoComplete, 'off');
+  const pasted = 'demo-Key+/=123';
+  field().onChangeText(pasted);
+  assert.equal(field().value, pasted);
+  field().onBlur('blur');
+  assert.deepEqual(events, ['focus', 'blur']);
+  assert.equal(field().value, '');
+  assert.equal(field().placeholder, '•'.repeat(pasted.length));
+  assert.equal(props.value, pasted);
+  field().onFocus();
+  assert.equal(field().value, pasted);
+  app.background();
+  assert.equal(field().value, '');
+  field().onFocus();
+  assert.equal(field().value, pasted);
+  field().onChangeText('');
+  field().onBlur();
+  assert.equal(field().placeholder, '•'.repeat(42));
+  assert.equal(props.value, '');
+});
+
+test('mobile inputs must retain ordinary keyboards, including future credential fields', () => {
+  const root = new URL('../', import.meta.url);
+  const paths = ['App.tsx'];
+  for (const dir of ['src', 'modules']) {
+    for (const file of readdirSync(new URL(dir + '/', root), { recursive: true })) {
+      if (/\.[jt]sx?$/.test(file)) paths.push(dir + '/' + file);
+    }
+  }
+  assert.ok(paths.includes('src/components/CredentialInput.tsx'));
+  for (const file of paths) {
+    const source = readFileSync(new URL(file, root), 'utf8');
+    assert.doesNotMatch(source, /\bsecureTextEntry\b/, file + ': use normal input with blur masking');
+  }
 });

@@ -39,7 +39,7 @@ export type TextInput = TextInputInstance;
 export const TextInput = forwardRef<TextInputInstance, TextInputProps>(function AppTextInput({ style, ...props }, ref) {
   const loaded = useContext(FontAvailable);
   const flat = StyleSheet.flatten(style);
-  const face = loaded && !flat?.fontFamily && !props.secureTextEntry ? faceFor(flat?.fontWeight) : undefined;
+  const face = loaded && !flat?.fontFamily ? faceFor(flat?.fontWeight) : undefined;
   const { colors } = useTheme();
   // Android 默认用同一强调色绘制选区和光标，分开指定才能让文字和插入点都清楚。
   const selection = Platform.OS === 'android' ? {

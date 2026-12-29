@@ -75,7 +75,8 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function mount(overrides = {}) {
   const calls = [], timers = new Map(), scopes = new Map();
-  let state, index, lifecycle, unmounted = false;
+  const lifecycle = new Set();
+  let state, index, unmounted = false;
   function memo(make, dependencies, effect = false) {
     const slot = index++;
     const old = state[slot];
@@ -96,7 +97,7 @@ function mount(overrides = {}) {
     },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { Keyboard: { dismiss() {} }, AppState: { currentState: 'active',
-      addEventListener: (_, callback) => { lifecycle = callback; return { remove() {} }; } } },
+      addEventListener: (_, callback) => { lifecycle.add(callback); return { remove() { lifecycle.delete(callback); } }; } } },
     'react-native-svg': { default: 'svg' }, '../components/Button': { Button: 'button' },
     './MiBoHosts': { MiBoSettingLabel: 'key-label' },
     '../components/Typography': { TextInput: 'input' },
@@ -152,7 +153,7 @@ function mount(overrides = {}) {
     unmounted = true;
     for (const scope of scopes.values()) for (const slot of scope) if (slot?.effect) slot.value?.();
   };
-  return { calls, render, close, timers, props, setState: state => lifecycle(state) };
+  return { calls, render, close, timers, props, setState: state => lifecycle.forEach(listener => listener(state)) };
 }
 
 test('manager permission + pinned HTTPS required before fetching any configuration', () => {
@@ -175,14 +176,19 @@ test('no sender list, save credentials only on explicit save, ignore duplicate t
   assert.equal(app.calls[0].method, 'host-connections');
   app.calls[0].resolve(snapshot(channel));
   await flush();
-  assert.equal(app.render().field('密钥').secureTextEntry, true);
+  assert.equal(app.render().field('密钥').secureTextEntry, undefined);
   assert.equal(app.render().field('密钥').placeholder, '•'.repeat(37));
   assert.equal(app.render().field('密钥').value, '');
   assert.equal(app.render().field('应用 ID').value, 'demo');
   assert.equal(app.render().field('显示密钥'), undefined);
   assert.equal(app.render().button('保存').disabled, true);
   assert.equal(app.render().button('核对后加入名单'),undefined);
+  app.render().field('密钥').onFocus();
   app.render().field('密钥').onChangeText('replacement');
+  assert.equal(app.render().field('密钥').value, 'replacement');
+  app.render().field('密钥').onBlur();
+  assert.equal(app.render().field('密钥').value, '');
+  assert.equal(app.render().field('密钥').placeholder, '•'.repeat('replacement'.length));
   assert.equal(app.calls.length, 1);
   const { onPress, disabled } = app.render().button('保存');
   assert.equal(disabled, false);
@@ -306,7 +312,12 @@ test('channel event keeps unsaved fields, quick link binds only displayed sender
   tick(180)();
   app.calls[1].resolve(snapshot({ ...modern, lastSenderId: 'second', lastSenderDirect: true }));
   await flush();
+  app.render().field('密钥').onFocus();
   assert.equal(app.render().field('密钥').value, 'not-saved');
+  app.setState('background');
+  assert.equal(app.render().field('密钥').value, '');
+  assert.equal(app.timers.size, 0);
+  app.setState('active');
   assert.equal(app.render().button('确认是本人，接入主会话').disabled, true);
   app.render().button('取消').onPress();
   const bind = app.render().button('确认是本人，接入主会话');
@@ -516,7 +527,9 @@ test('shared group settings edit only duty and style, preserve legacy policy on 
   const { revision, ...policy } = { ...defaults, duties: '采集问题' };
   assert.deepEqual(app.calls[1].args, [{ id: 'group-defaults', instanceId: 'A', revision: 9, groupDefaults: policy }]);
   app.calls[1].resolve({ ...modern, groupDefaults: { ...policy, revision: 10 } }); await flush();
+  app.render().field('密钥').onFocus();
   assert.equal(app.render().field('密钥').value, 'pending');
+  app.render().field('密钥').onBlur();
   app.render().field('通用群聊职责').onChangeText('草稿');
   app.render().button('刷新').onPress();
   app.calls[2].resolve({ ...modern, groupDefaults: { ...defaults, revision: 11 } }); await flush();
