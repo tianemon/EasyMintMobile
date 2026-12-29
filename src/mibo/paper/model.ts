@@ -233,6 +233,13 @@ export function plain(node: RichNode): string {
   return node.content?.map(plain).join(inline ? "" : "\n") ?? "";
 }
 
+// Folder, tags, stationery and empty editor scaffolding do not constitute a note.
+export function hasNoteContent(note: Note) {
+  const filled = (n: RichNode): boolean =>
+    n.type === "image" || n.type === "attachment" || !!n.text?.trim() || !!n.content?.some(filled);
+  return !!note.title.trim() || filled(note.body);
+}
+
 export function tasks(node: RichNode): { id: string; text: string; checked: boolean }[] {
   const result: { id: string; text: string; checked: boolean }[] = [];
   visitRich(node, (item) => {

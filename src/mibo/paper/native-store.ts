@@ -31,7 +31,10 @@ function localStore(identity: string): LocalPages {
         if ((last ? JSON.parse(last.body).version : 0) !== state.version - 1) return;
         const put = 'INSERT OR REPLACE INTO records(id,body) VALUES(?,?)';
         await tx.runAsync(put, 'header', JSON.stringify(extractHeader(state)));
-        for (const id of touched) await tx.runAsync(put, id, JSON.stringify(state.copies[id]));
+        for (const id of touched) {
+          if (state.copies[id]) await tx.runAsync(put, id, JSON.stringify(state.copies[id]));
+          else await tx.runAsync('DELETE FROM records WHERE id=?', id);
+        }
         written = true;
       });
       return written;
