@@ -1,3 +1,4 @@
+import type { Character } from '../mibo/portrait';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Image, Platform, Pressable, StyleSheet, View, type ViewProps } from 'react-native';
 import { requireNativeViewManager, requireOptionalNativeModule } from 'expo-modules-core';
@@ -6,9 +7,8 @@ import { waitVignette, type WaitVignette } from '../mibo/pet-wait-vignette';
 const standingMaid = require('../../assets/mibo/mibo-idle.png');
 export const MIBO_CHAT_PET_HEIGHT = 68;
 
-// The host style is shared with desktop. This APK contains only the mobile maid.
 type Cue = `score:${string}` | 'idle' | 'still' | 'working' | 'wave' | 'catch' | 'wipe';
-type Props = { cue: Cue; onPlaying: () => void; onUnavailable: () => void };
+type Props = { character?: Character; cue: Cue; onPlaying: () => void; onUnavailable: () => void };
 const NativePet = Platform.OS === 'android' && requireOptionalNativeModule('MiBoPet')
   ? requireNativeViewManager<Props & ViewProps>('MiBoPet') : null;
 
@@ -18,7 +18,7 @@ export function MiBoActor(props: Props) {
   useEffect(() => {
     if (!NativePet) props.onUnavailable();
   }, [props.onUnavailable]);
-  return NativePet ? <NativePet {...props} pointerEvents="none" style={StyleSheet.absoluteFill} /> : null;
+  return NativePet ? <NativePet key={props.character} {...props} pointerEvents="none" style={StyleSheet.absoluteFill} /> : null;
 }
 
 /** A tap can override the displayed pose, never the real host state. */

@@ -10,13 +10,15 @@ import {MiBoPlugins} from "./MiBoPlugins";
 import { CredentialInput, hostKeyHelp } from '../components/CredentialInput';
 import { uiCopy } from '../components/ui-copy';
 import type { MiBoStatus, MiBoHostRecovery } from "../mibo/types";
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Keyboard, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { Glass } from '../components/Glass';
 import { SettingsDisclosure } from '../components/SettingsDisclosure';
 import { Button } from '../components/Button';
-import { MiBoAvatar } from '../components/MiBoAvatar';
+import { PhoneAvatar, CurrentPortrait } from '../components/MiBoPortrait';
+import { CharacterSettings } from '../components/MiBoPickers';
+import { character, saveCharacter } from '../mibo/portrait';
 import { MiBoMotionSetting } from '../components/MiBoAppearance';
 import type { MiBoCredential } from '../mibo/credential-store';
 import type { MintBotProfile, MintBotRoleSnapshot } from '../mibo/types';
@@ -40,6 +42,7 @@ type MemoryDocument = { file: string; content: string; hash: string };
 const THINKING_LABELS: Record<string, string> = { off: '关闭', low: '轻度', medium: '中度', high: '深度' };
 
 type MiBoSettingsProps = {
+  refreshAppearance:()=>void;
   features: (query: string, empty: boolean) => React.ReactNode;
   rpc: <T>(method: string, args?: unknown[]) => Promise<T> | undefined;
   rpcForHost: <T>(instanceId: string | undefined, method: string, args?: unknown[]) => Promise<T> | undefined;
@@ -64,7 +67,7 @@ type MiBoSettingsProps = {
 export function MiBoSettings(props: MiBoSettingsProps) {
   return <HostSettings key={props.activeHostId ?? 'unpaired'} {...props} />;
 }
-function HostSettings({ visible=true, features, rpc, rpcForHost, revision, settingsRevision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded, recovery, restartingService, onRestartService }: MiBoSettingsProps) {
+function HostSettings({ refreshAppearance, visible=true, features, rpc, rpcForHost, revision, settingsRevision, hosts, activeHostId, hostStatus, onScanHost, onSwitchHost, onRemoveHost, connectionError, embedded, recovery, restartingService, onRestartService }: MiBoSettingsProps) {
   const styles = useThemedStyles(makeStyles);
   const { colors, effectiveMode } = useTheme();
   const [profile, setProfile] = useState<MintBotProfile>();
@@ -83,6 +86,7 @@ function HostSettings({ visible=true, features, rpc, rpcForHost, revision, setti
   const savedContentRef = useRef('');
   const memoryBaseHash = useRef('');
   const loadSequence = useRef(0);
+  const avatar = useContext(PhoneAvatar)!;
   const phone = hosts.find(host => host.instanceId === activeHostId);
   const manage = mayEditHostSettings(hostStatus, activeHostId);
   const canEditRole = mayEditHostRole(hostStatus, activeHostId);
@@ -231,15 +235,23 @@ function HostSettings({ visible=true, features, rpc, rpcForHost, revision, setti
             <View style={styles.actions}>{action('取消', () => { editIdentity(undefined); setEditError(''); }, !!savingPart)}
               <Button compact tone="mist" label={savingPart === 'identity' ? '保存中…' : '保存'}
                 onPress={() => void savePart('identity')} disabled={!!savingPart || !identity.name.trim()}/></View>
-          </View> : <Pressable accessibilityRole="button" disabled={!manage || !profile}
+          </View> : <View style={styles.identity}>
+            <CurrentPortrait size={48}/>
+            <Pressable accessibilityRole="button" disabled={!manage || !profile}
             accessibilityLabel={manage && profile ? '编辑昵称，'+profile.name : profile?.name ?? 'MiBo'}
-            style={({pressed})=>[styles.identity,pressed&&styles.pressed]}
+            style={({pressed})=>[styles.nickname,pressed&&styles.pressed]}
             onPress={()=>{if(profile && manage){setEditError('');editIdentity({base:profile,name:profile.name});}}}>
-            <MiBoAvatar size={44} />
             <Text numberOfLines={1} style={[styles.title,styles.identityText]}>{profile?.name ?? 'MiBo'}</Text>
             {manage && profile && <Pencil size={17} strokeWidth={1.8} color={colors.textSecondary}/>}
-          </Pressable>}
-          {phone && <MiBoMotionSetting key={phone.deviceId} deviceId={phone.deviceId} />}
+            </Pressable>
+          </View>}
+          {phone && <MiBoMotionSetting key={phone.deviceId} deviceId={phone.deviceId} enabled={avatar.ready?avatar.motion:undefined} onSaved={avatar.setMotion} />}
+          {phone && <CharacterSettings active={character(profile?.style??hostStatus?.appearanceStyle)}
+            apply={activeHostId && hostStatus?.instanceId===activeHostId && (manage||hostStatus.appearanceStyle) ? async id=>{
+              await saveCharacter(rpcForHost,activeHostId,id,!!hostStatus.appearanceStyle,manage);
+              setProfile(previous=>previous?{...previous,style:id}:previous);
+              refreshAppearance();
+            }:undefined}/>}
           {!manage && !!profile && <Text style={styles.settingsHint}>{hostStatus ? '此设备仅可查看昵称' : '连接主机后，根据设备权限显示编辑选项'}</Text>}
 
           {manage && activeHostId && <>
@@ -633,6 +645,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   card: { overflow: 'hidden' },
   identity: { flexDirection: 'row', alignItems: 'center', gap: space.s3, padding: space.s4 },
+  nickname:{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:8},
   identityText: { flex: 1, minWidth: 0, gap: 3 },
   title: { color: colors.textPrimary, fontSize: fontSize.title, fontWeight: '600' },
   subtitle: { color: colors.textSecondary, fontSize: fontSize.xs },

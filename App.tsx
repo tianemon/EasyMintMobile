@@ -11,6 +11,8 @@ import type { ViewInstance } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BlurTargetView } from 'expo-blur';
 import { AmbientBackground } from './src/components/AmbientBackground';
+import { PhoneAvatar, PortraitImage, usePhoneAvatar } from './src/components/MiBoPortrait';
+import { AvatarPicker } from './src/components/MiBoPickers';
 import { BottomTabs } from './src/components/BottomTabs';
 import type { TabKey } from './src/components/BottomTabs';
 import { RetainedTabScenes } from './src/components/RetainedTabScenes';
@@ -458,6 +460,7 @@ function AppContent() {
 
   // MiBo 侧与项目侧互不依赖：它只跟自己的主机说话，切 tab 不会重建连接
   const mibo = useMiBo();
+  const avatar = usePhoneAvatar(mibo.active?.deviceId,mibo.view?.profile.style ?? mibo.hostStatus?.appearanceStyle);
   /** MiBo 页内部的返回处理（任务详情）：App 的返回键先问它 */
   const miBoBackRef = useRef<(() => boolean) | null>(null);
   const registerMiBoBack = useCallback((handler: (() => boolean) | null) => { miBoBackRef.current = handler; }, []);
@@ -734,6 +737,7 @@ function AppContent() {
   // 各业务页的玻璃页头统一延伸到系统状态栏，页头在内部避开顶端安全区。
   const safeEdges = ['bottom', 'left', 'right'] as const;
   return <SafeAreaProvider>
+    <PhoneAvatar.Provider value={avatar}>
     <MiBoPackageHost mibo={mibo}>
     <AmbientBackground />
     <SafeAreaView style={commonStyles.safe} edges={pairCode ? safeEdges : ['left', 'right']}>
@@ -753,7 +757,8 @@ function AppContent() {
               : pairCode ? projectTab : null}
           </Animated.View>
         </BlurTargetView>
-        {!pairCode && <BottomTabs blurTarget={shellBlur} onDragWidth={setDragWidth} position={tabPosition} onHeightChange={setBottomNavHeight} active={tab} onChange={setTab} badges={{ mibo: mibo.unread }} />}
+        {!pairCode && <BottomTabs portrait={avatar.portrait}
+          renderPortrait={size=><PortraitImage {...avatar.portrait} size={size}/>} blurTarget={shellBlur} onDragWidth={setDragWidth} position={tabPosition} onHeightChange={setBottomNavHeight} active={tab} onChange={setTab} badges={{ mibo: mibo.unread }} />}
       </Animated.View>
     </SafeAreaView>
     {showsSettings && settingsSection !== null && (
@@ -774,7 +779,7 @@ function AppContent() {
             onBack={closeSettings} onRepair={openScanner} onForget={forgetPc}
             connectionsContent={<MiBoConnections connectionRevision={mibo.connectionRevision} target={channelTarget} active={mibo.active} status={mibo.hostStatus} phase={mibo.phase}
               rpcForPairing={mibo.rpcForPairing} onManageHost={openMiBoSettings} onRetry={mibo.retry} />}
-            miboContent={<MiBoSettings features={(query, empty) => <BuiltinFeatures mibo={mibo} query={query} empty={empty} />} settingsRevision={mibo.connectionRevision} embedded key={mibo.active?.instanceId} rpc={mibo.rpc} rpcForHost={mibo.rpcForHost} revision={mibo.memoryRevision} visible={settingsSection==='mibo'}
+            miboContent={<MiBoSettings refreshAppearance={mibo.refreshView} features={(query, empty) => <BuiltinFeatures mibo={mibo} query={query} empty={empty} />} settingsRevision={mibo.connectionRevision} embedded key={mibo.active?.instanceId} rpc={mibo.rpc} rpcForHost={mibo.rpcForHost} revision={mibo.memoryRevision} visible={settingsSection==='mibo'}
               hosts={mibo.links} activeHostId={mibo.active?.instanceId} hostStatus={mibo.hostStatus}
               recovery={mibo.recovery} restartingService={mibo.restartingService} onRestartService={mibo.restartService}
               onScanHost={openScanner}
@@ -797,5 +802,7 @@ function AppContent() {
       loadLog={actions.readShellLog} subscribeChunks={subscribeShellChunks}
       onStop={(shellId) => void actions.stopShell(shellId)} onClose={() => setViewingShell(null)} />
     </MiBoPackageHost>
+    {avatar.visible && <AvatarPicker key={mibo.active?.deviceId}/>}
+    </PhoneAvatar.Provider>
   </SafeAreaProvider>;
 }

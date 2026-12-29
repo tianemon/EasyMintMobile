@@ -9,8 +9,10 @@ async function mount() {
   renderer.domElement.addEventListener('webglcontextlost', fail);
   renderer.setSize(240, 260, false);
   document.body.appendChild(renderer.domElement);
-  const { scene: maid } = await new GLTFLoader().loadAsync('maid.glb');
-  const pose = bindMaid(maid, location.hash === '#score');
+  const name = location.hash.slice(1);
+  if (!['maid','energy','overtime','builder','teacher','catgirl'].includes(name)) return fail();
+  const { scene: maid } = await new GLTFLoader().loadAsync(name+'.glb');
+  const pose = bindMaid(maid);
   const world = new Scene();
   const camera = new OrthographicCamera(-4.8, 4.8, 5.2, -5.2, .1, 80);
   camera.position.set(0, 4.8, 21);

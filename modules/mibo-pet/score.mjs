@@ -46,23 +46,3 @@ export function sampleMobile(steps, elapsed) {
   }
   return p;
 }
-
-// The lightweight GLB has one combined blink morph. Derive left/right deltas once,
-// only for free performance surfaces. No second model or texture is needed.
-export function splitBlink(face) {
-  const index = face.morphTargetDictionary.blink;
-  if (index === undefined || face.morphTargetDictionary.winkL !== undefined) return;
-  const geometry = face.geometry;
-  for (const [name, sign] of [['winkL',1], ['winkR',-1]]) {
-    const slot = geometry.morphAttributes.position.length;
-    for (const attributes of Object.values(geometry.morphAttributes)) {
-      const target = attributes[index].clone();
-      for (let i=0; i<target.count; i++)
-        if (geometry.attributes.position.getX(i)*sign < 0) target.setXYZ(i,0,0,0);
-      target.name = name;
-      attributes.push(target);
-    }
-    face.morphTargetDictionary[name] = slot;
-    face.morphTargetInfluences.push(0);
-  }
-}

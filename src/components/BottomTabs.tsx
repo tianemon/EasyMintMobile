@@ -31,7 +31,8 @@ type BottomTabsProps = {
   blurTarget?: RefObject<ViewInstance | null>;
   position: Animated.Value;
   onDragWidth: (width: number) => void;
-  miboStyle?: MintBotStyle;
+  portrait?: import('../mibo/portrait').Portrait;
+  renderPortrait?: (size:number)=>React.ReactNode;
   onHeightChange?: (height: number) => void;
   onChange: (tab: TabKey) => void;
   /** 各 tab 的未读数：大于 0 才画角标（MiBo 的回复数减去本机已读位置） */
@@ -51,12 +52,13 @@ function tabIcon(tab: TabKey, color: string, selected: boolean, miboStyle?: Mint
       : <CloudAssetsIcon size={size} color={color} />;
 }
 
-export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyle, onChange, badges, onHeightChange }: BottomTabsProps) {
+export function BottomTabs({ active, blurTarget, position, onDragWidth, portrait, renderPortrait, onChange, badges, onHeightChange }: BottomTabsProps) {
   const styles = useThemedStyles(makeStyles);
   const { bottom: safeBottom } = useSafeAreaInsets();
   const [width, setWidth] = useState(0);
   const { effectiveMode } = useTheme();
   const palette = bottomTabColors[effectiveMode];
+  const miboStyle = portrait?.id;
   const { centers, touchWidth } = bottomTabPositions(width, space.s4, space.s2, miboTabRightEdge[miboTabPortrait(miboStyle)]);
   const currentIndex = TABS.findIndex(tab => tab.key === active);
   const translateX = useMemo(() => position.interpolate({
@@ -161,7 +163,8 @@ export function BottomTabs({ active, blurTarget, position, onDragWidth, miboStyl
               style={[styles.rest, { opacity: restOpacity, transform: [{ translateX }] }]} />
             {TABS.map((tab, index) => {
               const selected = tab.key === active;
-              const icon = tabIcon(tab.key, index === inkIndex ? palette.selectedInk : palette.idleInk, selected, miboStyle);
+              const icon = tab.key==='mibo' && renderPortrait && (portrait?.custom || portrait?.variant==='color')
+                ? renderPortrait(bottomTabIconSize.mibo) : tabIcon(tab.key, index === inkIndex ? palette.selectedInk : palette.idleInk, selected, miboStyle);
               return <View key={tab.key} style={[styles.tab, { left: centers[index] - touchWidth / 2, width: touchWidth }]}
                 {...(selected ? panHandlers : {})}>
                 <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}

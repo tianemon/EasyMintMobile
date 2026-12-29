@@ -49,6 +49,8 @@ test('reply, tap, hidden/reduced motion and disposal cannot leave a vignette tim
   }
 });
 test('existing maid rig sweeps laterally on screen and returns cleanly; cue budgets agree', async () => {
+  globalThis.self=globalThis;
+  globalThis.createImageBitmap=async()=>({width:1,height:1});
   const file=readFileSync(new URL('../modules/mibo-pet/android/src/main/assets/em-pet/maid.glb',import.meta.url));
   const {scene}=await new Promise((resolve,reject)=>new GLTFLoader().parse(
     file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'',resolve,reject));

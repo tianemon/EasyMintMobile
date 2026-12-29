@@ -17,6 +17,8 @@ class MiBoPetModule : Module() {
     View(MiBoPetView::class) {
       Events("onPlaying", "onUnavailable")
       Prop("cue") { view: MiBoPetView, cue: String -> view.cue = cue }
+      Prop("character") { view: MiBoPetView, id: String -> view.character = id }
+      OnViewDidUpdateProps { view -> view.syncCue() }
       OnViewDestroys { view -> view.close() }
     }
   }
@@ -25,11 +27,11 @@ class MiBoPetModule : Module() {
 // Serve only these exact APK entries. No user URLs, filesystem, cookies, native JS
 // interface, conversation text or unvalidated model output ever cross this boundary.
 private const val ROOT = "https://appassets.androidplatform.net/em-pet/"
+private val characters = setOf("maid", "energy", "overtime", "builder", "teacher", "catgirl")
 private val assetsByUrl = mapOf(
   ROOT + "index.html" to ("text/html" to "index.html"),
   ROOT + "stage.js" to ("application/javascript" to "stage.js"),
-  ROOT + "maid.glb" to ("model/gltf-binary" to "maid.glb")
-)
+) + characters.associate { ROOT + "$it.glb" to ("model/gltf-binary" to "$it.glb") }
 
 @SuppressLint("SetJavaScriptEnabled")
 class MiBoPetView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
@@ -40,15 +42,20 @@ class MiBoPetView(context: Context, appContext: AppContext) : ExpoView(context, 
   private var ready = false
   private var loading = false
   private var failed = false
+  var character = "maid"
   var cue = ""
-    set(value) {
-      if (field == value) return
-      field = value
-      if (!loading) {
-        loading = true
-        browser?.loadUrl(ROOT + "index.html" + if (value.startsWith("score:")) "#score" else "")
-      } else play()
-    }
+  private var requested = ""
+
+  // React keys the native surface by character. Wait for both props before loading.
+  fun syncCue() {
+    if (cue.isEmpty() || requested == cue) return
+    requested = cue
+    if (!loading) {
+      if (character !in characters) return fail()
+      loading = true
+      browser?.loadUrl(ROOT + "index.html#" + character)
+    } else play()
+  }
 
   init {
     try {

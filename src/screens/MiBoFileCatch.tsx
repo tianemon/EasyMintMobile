@@ -1,3 +1,4 @@
+import type { Character } from '../mibo/portrait';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -12,6 +13,7 @@ type Gesture = { key:number; score:PreparedPet; start:()=>void; finish:()=>void 
 type TargetMap = ReturnType<typeof fileTargets<ViewInstance>>;
 type Flight = { key: number; stage: Box; card: Box; node: ViewInstance; fileId: string; playing: () => void; finish: () => void };
 type Props = {
+  character?: Character;
   watchThrows: WatchThrows; working?:boolean; targets: TargetMap; topInset: number; bottomInset: number;
 };
 
@@ -19,7 +21,7 @@ function measure(node: ViewInstance, done: (box: Box) => void) {
   node.measureInWindow((x, y, width, height) => done({ x, y, width, height }));
 }
 
-export function MiBoFileCatch({ watchThrows, working, targets, topInset, bottomInset }: Props) {
+export function MiBoFileCatch({ character, watchThrows, working, targets, topInset, bottomInset }: Props) {
   const root = useRef<ViewInstance>(null);
   const [flight, setFlight] = useState<Flight>();
   const [gesture, setGesture] = useState<Gesture>();
@@ -141,12 +143,12 @@ export function MiBoFileCatch({ watchThrows, working, targets, topInset, bottomI
   return <View ref={root} collapsable={false} pointerEvents="none" accessibilityElementsHidden
     importantForAccessibility="no-hide-descendants" onLayout={targets.moved}
     style={[styles.stage, { top: topInset, bottom: bottomInset }]}>
-    {!flight && gesture && <GestureScene key={gesture.key} gesture={gesture} working={!!working} />}
-    {flight && <CatchScene key={flight.key} flight={flight} />}
+    {!flight && gesture && <GestureScene character={character} key={gesture.key} gesture={gesture} working={!!working} />}
+    {flight && <CatchScene character={character} key={flight.key} flight={flight} />}
   </View>;
 }
 
-function GestureScene({gesture, working}: { gesture:Gesture; working:boolean }) {
+function GestureScene({gesture, working, character}: { character?:Character; gesture:Gesture; working:boolean }) {
   const {colors} = useTheme();
   const [started, setStarted] = useState(false);
   const [resting, setResting] = useState(false);
@@ -161,13 +163,13 @@ function GestureScene({gesture, working}: { gesture:Gesture; working:boolean }) 
       color:colors.sheetText, backgroundColor:colors.sheetBg,
     }]}>{bubble}</Text>}
     <View style={styles.actor}>
-      <MiBoActor cue={resting ? working ? 'working' : 'idle' : `score:${JSON.stringify({length, steps})}`}
+      <MiBoActor character={character} cue={resting ? working ? 'working' : 'idle' : `score:${JSON.stringify({length, steps})}`}
         onPlaying={() => { gesture.start(); setStarted(true); }} onUnavailable={gesture.finish} />
     </View>
   </View>;
 }
 
-function CatchScene({ flight }: { flight: Flight }) {
+function CatchScene({ flight, character }: { character?:Character; flight: Flight }) {
   const progress = useRef(new Animated.Value(0)).current;
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -192,7 +194,7 @@ function CatchScene({ flight }: { flight: Flight }) {
       opacity: curve([0, 1, 1, 0], [0, .10, .84, 1]),
       transform: [{ translateX: curve(motion.bodyX) }, { translateY: curve(motion.bodyY) }, { scale: curve(motion.bodyScale) }],
     }]}>
-      <MiBoActor cue="catch" onPlaying={() => { flight.playing(); setReady(true); }} onUnavailable={flight.finish} />
+      <MiBoActor character={character} cue="catch" onPlaying={() => { flight.playing(); setReady(true); }} onUnavailable={flight.finish} />
     </Animated.View>
     <Animated.View style={[styles.paper, { transform: [
       { translateX: curve(motion.paperX) }, { translateY: curve(motion.paperY) },

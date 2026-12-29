@@ -1,4 +1,4 @@
-import { sampleMobile, splitBlink } from './score.mjs';
+import { sampleMobile } from './score.mjs';
 // One local controller. Native state changes and touches play a finite gesture,
 // then leave a rendered resting pose. A catch is never a user-callable action.
 export const catchMs = 1360;
@@ -11,12 +11,12 @@ const ramp = (x, a, b) => {
   return t * t * (3 - 2 * t);
 };
 
-export function bindMaid(scene, free = false) {
+export function bindMaid(scene) {
   const bones = new Map();
   const faces = [];
   scene.traverse(obj => {
     if (obj.isBone) bones.set(obj.name.replaceAll('.', ''), obj);
-    if (obj.isSkinnedMesh && obj.morphTargetDictionary) faces.push(obj);
+    if (obj.isMesh && obj.morphTargetDictionary) faces.push(obj);
   });
   const bone = name => {
     if (!bones.has(name)) throw new Error('Missing joint: ' + name);
@@ -32,7 +32,6 @@ export function bindMaid(scene, free = false) {
       if (index !== undefined) face.morphTargetInfluences[index] = amount;
     }
   }
-  if (free) faces.forEach(splitBlink);
   return (cue, elapsed) => {
     morph('winkL', 0); morph('winkR', 0); morph('lookRight', 0);
     if (typeof cue === 'object') {

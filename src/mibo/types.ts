@@ -24,6 +24,7 @@ export type MiBoStatus = {
   remoteAccess?: {version:1;enabled:boolean;revision?:string;acknowledged?:boolean};
   remoteRoute?: boolean;
   mobilePetProtocol?: number;
+  appearanceStyle?: MintBotStyle;
   protocol: number;
   instanceId: string;
   state: 'connected' | 'needs-model';

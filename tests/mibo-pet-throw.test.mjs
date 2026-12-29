@@ -1,3 +1,4 @@
+import * as portrait from '../src/mibo/portrait.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -195,7 +196,7 @@ test('MiBo photo rows stay outside text scroll windows and photo-only replies ha
     '../mibo/voice-cards': { voiceTimeline: messages => messages.map(message => ({ message })) },
     '../theme/theme-context': { useThemedStyles: () => ({}), useTheme: () => ({ colors: {} }) },
     '../mibo/chat-args': { hasReadReceipt: () => false }, '../session/chat-scroll': { chatHistoryAnchor() {} },
-    '../mibo/pet-throw': pet, '../mibo/delivery-card': delivery,
+    '../mibo/pet-throw': pet, '../mibo/portrait': portrait, '../mibo/delivery-card': delivery,
   });
   const messages = ['', 'caption'].map((text,i) => ({
     role:'assistant', ref:'image:'+i, text, files:[{id:fileId,path:'mibo-image-'+fileId+'.png'}],
@@ -229,7 +230,7 @@ test('actual chat binds only published files, not local uploads or filenames, an
     '../mibo/voice-cards': { voiceTimeline: messages => messages.map(message => ({ message })) },
     '../theme/theme-context': { useThemedStyles: () => ({}), useTheme: () => ({ colors: {} }) },
     '../mibo/chat-args': { hasReadReceipt: () => false }, '../session/chat-scroll': { chatHistoryAnchor() {} },
-    '../mibo/pet-throw': pet, '../mibo/delivery-card': delivery,
+    '../mibo/pet-throw': pet, '../mibo/portrait': portrait, '../mibo/delivery-card': delivery,
   });
   const actions = [];
   const messages = ['assistant', 'user', 'user'].map((role, i) => ({

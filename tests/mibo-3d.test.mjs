@@ -7,25 +7,31 @@ import { bindMaid, poseMs } from '../modules/mibo-pet/pose.mjs';
 import { catchMotion } from '../src/mibo/pet-throw.ts';
 
 const assets = new URL('../modules/mibo-pet/android/src/main/assets/em-pet/', import.meta.url);
-const bytes = readFileSync(new URL('maid.glb', assets));
-const model = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
-
-test('mobile ships just the self-contained, lightweight rig and its 3D portrait', () => {
-  assert.deepEqual(readdirSync(assets).filter(name => name.endsWith('.glb')), ['maid.glb']);
-  assert.ok(bytes.length < 3_000_000);
-  const { skins, images, buffers, meshes } = model.parser.json;
-  assert.equal(skins[0].joints.length, 112);
-  assert.equal(images?.length ?? 0, 0);
-  assert.ok(buffers.every(buffer => !buffer.uri));
-  assert.deepEqual(meshes.flatMap(mesh => mesh.extras.targetNames).sort(),
-    ['blink','browL','browR','happy','lookRight','lookUp','open','sad','sit','surprised']);
+// Node has no browser image decoder. Exercise real geometry, skinning and morph data.
+globalThis.self = globalThis;
+globalThis.createImageBitmap = async () => ({width:1,height:1});
+const files = readdirSync(assets).filter(name=>name.endsWith('.glb')).sort();
+const rigs = await Promise.all(files.map(async file=>{
+  const bytes=readFileSync(new URL(file,assets));
+  return new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+}));
+test('all six mobile rigs are standalone and keep the R7 face and embedded texture', () => {
+  assert.deepEqual(files,['builder','catgirl','energy','maid','overtime','teacher'].map(c=>c+'.glb'));
+  for(const {parser} of rigs){
+    const {skins,images,buffers,meshes}=parser.json;
+    assert.equal(skins[0].joints.length,112);
+    assert.equal(images[0].mimeType,'image/png');
+    assert.ok(images[0].bufferView!==undefined&&buffers.every(buffer=>!buffer.uri));
+    assert.deepEqual(meshes[1].extras.targetNames,['happy','blink','winkL','winkR','lookRight','lookUp','browL']);
+  }
   const png = readFileSync(new URL('../assets/mibo/maid-portrait.png', import.meta.url));
   assert.equal(png.readUInt32BE(16), 256);
   assert.equal(png.readUInt32BE(20), 256);
   assert.equal(png[25], 6); // RGBA
 });
 
-test('actual mobile armature: two hands meet the animated paper edges throughout the catch', () => {
+for (const [index,model] of rigs.entries()) {
+test(files[index]+' actual mobile armature: two hands meet the animated paper edges throughout the catch', () => {
   const { scene } = model;
   const pose = bindMaid(scene);
   const track = catchMotion({ x: 0, y: 0, width: 380, height: 640 }, { x: 20, y: 200, width: 140, height: 52 });
@@ -34,7 +40,7 @@ test('actual mobile armature: two hands meet the animated paper edges throughout
     scene.updateMatrixWorld(true);
     const index = track.times.indexOf(t);
     for (const [side, sign] of [['L', 1], ['R', -1]]) {
-      const p = scene.getObjectByName('Hand' + side).localToWorld(new Vector3(0, -.18, .06));
+      const p = scene.getObjectByName('Hand'+side).localToWorld(new Vector3(0, -.18, .06));
       // 96 × 104 dp; orthographic camera spans 9.6 × 10.4 world units.
       const scale = track.bodyScale[index] * 10;
       const dx = track.bodyX[index] + p.x * scale - (track.paperX[index] + sign * 20 * track.paperScale[index]);
@@ -44,7 +50,7 @@ test('actual mobile armature: two hands meet the animated paper edges throughout
   }
 });
 
-test('all local poses fit the transparent viewport and leave no gestures stuck', () => {
+test(files[index]+' all local poses fit the transparent viewport and leave no gestures stuck', () => {
   const { scene } = model;
   const pose = bindMaid(scene);
   const wrist = () => scene.getObjectByName('HandL').getWorldPosition(new Vector3());
@@ -62,6 +68,8 @@ test('all local poses fit the transparent viewport and leave no gestures stuck',
     else assert.ok(wrist().distanceTo(resting) < 1e-6);
   }
 });
+
+}
 
 test('receipt clip follows native first-frame acknowledgement, not an independently invoked preset', () => {
   const source = readFileSync(new URL('../src/screens/MiBoFileCatch.tsx', import.meta.url), 'utf8');
@@ -86,11 +94,11 @@ test('portable action schema rejects reserved events, unsafe input, overlap and 
   assert.equal(score.steps.at(-1).action,'look_back');
 });
 
-test('real mobile GLB performs timed parallel waving and single-eye blink, then returns to rest', () => {
+for(const [index,model] of rigs.entries())test(files[index]+' performs timed parallel waving and single-eye blink, then returns to rest', () => {
   const {scene}=model;
   const plan=prepareMobilePet({steps:[{action:'wave',side:'left',durationMs:600,holdMs:100,delayMs:200,
     repeat:2,parallel:[{action:'blink',side:'right'},{action:'offer_hand',side:'right'}]}]});
-  const pose=bindMaid(scene,true);
+  const pose=bindMaid(scene);
   let face;
   scene.traverse(n=>{if(n.morphTargetDictionary?.winkR!==undefined)face=n;});
   const wink=side=>face.morphTargetInfluences[face.morphTargetDictionary['wink'+side]];
