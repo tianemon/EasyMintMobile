@@ -724,7 +724,7 @@ function AppContent() {
     onRefresh={() => { setReloading(true); void reloadSessions().finally(() => setReloading(false)); }}
     onBack={goBack} onSwitchProject={() => void refreshProjects()} onOpenSession={(item) => void actions.openSession(item)}
     onLongPressSession={openSessionMenu} onNewSession={() => void actions.startNewSession()} />;
-  else projectTab = <CardSource.Provider value={cardSource}><GenerationSource.Provider value={imageSource}><ChatScreen bottomInset={bottomNavHeight} connection={connection} messages={messages}
+  else projectTab = <CardSource.Provider value={cardSource}><GenerationSource.Provider value={imageSource}><ChatScreen onOpenSettings={openGeneralSettings} bottomInset={bottomNavHeight} connection={connection} messages={messages}
     pendingAsk={pendingAsk}
     onAnswerSubmit={submitAsk}
     backgroundShells={backgroundShells} backgroundAgents={backgroundAgents}
