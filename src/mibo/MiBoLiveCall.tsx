@@ -145,7 +145,7 @@ export function MiBoLiveCall({rpc,visible,canCall,openSettings,render,instanceId
   const idleIcon = (color: string) => <Phone size={HEADER_ACTION_ICON_SIZE} color={color} />;
   const action=<HeaderAction label={live?'挂断':'全双工语音'} onPress={live?stop:()=>void start()}
     chatIcon={live ? undefined : idleIcon}>
-    {live ? <View style={{width:30,height:30,borderRadius:radius.lg,backgroundColor:colors.danger,alignItems:'center',justifyContent:'center'}}>
+    {live ? <View style={{width:30,height:30,borderRadius:radius.full,backgroundColor:colors.danger,alignItems:'center',justifyContent:'center'}}>
       <Phone size={16} color={callColors.active} strokeWidth={2.4} style={{transform:[{rotate:'135deg'}]}} />
     </View> : null}
   </HeaderAction>;
