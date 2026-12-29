@@ -116,6 +116,8 @@ test('header groups only visible controls, without an empty pill beside a single
   });
   assert.deepEqual(groupSizes({blurTarget:{current:{}},left:jsx('actions',{}),leftSlots:2,right:jsx('call',{}),onOpenSettings:()=>{}}),[84,84]);
   assert.deepEqual(groupSizes({blurTarget:{current:{}},solidSettings:true,onBack:()=>{},onOpenSettings:()=>{}}),[38,38]);
+  assert.deepEqual(groupSizes({blurTarget:{current:{}},onBack:()=>{},onOpenSettings:()=>{}}),[38,38]);
+  assert.deepEqual(groupSizes({blurTarget:{current:{}},onBack:()=>{},chatTint:true}),[38]);
   assert.deepEqual(groupSizes({onBack:()=>{},onOpenSettings:()=>{}}),[38,38]);
   assert.deepEqual(groupSizes({title:'功能',right:jsx('manage',{})}),[38]);
   assert.deepEqual(groupSizes({title:'设置'}),[]);

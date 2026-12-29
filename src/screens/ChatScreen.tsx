@@ -42,7 +42,6 @@ type ChatScreenProps = {
   /** 停止单个子 Agent */
   onStopAgent: (delegationId: string, taskIndex: number) => void;
   bottomInset?: number;
-  onOpenSettings?: () => void;
   onBack: () => void;
 };
 
@@ -86,8 +85,8 @@ function ChatScreenBody(props: ChatScreenProps) {
         </>)}
       </BlurTargetView>
       {liveGlass && <GlassProbe blurTarget={blurTarget} top={insets.top + HEADER_HEIGHT} bottom={floatingHeight + floaterBottom} />}
-      <FloatingHeader solidSettings chatTint topInset={insets.top} blurTarget={blurTarget}
-        onBack={props.onBack} onOpenSettings={props.onOpenSettings} />
+      <FloatingHeader chatTint topInset={insets.top} blurTarget={blurTarget}
+        onBack={props.onBack} />
       {chatImePlane('dock', <>
       {awayFromBottom && floatingHeight > 0 && <ChatJumpButton blurTarget={blurTarget}
         bottom={floatingHeight + floaterBottom + 8} onPress={() => chatActions.current?.scrollToBottom()} />}

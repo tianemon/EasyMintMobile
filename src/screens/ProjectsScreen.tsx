@@ -50,7 +50,7 @@ function ProjectsScreenBody({ projects, connection, onBack, onOpenProject, onOpe
         />
       </BottomPull>
     </BlurTargetView>
-    <FloatingHeader solidSettings topInset={insets.top} blurTarget={blurTarget} title={<><Text style={styles.title}>项目</Text><Text numberOfLines={1} style={[styles.status, connection === 'connected' && styles.online]}>{statusLabel}</Text></>}
+    <FloatingHeader topInset={insets.top} blurTarget={blurTarget} title={<><Text style={styles.title}>项目</Text><Text numberOfLines={1} style={[styles.status, connection === 'connected' && styles.online]}>{statusLabel}</Text></>}
       onBack={onBack} onOpenSettings={onOpenSettings} />
   </View>;
 }

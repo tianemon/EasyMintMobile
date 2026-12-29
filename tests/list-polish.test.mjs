@@ -61,7 +61,7 @@ test('project/session entry points preserve opening, refresh, archive filtering 
   const activity = new ProjectSessionActivity();
   activity.receive({ channel: 'session:running-changed', eventSequence: 19,
     data: { projectId: 'p', sessionId: 's', running: true } }, { projectId: 'p', sessionId: 's' });
-  const props = { activity, connection: 'connected',
+  const props = { activity, connection: 'connected', blurTarget: { current: null }, onBack: () => {}, onOpenSettings: () => {},
     projects: [project], project, sessions: [current, { sessionId: 'x', archivedAt: 1 }],
     onOpenProject: p => events.push(p.id), onRefresh: () => events.push('refresh'),
     onOpenSession: s => events.push(s.sessionId), onLongPressSession: s => events.push('menu:' + s.sessionId),
@@ -72,7 +72,11 @@ test('project/session entry points preserve opening, refresh, archive filtering 
       '../components/BottomPull': { BottomPull: 'pull', listOverScrollMode: 'never' },
     });
     const body = mod[name](props).props.children;
-    const [backdrop] = body.type(body.props).props.children;
+    const [backdrop, header] = body.type(body.props).props.children;
+    assert.ok(header.props.blurTarget);
+    assert.equal(header.props.onBack, props.onBack);
+    assert.equal(header.props.onOpenSettings, props.onOpenSettings);
+    assert.ok(!header.props.solidSettings && !header.props.solidRight);
     const [, pull] = backdrop.props.children;
     assert.equal(pull.type, 'pull');
     const list = pull.props.children.props;
