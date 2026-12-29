@@ -70,3 +70,24 @@ test('duplicate eventSequence arriving from both sources keeps the earlier copy'
   );
   assert.deepEqual(recovered.messages[0].blocks, [{ kind: 'text', text: 'partial 2' }]);
 });
+
+for (const status of ['idle', 'running']) {
+  test('打开会话时恢复 MiBo 转发并按操作 ID 去重 ' + status, () => {
+    const forward = { type: 'user_message', eventSequence: 13, timestamp: 100, text: '核对导出',
+      details: { source: 'mintbot', messageId: 'run1' } };
+    const answer = { type: 'message', eventSequence: 14, blocks: [{ type: 'text', text: '已核对' }] };
+    const data = { ...snapshot, status, bufferedEvents: [forward, answer], messages: [] };
+    for (const events of [[], [forward, answer]]) {
+      const result = snapshotMessagesWithBuffer(data, events);
+      assert.deepEqual(result.messages.map(row => row.role), ['assistant', 'user']);
+      assert.equal(result.messages[1].forwardedByMiBo, true);
+      assert.equal(result.messages[1].text, forward.text);
+    }
+    const history = [{ type: 'user', uuid: 'entry1', message: { content: forward.text, details: forward.details } }];
+    const second = { ...forward, eventSequence: 15, details: { ...forward.details, messageId: 'run2' } };
+    const replay = snapshotMessagesWithBuffer({ ...data, messages: history }, [forward, second]);
+    assert.deepEqual(replay.messages.map(row => row.id), ['run2', 'stream-recovered-run-14', 'run1']);
+    assert.equal(replay.messages[1].streaming, false);
+    assert.equal(snapshotMessagesWithBuffer({ ...data, bufferedEvents: [{ ...forward, eventSequence: 10 }] }, []).messages.length, 0);
+  });
+}

@@ -479,7 +479,8 @@ export function snapshotMessages(snapshot: SessionSnapshot): DisplayMessage[] {
       if (!text && !attachments.length) return;
       const isSystem = message.customType === 'system_message';
       messages.push({
-        id: entry.uuid, role: isSystem ? 'system' : 'user', text,
+        id: !message.customType && details.source === 'mintbot' && typeof details.messageId === 'string'
+          ? details.messageId : entry.uuid, role: isSystem ? 'system' : 'user', text,
         ...(!message.customType && details.source === 'mintbot' ? { forwardedByMiBo: true } : {}),
         ...(isSystem ? { systemKind: String(details.kind ?? 'system') } : {}),
         ...(attachments.length ? { attachments } : {}),
@@ -547,19 +548,32 @@ export function snapshotMessages(snapshot: SessionSnapshot): DisplayMessage[] {
 
 /** 快照生成期间漏过的实时帧按应用事件序号补齐；同一应用事件序号只保留先到的那一份。 */
 export function snapshotMessagesWithBuffer(snapshot: SessionSnapshot, duringRequest: unknown[]): { messages: DisplayMessage[]; running: boolean } {
-  const messages = snapshotMessages(snapshot);
+  let messages = snapshotMessages(snapshot);
   const cursor = snapshot.eventSequence ?? -1;
   // bufferedEvents 兜底成数组：对端老版本可能不带这个字段，直接展开 undefined 会抛 TypeError（整页白屏）。
   // 同函数里 eventSequence 已用 ?? -1 兜底，这里保持同等防护。
   const buffered = Array.isArray(snapshot.bufferedEvents) ? snapshot.bufferedEvents : [];
   const events = [
-    ...(snapshot.status !== 'idle' && snapshot.status !== 'stopped' ? buffered : []),
+    ...buffered.filter(value => (snapshot.status !== 'idle' && snapshot.status !== 'stopped') ||
+      (snapshot.eventSequence != null && Number(object(value).eventSequence) > cursor)),
     ...duringRequest.filter((value) => Number(object(value).eventSequence) > cursor),
   ].map(object).filter((event) => Number.isSafeInteger(event.eventSequence));
   events.sort((a, b) => Number(a.eventSequence) - Number(b.eventSequence));
   // 同一 eventSequence 只保留**先出现的那一份**：它代表同一个应用事件（缓冲与实时流各送了一次），内容相同；
   // 序号本身已决定新旧，不存在「同序号但更新」的帧。保留首份只是为了避免重复计算同一帧。
   const unique = events.filter((event, index) => index === 0 || event.eventSequence !== events[index - 1]?.eventSequence);
+  // A forward may already be on disk, in the catch-up buffer and on the live
+  // stream. Use its operation ID, never the text, to reconcile those copies.
+  const seen = new Set(messages.map(message => message.id));
+  for (const event of unique) {
+    const details = object(event.details);
+    if (event.type !== 'user_message' || details.source !== 'mintbot' ||
+        typeof details.messageId !== 'string' || typeof event.text !== 'string' || seen.has(details.messageId)) continue;
+    if (snapshot.eventSequence != null && Number(event.eventSequence) <= cursor) continue;
+    seen.add(details.messageId);
+    messages = insertMessageByTime(messages, { id: details.messageId, role: 'user', text: event.text,
+      forwardedByMiBo: true, createdAt: eventTimestamp(event, undefined) });
+  }
   const lastTurnStart = unique.findLastIndex((event) => event.type === 'turn_start');
   const currentTurn = lastTurnStart >= 0 ? unique.slice(lastTurnStart) : unique;
   const lastFrame = [...currentTurn].reverse().find((event) => (event.type === 'message' || event.type === 'message_start') && Array.isArray(event.blocks));
@@ -570,12 +584,18 @@ export function snapshotMessagesWithBuffer(snapshot: SessionSnapshot, duringRequ
   if (lastFrame) {
     const blocks = contentBlocks(lastFrame.blocks);
     // 只与本轮提问之后已落盘的回答比较；更早回合恰好说了同一句话也应显示本轮气泡。
-    const latestUserIndex = messages.findIndex((message) => message.role === 'user');
-    const currentRunHistory = latestUserIndex < 0 ? messages : messages.slice(0, latestUserIndex);
+    // A correction can arrive after a completed reply but before the next
+    // model frame. Keep the reply on the older side of that correction.
+    const laterInputs = new Set(currentTurn.slice(frameIndex + 1)
+      .filter(event => event.type === 'user_message' && object(event.details).source === 'mintbot')
+      .map(event => object(event.details).messageId));
+    const position = laterInputs.size ? messages.findLastIndex(message => laterInputs.has(message.id)) + 1 : 0;
+    const latestUserIndex = messages.findIndex((message, i) => i >= position && message.role === 'user');
+    const currentRunHistory = messages.slice(position, latestUserIndex < 0 ? undefined : latestUserIndex);
     const alreadyInHistory = currentRunHistory.some((message) => message.role === 'assistant' && JSON.stringify(message.blocks) === JSON.stringify(blocks));
     if (blocks.length && !alreadyInHistory) {
-      messages.unshift({ id: `stream-recovered-${String(lastFrame.chatId ?? 'run')}-${String(lastFrame.eventSequence)}`,
-        role: 'assistant', blocks, streaming: running && lastFrame.partial !== false });
+      messages.splice(position, 0, { id: `stream-recovered-${String(lastFrame.chatId ?? 'run')}-${String(lastFrame.eventSequence)}`,
+        role: 'assistant', blocks, streaming: position === 0 && running && lastFrame.partial !== false });
     }
   }
   return { messages, running };
