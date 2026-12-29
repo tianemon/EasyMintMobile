@@ -2,6 +2,7 @@ import { BottomPull, hasChatScrollChain, listOverScrollMode } from './BottomPull
 import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
+import { Forward } from 'lucide-react-native';
 import type { ListRenderItemInfo } from 'react-native';
 import type { Ref } from 'react';
 import { CHAT_AUTO_FOLLOW_THRESHOLD, chatHistoryAnchor, isAwayFromChatBottom, type ChatScrollActions } from '../session/chat-scroll';
@@ -80,6 +81,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   tail: { flexGrow: 0, flexShrink: 0 },
   bubble: { flexGrow: 0, flexShrink: 0, maxWidth: '88%', padding: 13, borderRadius: radius.lg },
   userBubble: { alignSelf: 'flex-end', backgroundColor: colors.userBubbleBg },
+  forwardLabel: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
   clippedUser: {maxHeight: USER_MAX_LINES * USER_LINE_HEIGHT, overflow: 'hidden'},
   expandToggle: { color: colors.userBubbleText, fontSize: fontSize.caption, opacity: 0.75, marginTop: 4 },
   attachments: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
@@ -219,6 +221,10 @@ const MessageRow = memo(function MessageRow({ message, onInnerScrollGesture }: {
     return <View style={styles.row}><SystemCard message={message} onInnerScrollGesture={onInnerScrollGesture} /></View>;
   }
   return <View style={styles.row}>
+    {message.forwardedByMiBo && <View style={styles.forwardLabel}>
+      <Forward size={13} color={styles.badgeText.color} />
+      <Text style={styles.badgeText}>MiBo 转发</Text>
+    </View>}
     <View style={[styles.bubble, styles.userBubble]}>
       {!!message.attachments?.length && <View style={styles.attachments}>{message.attachments.map((attachment) =>
         // 历史附件可能只有 basename（桌面端 log 路径不下发、图片像素也可能已被剥离）：

@@ -175,3 +175,14 @@ test('human-action 授权链接只认指定行与 http(s)，别把任意 URL 变
   assert.equal(authLinkFromRow('授权链接: javascript:alert(1)'), null);
   assert.equal(authLinkFromRow('随便一行'), null);
 });
+
+test('项目对话只用随消息保存的来源识别 MiBo 转发，保持正文不变', () => {
+  const content = 'MiBo 转发：核对导出';
+  const [direct, forwarded] = snapshotMessages(snapshot([
+    { uuid: 'one', type: 'user', message: { content, details: { source: 'mintbot' } } },
+    { uuid: 'two', type: 'user', message: { content } },
+  ]));
+  assert.equal(forwarded.forwardedByMiBo, true);
+  assert.equal(forwarded.text, content);
+  assert.equal(direct.forwardedByMiBo, undefined);
+});

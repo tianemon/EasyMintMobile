@@ -96,6 +96,7 @@ export type DisplayUsage = {
 export type DisplayMessage = {
   id: string;
   role: 'user' | 'assistant' | 'system';
+  forwardedByMiBo?: boolean;
   text?: string;
   blocks?: DisplayBlock[];
   streaming?: boolean;
@@ -479,6 +480,7 @@ export function snapshotMessages(snapshot: SessionSnapshot): DisplayMessage[] {
       const isSystem = message.customType === 'system_message';
       messages.push({
         id: entry.uuid, role: isSystem ? 'system' : 'user', text,
+        ...(!message.customType && details.source === 'mintbot' ? { forwardedByMiBo: true } : {}),
         ...(isSystem ? { systemKind: String(details.kind ?? 'system') } : {}),
         ...(attachments.length ? { attachments } : {}),
         ...(inputImages ? {inputImageCount: inputImages.count} : {}),
