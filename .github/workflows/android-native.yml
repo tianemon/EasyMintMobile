@@ -35,4 +35,4 @@ jobs:
       - run: npx --no-install expo prebuild --platform android --no-install
       - name: Run JVM tests without assembling or signing the app
         working-directory: android
-        run: ./gradlew :android-updater:testReleaseUnitTest :mibo-link:testReleaseUnitTest --no-daemon
+        run: ./gradlew :android-updater:test :mibo-link:test --no-daemon

@@ -53,7 +53,7 @@ Mac 本地部署与 Android arm64 支持 EasyTier 应用内组网。在电脑的
 - **待办**：和连接到同一主机的其他设备共享一份待办
 - **功能页**：在底部「功能」写笔记、整理资料库、查看定时任务。右上角「插件管理 → 内置功能」还可打开手账和记账。想要专用工具，可以让 MiBo 制作插件，选择在功能页或消息旁使用。
 - **升级已有设备**：沿用原配对。电脑上的项目卡片和定时任务需要新版桌面。使用独立部署的 MiBo 时，先在有管理权限的电脑上更新原主机，保留原数据目录。[主机升级说明](https://github.com/tianemon/EasyMint/blob/main/resources/mibo/README.md)
-- **通话和通知**：在「通话设置」配置设备上的 OpenAI 或千问语音服务，按需开启消息提醒或后台通话，两者可独立设置
+- **通话和通知**：在「MiBo 设置 → 本机语音」配置设备上的 OpenAI 或千问语音服务，按需开启消息提醒或后台通话，两者可独立设置
 
 [MiBo 部署与手机连接](https://github.com/tianemon/EasyMint/blob/main/resources/mibo/README.md#android-连接-mibo) · [隐私与数据处理](https://github.com/tianemon/EasyMint/blob/main/PRIVACY.md)
 
@@ -78,7 +78,7 @@ npm run ipa            # 出已签名 IPA；`npm run ipa -- --unsigned` 出未�
 
 首次原生构建后，可用 `npm start` 启动 Metro。开发期要 debug + Metro 时用 `npx expo run:ios` / `npx expo run:android`。
 
-Android 更新器和文件保存的 JVM 测试由 [Android native tests](.github/workflows/android-native.yml) 按相关变更运行。在已有的 Android 工程中可单独运行 `cd android && ./gradlew :android-updater:testReleaseUnitTest :mibo-link:testReleaseUnitTest --no-daemon`，无需生成 APK 或安装到设备。
+Android 更新器、文件保存和远程连接的 JVM 测试由 [Android native tests](.github/workflows/android-native.yml) 按相关变更运行。在已有的 Android 工程中可单独运行 `cd android && ./gradlew :android-updater:test :mibo-link:test --no-daemon`，按当前工程提供的构建变体运行，无需生成 APK 或安装到设备。
 
 推 `v*` tag 时，CI 校验版本号和更新日志（`.github/workflows/release.yml`）；分支 push 与 PR 跑类型检查和单元测试（`.github/workflows/ci.yml`）。维护者的 `npm run apk` 默认使用现有正式发布密钥签名并核对证书，生成的正式版 APK 可上传至 Releases。签名凭据默认从本机 `~/.android/easymint-release-signing/` 读取，也可通过 `EASYMINT_ANDROID_KEYSTORE` 和 `EASYMINT_ANDROID_KEYSTORE_PASSWORD_FILE` 指定。调试签名包仅供开发测试，与正式签名包之间无法直接覆盖安装。
 
