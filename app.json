@@ -3,7 +3,7 @@
     "name": "EasyMint",
     "slug": "easymint-mobile",
     "scheme": "easymint",
-    "version": "0.4.4",
+    "version": "0.5.0",
     "orientation": "portrait",
     "icon": "./assets/brand/appicon.png",
     "userInterfaceStyle": "automatic",
@@ -24,7 +24,7 @@
     },
     "android": {
       "package": "com.easymint.mobile",
-      "versionCode": 10,
+      "versionCode": 11,
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",

@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/tianemon/EasyMintMobile/releases/latest"><img src="https://img.shields.io/github/v/release/tianemon/EasyMintMobile?label=Android&amp;style=for-the-badge&amp;logo=android&amp;logoColor=white&amp;color=237A53" alt="EasyMint Android release" /></a>
   <a href="https://github.com/tianemon/EasyMint/releases/latest"><img src="https://img.shields.io/github/v/release/tianemon/EasyMint?label=EasyMint%20Desktop&amp;style=for-the-badge&amp;logo=github&amp;logoColor=white&amp;color=1F6FEB" alt="EasyMint desktop release" /></a>
-  <a href="https://github.com/tianemon/EasyMint/blob/main/resources/mibo/README.md"><img src="https://img.shields.io/badge/MiBo%20Host-0.2.1-8250DF?style=for-the-badge" alt="MiBo Host 0.2.1" /></a>
+  <a href="https://github.com/tianemon/EasyMint/blob/main/resources/mibo/README.md"><img src="https://img.shields.io/badge/MiBo%20Host-0.2.7-8250DF?style=for-the-badge" alt="MiBo Host 0.2.7" /></a>
 </p>
 
 <p align="center">
@@ -26,6 +26,7 @@ EasyMint 的手机客户端。可以在局域网接续电脑上的项目会话�
 - **会话操作**：打开项目、切换会话、发消息；任务运行中还能继续插话引导，随时中止
 - **过程可见**：模型的思考、工具调用与执行输出实时呈现；后台命令与子 Agent 委派进度可查看、可停止
 - **互动**：桌面端向你提问时可直接在手机上作答
+- **项目卡片**：在原会话填写、筛选和提交，或固定到电脑的项目页面。连接旧版桌面时仍能阅读文字说明。
 - **项目附件**：随消息发送图片（走系统相册）与文档（走系统文件选择器）；单文件与单次总量上限 15 MB、单次最多 10 个
 - **输入卡控制项**：会话内切换权限模式（只读 / 标准 / 完全访问）、模型与思考等级，并查看上下文占用
 - **会话管理**：长按会话可重命名或置顶，已归档会话保留在电脑端
@@ -50,7 +51,8 @@ Mac 本地部署与 Android arm64 支持 EasyTier 应用内组网。在电脑的
 
 - **聊天和文件**：继续同一主机上的对话，引用消息、添加表情，按需下载 MiBo 发来的文件
 - **待办**：和连接到同一主机的其他设备共享一份待办
-- **笔记和手账**：在底部第三个「功能」页点方形入口，右上角「管理扩展」可按主机分别启用和关闭。打开后，可写富文本笔记、勾选待办、设置提醒，也可以在手账页上画画、拼贴照片或圈选区域请 MiBo 试画。需要支持这两项功能的 MiBo 主机。
+- **功能页**：在底部「功能」写笔记、整理资料库、查看定时任务。右上角「插件管理 → 内置功能」还可打开手账和记账。想要专用工具，可以让 MiBo 制作插件，选择在功能页或消息旁使用。
+- **升级已有设备**：沿用原配对。电脑上的项目卡片和定时任务需要新版桌面。使用独立部署的 MiBo 时，先在有管理权限的电脑上更新原主机，保留原数据目录。[主机升级说明](https://github.com/tianemon/EasyMint/blob/main/resources/mibo/README.md)
 - **通话和通知**：在「通话设置」配置设备上的 OpenAI 或千问语音服务，按需开启消息提醒或后台通话，两者可独立设置
 
 [MiBo 部署与手机连接](https://github.com/tianemon/EasyMint/blob/main/resources/mibo/README.md#android-连接-mibo) · [隐私与数据处理](https://github.com/tianemon/EasyMint/blob/main/PRIVACY.md)
