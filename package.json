@@ -53,6 +53,7 @@
     "start": "expo start",
     "android": "expo run:android",
     "apk": "node scripts/build-apk.mjs",
+    "release:android": "node scripts/release-android.mjs",
     "ios": "node scripts/install-ios.mjs",
     "ipa": "node scripts/build-ipa.mjs",
     "web": "expo start --web",

@@ -1,0 +1,1 @@
+export const releaseCertificate = '1fe7f2497c48fe5e18318ef3f5e880096cd08e61f6622e044ba9cf9d8281751a';

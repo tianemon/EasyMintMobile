@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { DEFAULT_KEEP_COUNT, pruneOldApks } from './prune-apks.mjs';
+import { releaseCertificate } from './android-signing.mjs';
 import { resolveAndroidBuildVersion } from './android-build-version.mjs';
 
 // 本仓库即移动端工程根（2026-09-18 起从 EasyMint 主仓库迁出为独立仓库）。
@@ -69,7 +70,6 @@ if (!['release', 'debug'].includes(signingMode)) {
 const signingDir = join(homedir(), '.android', 'easymint-release-signing');
 const keystore = process.env.EASYMINT_ANDROID_KEYSTORE ?? join(signingDir, 'android-release.p12');
 const passwordFile = process.env.EASYMINT_ANDROID_KEYSTORE_PASSWORD_FILE ?? join(signingDir, 'android-release.pass');
-const releaseCertificate = '1fe7f2497c48fe5e18318ef3f5e880096cd08e61f6622e044ba9cf9d8281751a';
 const buildToolsDir = join(androidSdk, 'build-tools');
 const apksigner = existsSync(buildToolsDir)
   ? readdirSync(buildToolsDir)
@@ -168,12 +168,16 @@ const pad = (value, width = 2) => String(value).padStart(width, '0');
 // 命名：EasyMint-yyyyMMddHHmmss.apk（时间取到秒，同一秒内不会产生两个包）
 const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 const outputDir = glassLab ? join(projectRoot, 'apk', 'glass-lab') : build.internal ? join(projectRoot, 'apk', 'internal') : join(projectRoot, 'apk');
-const output = join(outputDir, `EasyMint-${glassLab ? 'glass-lab-' : ''}${build.internal ? 'android-' + apkArchName + '-' + build.version : stamp}.apk`);
-mkdirSync(outputDir, { recursive: true });
+const officialOutput = process.env.EASYMINT_RELEASE_APK;
+if (officialOutput && (glassLab || build.internal || signingMode !== 'release')) {
+  throw Error('正式发布路径只接受正式版和正式签名');
+}
+const output = officialOutput || join(outputDir, `EasyMint-${glassLab ? 'glass-lab-' : ''}${build.internal ? 'android-' + apkArchName + '-' + build.version : stamp}.apk`);
+mkdirSync(dirname(output), { recursive: true });
 exportApk(source, output);
 
 // 新包落盘后才清理旧包——构建失败时不动已有产物。
-const pruned = pruneOldApks(outputDir, DEFAULT_KEEP_COUNT);
+const pruned = officialOutput ? [] : pruneOldApks(outputDir, DEFAULT_KEEP_COUNT);
 
 const sha256 = createHash('sha256').update(readFileSync(output)).digest('hex');
 console.log(`\nAPK: ${output}`);

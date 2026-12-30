@@ -80,7 +80,20 @@ npm run ipa            # 出已签名 IPA；`npm run ipa -- --unsigned` 出未�
 
 Android 更新器、文件保存和远程连接的 JVM 测试由 [Android native tests](.github/workflows/android-native.yml) 按相关变更运行。在已有的 Android 工程中可单独运行 `cd android && ./gradlew :android-updater:test :mibo-link:test --no-daemon`，按当前工程提供的构建变体运行，无需生成 APK 或安装到设备。
 
-推 `v*` tag 时，CI 校验版本号和更新日志（`.github/workflows/release.yml`）；分支 push 与 PR 跑类型检查和单元测试（`.github/workflows/ci.yml`）。维护者的 `npm run apk` 默认使用现有正式发布密钥签名并核对证书，生成的正式版 APK 可上传至 Releases。签名凭据默认从本机 `~/.android/easymint-release-signing/` 读取，也可通过 `EASYMINT_ANDROID_KEYSTORE` 和 `EASYMINT_ANDROID_KEYSTORE_PASSWORD_FILE` 指定。调试签名包仅供开发测试，与正式签名包之间无法直接覆盖安装。
+分支推送和 PR 继续跑类型检查与单元测试。签名凭据默认从本机 `~/.android/easymint-release-signing/` 读取，也可通过 `EASYMINT_ANDROID_KEYSTORE` 和 `EASYMINT_ANDROID_KEYSTORE_PASSWORD_FILE` 指定。调试签名包仅供开发测试，与正式签名包之间无法直接覆盖安装。
+
+### Android 正式发版
+
+维护者在已通过 CI 的干净 main 上使用。以下命令以 0.5.0 为格式示例，已发布版本不可再次发布。
+
+```bash
+npm run release:android -- --tag v0.5.0 --check-only
+npm run release:android -- --tag v0.5.0 --device 测试机序列号 --publish
+```
+
+第一条检查本地版本和日志，可加 `--apk 文件路径` 复核已有 APK 的包名、版本、架构与签名。第二条会核对远端提交、CI 与原生测试，使用本机正式凭据打包，唤起专用验收机上已安装的上一个 GitHub 正式版，执行保留数据的覆盖安装，再检查启动、应用身份、安装记录和实际 APK 摘要。使用可操作、已解锁的测试机，先手动确认原有数据和配对。若手机缺少上一个正式版，命令会提示此前下载并核验的 APK 路径；请在验收机上先准备好该版本。
+
+命令只上传验过的同一份 `EasyMint-vX.Y.Z.apk`，草稿的文件名、大小和 SHA-256 核对后才推送标签并公开。签名密钥留在本机。工作目录为 `apk/release/vX.Y.Z/<提交>/`。若验收完成后上传中断，使用相同命令加 `--resume` 核对原记录并继续，可复用已验过的同一文件。已公开版本、其他提交的标签和调试签名均会被拒绝。手机端无需另推版本标签。
 
 项目使用 [Expo SDK 58](https://expo.dev/changelog/sdk-58) Development Build 和 React Native 0.88.2。相机、相册、SecureStore 与局域网权限由 `app.json` 配置。
 
