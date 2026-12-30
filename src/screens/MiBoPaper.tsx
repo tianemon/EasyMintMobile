@@ -16,6 +16,7 @@ import { Text } from '../components/Typography';
 import { exportDelivery, saveDelivery } from '../mibo/delivery';
 import { emptyView, type Command, type PaperClient, type PaperView } from '../mibo/paper/client';
 import type { RemoteClient } from '../connection/remote-client';
+import type { ModelCapabilities } from '../protocol/types';
 import type { Section } from '../mibo/paper/model';
 import { useTheme, useThemedStyles } from '../theme/theme-context';
 import { type ThemeColors } from '../theme/tokens';
@@ -194,6 +195,9 @@ function MiBoPaper({ client, computer, section, supported, close, back, jump, on
       const cmd = message.action;
       if (cmd.type === 'computer-plans') {
         if (section !== 'schedule' || !computer) throw Error('请先连接项目电脑');
+        // 旧桌面端会断开收到未知命令的连接。按当前配对电脑的能力读取。
+        const capabilities = await computer.command<ModelCapabilities>('capability.models');
+        if (!capabilities.features?.scheduleList) throw Error('请更新电脑端 EasyMint 后查看定时任务');
         const value = await computer.command('schedule.list');
         emit({ type:'result',id:message.id,value });
       } else if (!client) {

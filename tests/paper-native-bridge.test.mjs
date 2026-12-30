@@ -8,7 +8,7 @@ const file=readFileSync(new URL("../src/screens/MiBoPaper.tsx",import.meta.url),
 const source=file.slice(file.indexOf("  async function onMessage("),file.indexOf('  if ((section !== "schedule" && (!client'));
 const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 
-async function route(section,action,assets,connected=true,fail=false) {
+async function route(section,action,assets,connected=true,fail=false,features={scheduleList:true}) {
   const events=[],requests=[],picks=[],pc=[],deleted=[];
   const input=Object.fromEntries(assets.map(f=>[f.uri,Buffer.from(f.text)]));
   const onMessage=vm.runInNewContext(js+'\nonMessage',{
@@ -21,7 +21,10 @@ async function route(section,action,assets,connected=true,fail=false) {
     },
     emit:value=>events.push(value),
     client:{command:async cmd=>{if(fail)throw Error("offline");requests.push(cmd)}},
-    computer:connected?{command:async name=>{pc.push(name);return [{title:"sample"}]}}:undefined
+    computer:connected?{command:async name=>{
+      pc.push(name);
+      return name==='capability.models' ? {features} : [{title:"sample"}];
+    }}:undefined
   });
   await onMessage({nativeEvent:{data:JSON.stringify({type:"command",action,id:1})}});
   return {requests,picks,pc,deleted,result:events.at(-1)};
@@ -46,11 +49,17 @@ test('library uses the system document picker and sends original bytes in chunks
 test('computer summaries are read only by the schedules page through the connected computer',async()=>{
   const action={type:'computer-plans'};
   const {requests,pc,result}=await route('schedule',action,[]);
-  assert.deepEqual(pc,['schedule.list']);
+  assert.deepEqual(pc,['capability.models','schedule.list']);
   assert.equal(requests.length,0);
   assert.equal(result.value[0].title,'sample');
   assert.equal((await route('library',action,[])).pc.length,0);
   assert.ok((await route('schedule',action,[],false)).result.error);
+});
+
+test('old computers never receive unknown schedule commands that would close the connection',async()=>{
+  const {pc,result}=await route('schedule',{type:'computer-plans'},[],true,false,{sessionView:true});
+  assert.deepEqual(pc,['capability.models']);
+  assert.match(result.error,/更新电脑端/);
 });
 
 test("cleans the entire picker batch on success and failure without touching external paths", async()=>{
