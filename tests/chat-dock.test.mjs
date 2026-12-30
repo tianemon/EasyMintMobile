@@ -35,7 +35,7 @@ function harness(source, os = 'android', metrics, native = false) {
       requireOptionalNativeModule: () => native ? { supportsChatImeDock: true } : null,
       requireNativeViewManager: (module, view) => module + '.' + view,
     },
-    '../theme/theme-context': { useThemedStyles: () => ({}) },
+    '../theme/theme-context': { useThemedStyles: () => ({}), useTheme: () => ({ colors: {} }) },
     '../session/chat-scroll': scroll, '../mibo/voice-cards': timeline, '../mibo/pet-throw': petThrow,
   };
   vm.runInNewContext(js, { exports, require: name => modules[name] ?? {} });
